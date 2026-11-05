@@ -3,11 +3,12 @@
 namespace App\Support\Group;
 
 use App\Models\Game;
+use App\Models\TeamTie;
 
 final class GroupRoundRobinSlotAllocator
 {
     /**
-     * @param  iterable<int, Game>  $games
+     * @param  iterable<int, Game|TeamTie>  $games
      * @return array<string, true>
      */
     public static function occupiedFromGames(iterable $games): array
@@ -81,7 +82,7 @@ final class GroupRoundRobinSlotAllocator
     }
 
     /**
-     * @param  iterable<int, Game>  $games
+     * @param  iterable<int, Game|TeamTie>  $games
      * @return array<string, true>
      */
     public static function pairKeysFromGames(iterable $games): array

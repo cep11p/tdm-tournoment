@@ -9,6 +9,7 @@ use App\Models\TeamTie;
 use App\Models\TeamTieFormat;
 use App\Support\Competition\TeamCompetitionSchedulingGuard;
 use App\Support\Group\GroupActiveEntries;
+use App\Support\Group\GroupRoundRobinSlotAllocator;
 use App\Support\Group\RoundRobinScheduleBuilder;
 use Illuminate\Support\Collection;
 
@@ -20,6 +21,10 @@ final class BuildGroupRoundRobinTeamTiesAction
     ) {}
 
     /**
+     * Crea los enfrentamientos faltantes entre equipos activos del grupo.
+     * Los enfrentamientos existentes (con sus partidos, alineaciones y
+     * resultados) no se modifican; los nuevos ocupan posiciones libres.
+     *
      * @return Collection<int, TeamTie>
      */
     public function __invoke(Group $group): Collection
@@ -31,60 +36,80 @@ final class BuildGroupRoundRobinTeamTiesAction
         /** @var TeamTieFormat $format */
         $format = $group->competition->teamTieFormat;
 
+        $existingTeamTies = $group->teamTies()->with('teamTieGames')->get();
+
+        if ($existingTeamTies->isNotEmpty()) {
+            TeamCompetitionSchedulingGuard::ensureExistingTeamTiesMatchFormat($existingTeamTies, $format);
+        }
+
         $entryIds = GroupActiveEntries::ids($group);
 
         $competitionId = (int) $group->competition_id;
-        $schedule = $this->scheduleBuilder->build($entryIds);
+        $scheduleSlots = $this->scheduleSlots($entryIds);
+        $existingPairs = GroupRoundRobinSlotAllocator::pairKeysFromGames($existingTeamTies);
+        $occupiedSlots = GroupRoundRobinSlotAllocator::occupiedFromGames($existingTeamTies);
+        $officialMaxRound = GroupRoundRobinSlotAllocator::officialMaxRound($scheduleSlots);
         $created = collect();
 
-        foreach ($schedule as $roundIndex => $roundPairings) {
-            $groupRound = $roundIndex + 1;
+        foreach ($scheduleSlots as $slot) {
+            $entry1Id = $slot['entry1_id'];
+            $entry2Id = $slot['entry2_id'];
+            $pairKey = GroupRoundRobinSlotAllocator::pairKey($entry1Id, $entry2Id);
 
-            foreach ($roundPairings as $matchIndex => $pairing) {
-                $entry1Id = $pairing['entry1_id'];
-                $entry2Id = $pairing['entry2_id'];
-
-                if ($this->teamTieExistsBetweenEntries($group->id, $entry1Id, $entry2Id)) {
-                    continue;
-                }
-
-                $teamTie = TeamTie::query()->create([
-                    'competition_id' => $competitionId,
-                    'group_id' => $group->id,
-                    'entry1_id' => $entry1Id,
-                    'entry2_id' => $entry2Id,
-                    'team_tie_format_id' => $format->id,
-                    'victories_required' => (int) $format->victories_required,
-                    'format_name' => $format->name,
-                    'group_round' => $groupRound,
-                    'group_match' => $matchIndex + 1,
-                    'status' => TeamTieStatus::Pending,
-                    'is_bye' => false,
-                    'winner_entry_id' => null,
-                ]);
-
-                ($this->materializeTeamTieGames)($teamTie, $format);
-
-                $created->push($teamTie);
+            if (isset($existingPairs[$pairKey])) {
+                continue;
             }
+
+            $allocated = GroupRoundRobinSlotAllocator::allocate(
+                $slot['group_round'],
+                $slot['group_match'],
+                $occupiedSlots,
+                $officialMaxRound,
+            );
+
+            $teamTie = TeamTie::query()->create([
+                'competition_id' => $competitionId,
+                'group_id' => $group->id,
+                'entry1_id' => $entry1Id,
+                'entry2_id' => $entry2Id,
+                'team_tie_format_id' => $format->id,
+                'victories_required' => (int) $format->victories_required,
+                'format_name' => $format->name,
+                'group_round' => $allocated['group_round'],
+                'group_match' => $allocated['group_match'],
+                'status' => TeamTieStatus::Pending,
+                'is_bye' => false,
+                'winner_entry_id' => null,
+            ]);
+
+            ($this->materializeTeamTieGames)($teamTie, $format);
+
+            $existingPairs[$pairKey] = true;
+            $created->push($teamTie);
         }
 
         return $created;
     }
 
-    private function teamTieExistsBetweenEntries(int $groupId, int $entry1Id, int $entry2Id): bool
+    /**
+     * @param  list<int>  $entryIds
+     * @return list<array{entry1_id: int, entry2_id: int, group_round: int, group_match: int}>
+     */
+    private function scheduleSlots(array $entryIds): array
     {
-        return TeamTie::query()
-            ->where('group_id', $groupId)
-            ->where(function ($query) use ($entry1Id, $entry2Id): void {
-                $query->where(function ($query) use ($entry1Id, $entry2Id): void {
-                    $query->where('entry1_id', $entry1Id)
-                        ->where('entry2_id', $entry2Id);
-                })->orWhere(function ($query) use ($entry1Id, $entry2Id): void {
-                    $query->where('entry1_id', $entry2Id)
-                        ->where('entry2_id', $entry1Id);
-                });
-            })
-            ->exists();
+        $slots = [];
+
+        foreach ($this->scheduleBuilder->build($entryIds) as $roundIndex => $roundPairings) {
+            foreach ($roundPairings as $matchIndex => $pairing) {
+                $slots[] = [
+                    'entry1_id' => $pairing['entry1_id'],
+                    'entry2_id' => $pairing['entry2_id'],
+                    'group_round' => $roundIndex + 1,
+                    'group_match' => $matchIndex + 1,
+                ];
+            }
+        }
+
+        return $slots;
     }
 }

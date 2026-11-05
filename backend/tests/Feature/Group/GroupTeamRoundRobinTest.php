@@ -183,7 +183,7 @@ class GroupTeamRoundRobinTest extends TestCase
             ->assertJsonPath('data.0.group_match', 1);
     }
 
-    public function test_duplicate_team_round_robin_generation_is_blocked(): void
+    public function test_repeated_team_round_robin_generation_creates_no_duplicates(): void
     {
         $context = $this->tournamentContext();
         $competition = $context->createTeamCompetition(4);
@@ -191,7 +191,9 @@ class GroupTeamRoundRobinTest extends TestCase
         $group = $context->createGroupWithEntries($competition, $entries);
 
         $context->generateTeamRoundRobin($group)->assertCreated();
-        $context->generateTeamRoundRobin($group)->assertUnprocessable();
+        $context->generateTeamRoundRobin($group)->assertCreated()->assertJsonCount(0, 'data');
+
+        $this->assertSame(1, TeamTie::query()->where('group_id', $group->id)->count());
     }
 
     public function test_team_format_and_roster_are_locked_after_schedule_generated(): void

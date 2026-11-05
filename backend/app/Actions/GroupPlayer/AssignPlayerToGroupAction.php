@@ -3,6 +3,7 @@
 namespace App\Actions\GroupPlayer;
 
 use App\Actions\Group\GenerateGroupRoundRobinGamesAction;
+use App\Actions\Group\GenerateGroupRoundRobinTeamTiesAction;
 use App\Actions\Group\PersistGroupEntryAction;
 use App\Data\Audit\AuditEntry;
 use App\Enums\AuditAction;
@@ -25,6 +26,7 @@ final class AssignPlayerToGroupAction
         private readonly ResolveCompetitionEntryForGroup $resolveCompetitionEntryForGroup,
         private readonly PersistGroupEntryAction $persistGroupEntry,
         private readonly GenerateGroupRoundRobinGamesAction $generateRoundRobin,
+        private readonly GenerateGroupRoundRobinTeamTiesAction $generateTeamRoundRobin,
     ) {}
 
     /**
@@ -48,6 +50,7 @@ final class AssignPlayerToGroupAction
             $lockedGroup->setRelation('competition', $group->competition);
             $lockedGroup->groupEntries()->lockForUpdate()->get();
             $lockedGroup->games()->lockForUpdate()->get();
+            $lockedGroup->teamTies()->lockForUpdate()->get();
 
             $groupEntry = ($this->persistGroupEntry)($lockedGroup, $entry);
             $groupEntry->load([
@@ -56,7 +59,11 @@ final class AssignPlayerToGroupAction
             ]);
 
             if ($this->shouldSyncRoundRobin($lockedGroup)) {
-                ($this->generateRoundRobin)->syncLocked($lockedGroup);
+                if ($lockedGroup->competition->isTeam()) {
+                    ($this->generateTeamRoundRobin)->syncLocked($lockedGroup);
+                } else {
+                    ($this->generateRoundRobin)->syncLocked($lockedGroup);
+                }
             }
 
             $status = $groupEntry->status ?? GroupPlayerStatus::Active;
@@ -87,9 +94,13 @@ final class AssignPlayerToGroupAction
         });
     }
 
+    /**
+     * En equipos solo se completa un fixture ya generado: la generación
+     * inicial de enfrentamientos sigue siendo manual.
+     */
     private function shouldSyncRoundRobin(Group $group): bool
     {
-        if ($group->competition->isTeam()) {
+        if ($group->competition->isTeam() && ! $group->teamTies()->exists()) {
             return false;
         }
 

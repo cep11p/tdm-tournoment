@@ -166,11 +166,41 @@ describe('canMutateGroupComposition', () => {
     )
   })
 
-  it('no muestra controles tardíos en Team', () => {
+  it('permite agregar en Team mientras ningún partido haya comenzado', () => {
     assert.equal(
       canMutateGroupComposition(
-        { type: 'team', has_group_stage: true, status_summary: { code: 'group_stage_in_progress' } },
+        {
+          type: 'team',
+          has_group_stage: true,
+          is_structure_editable: true,
+          status_summary: { code: 'group_stage_in_progress' },
+        },
         { hasBracket: false },
+      ),
+      true,
+    )
+  })
+
+  it('no muestra controles tardíos en Team con partidos iniciados o finalizados', () => {
+    assert.equal(
+      canMutateGroupComposition(
+        {
+          type: 'team',
+          has_group_stage: true,
+          is_structure_editable: false,
+          status_summary: { code: 'group_stage_in_progress' },
+        },
+        { hasBracket: false },
+      ),
+      false,
+    )
+  })
+
+  it('no muestra controles tardíos en Team con llave', () => {
+    assert.equal(
+      canMutateGroupComposition(
+        { type: 'team', has_group_stage: true, is_structure_editable: true },
+        { hasBracket: true },
       ),
       false,
     )

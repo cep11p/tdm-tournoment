@@ -145,7 +145,9 @@ final class CompetitionStatusResolver
                 ->whereNotNull('group_id')
                 ->whereIn('status', [TeamTieStatus::Pending, TeamTieStatus::InProgress])
                 ->exists();
-            $hasIncompleteSchedule = false;
+            $hasIncompleteSchedule = $competition->groups()->get()->contains(
+                fn ($group): bool => ! GroupScheduleCompletion::hasCompleteTeamTieSchedule($group),
+            );
         } else {
             $hasOpenGroupSchedule = false;
             $hasIncompleteSchedule = false;
@@ -178,8 +180,12 @@ final class CompetitionStatusResolver
             return self::summary(
                 'group_stage_pending',
                 'Fase de grupos pendiente',
-                'Hay grupos configurados, pero todavía no se generaron los partidos.',
-                'Generar partidos de grupo',
+                $isTeamCompetition
+                    ? 'Hay grupos configurados, pero faltan enfrentamientos por generar.'
+                    : 'Hay grupos configurados, pero todavía no se generaron los partidos.',
+                $isTeamCompetition
+                    ? 'Generar enfrentamientos de grupo'
+                    : 'Generar partidos de grupo',
             );
         }
 

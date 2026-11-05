@@ -36,6 +36,15 @@ const props = defineProps({
     type: Number,
     default: 0,
   },
+  activeMemberCount: {
+    type: Number,
+    default: 0,
+  },
+  // Solo en equipos: si el grupo ya tiene enfrentamientos generados.
+  hasSchedule: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 const emit = defineEmits(['close', 'saved'])
@@ -52,7 +61,35 @@ const modalTitle = computed(() => `Agregar ${singularLabel.value} a ${props.grou
 
 const newGamesCount = computed(() => Math.max(0, Number(props.currentMemberCount) || 0))
 
+const isTeam = computed(() => participantKind.value === 'team')
+
+const teamInfoLines = computed(() => {
+  if (!props.hasSchedule) {
+    return ['Los enfrentamientos se generan desde el grupo con "Generar todos contra todos".']
+  }
+
+  const count = Math.max(0, Number(props.activeMemberCount) || 0)
+  const lines = [
+    'Al agregarlo se crearán automáticamente los enfrentamientos que falten.',
+    'Los enfrentamientos existentes, sus alineaciones y resultados no se modificarán.',
+  ]
+
+  if (count > 0) {
+    lines.unshift(
+      count === 1
+        ? 'Se creará 1 enfrentamiento nuevo para el nuevo equipo.'
+        : `Se crearán ${count} enfrentamientos nuevos para el nuevo equipo.`,
+    )
+  }
+
+  return lines
+})
+
 const infoLines = computed(() => {
+  if (isTeam.value) {
+    return teamInfoLines.value
+  }
+
   const lines = [
     'Al agregarlo se crearán automáticamente los partidos que falten.',
     'Los resultados ya cargados no se modificarán.',
@@ -74,6 +111,12 @@ const emptyOptionsMessage = computed(
 )
 
 const successMessage = computed(() => {
+  if (isTeam.value) {
+    return props.hasSchedule
+      ? 'Equipo agregado. Se completaron los enfrentamientos del grupo.'
+      : 'Equipo agregado.'
+  }
+
   if (participantKind.value === 'pair') {
     return 'Pareja agregada. Se completaron los partidos del grupo.'
   }
@@ -82,6 +125,10 @@ const successMessage = computed(() => {
 })
 
 const firstAddedMessage = computed(() => {
+  if (isTeam.value) {
+    return 'Equipo agregado.'
+  }
+
   if (participantKind.value === 'pair') {
     return 'Pareja agregada.'
   }

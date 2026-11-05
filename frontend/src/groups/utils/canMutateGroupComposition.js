@@ -6,10 +6,11 @@ export const GROUP_COMPOSITION_LOCKED_MESSAGE =
 
 /**
  * Visibilidad de crear grupo / agregar integrante.
- * No usa is_structure_editable: ese flag bloquea regenerar/editar reglas,
- * no la mutación tardía permitida mientras no haya llave.
- *
- * Team queda excluido a propósito (ETAPA 4).
+ * En singles/dobles no usa is_structure_editable: ese flag bloquea
+ * regenerar/editar reglas, no la mutación tardía permitida mientras no haya llave.
+ * En equipos la mutación tardía solo se admite mientras ningún partido haya
+ * comenzado, que es lo que informa is_structure_editable. Quitar y mover
+ * integrantes no está disponible en equipos (se controla en la vista).
  *
  * @param {object|null} competition
  * @param {{ hasBracket?: boolean }} [options]
@@ -17,10 +18,6 @@ export const GROUP_COMPOSITION_LOCKED_MESSAGE =
  */
 export function canMutateGroupComposition(competition, { hasBracket = false } = {}) {
   if (!competition) {
-    return false
-  }
-
-  if (isTeamCompetition(competition)) {
     return false
   }
 
@@ -33,6 +30,10 @@ export function canMutateGroupComposition(competition, { hasBracket = false } = 
   }
 
   if (competition.status_summary?.code === 'completed') {
+    return false
+  }
+
+  if (isTeamCompetition(competition) && competition.is_structure_editable === false) {
     return false
   }
 

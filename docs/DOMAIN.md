@@ -790,7 +790,7 @@ Club
 13. En singles y dobles, generar el round robin de un grupo es idempotente: solo crea los cruces que faltan y no duplica partidos existentes. En `team`, los enfrentamientos de un grupo se generan una sola vez (si ya existen, se rechaza).
 14. Una inscripción no puede estar en dos grupos de la misma competencia.
 15. Solo puede existir un bracket por competencia.
-16. Para crear bracket, todos los partidos de grupos deben estar finalizados y cada par de participantes activos de cada grupo debe tener su partido (la validación es por pares, no por cantidad: los partidos históricos contra participantes dados de baja no cuentan ni faltan). Un grupo que tuvo al menos 2 participantes y quedó por bajas con un solo activo clasifica a ese participante sin disputar partidos; uno sin activos no aporta clasificados ni bloquea la llave por sí solo. La llave sigue requiriendo al menos 2 clasificados en total.
+16. Para crear bracket, todos los partidos de grupos (enfrentamientos en `team`) deben estar finalizados y cada par de participantes activos de cada grupo debe tener su partido o enfrentamiento (la validación es por pares, no por cantidad: los partidos históricos contra participantes dados de baja no cuentan ni faltan). Un grupo que tuvo al menos 2 participantes y quedó por bajas con un solo activo clasifica a ese participante sin disputar partidos; uno sin activos no aporta clasificados ni bloquea la llave por sí solo. La llave sigue requiriendo al menos 2 clasificados en total.
 17. El bracket usa `Competition.qualified_per_group` para determinar cuántos participantes clasifican de cada grupo, considerando solo participantes elegibles según standings.
 18. El total de clasificados ya no necesita ser exactamente 2, 4 u 8. Si no es potencia de 2, el sistema calcula la siguiente potencia de 2 ≥ total de clasificados y completa la llave con BYEs (hasta 64 clasificados).
 19. En competencias `groups_knockout`, los BYEs se asignan según **procedencia grupal**, no por un ranking global de victorias. Con `qualified_per_group = 3`, los **primeros de cada grupo** tienen prioridad de BYE. Con `qualified_per_group = 2`, los BYEs restantes (si los hubiera) se resuelven dentro del algoritmo de emparejamiento grupal, no por `(won, lost, nombre)`.
@@ -815,7 +815,7 @@ Club
 38. En competencias `groups_knockout`, la llave eliminatoria se genera de forma **consciente de la procedencia grupal**. Queda **reemplazada** la regla anterior de combinar todos los clasificados y ordenarlos globalmente por `(won desc, lost asc, nombre)` antes de armar la llave.
 39. En competencias `knockout_direct` (sin fase de grupos), el emparejamiento inicial sigue el **orden de inscripción** y el esquema estándar 1 vs N dentro del `bracket_size` calculado; no aplica el draw grupal.
 40. Mientras no exista bracket, los grupos admiten cambios tardíos: crear grupos, asignar, quitar y mover participantes. Al asignar un participante a un grupo con fixture, se completan automáticamente sus partidos faltantes (singles/dobles), solo contra participantes activos. Los partidos históricos contra participantes dados de baja se conservan y no se consideran obsoletos al quitar o mover. Al quitar o mover, se eliminan los partidos que dejan de corresponder solo si están `pending`, sin sets y sin ganador; si alguno ya comenzó o terminó, la operación se rechaza.
-41. En `team`, los cambios tardíos de grupos solo se permiten mientras ningún partido de la competencia haya comenzado; asignar no genera enfrentamientos automáticamente, y quitar o mover participantes no está disponible.
+41. En `team`, los cambios tardíos de grupos solo se permiten mientras ningún partido de la competencia haya comenzado. Al asignar un equipo a un grupo que ya tiene enfrentamientos, se crean automáticamente solo los enfrentamientos faltantes contra los equipos activos (con sus partidos internos según el `TeamTieFormat` vigente), en posiciones `group_round`/`group_match` libres; los enfrentamientos existentes, sus partidos, alineaciones y resultados no se modifican. Antes de completar se verifica que los enfrentamientos existentes del grupo respeten el formato vigente (mismo formato, `victories_required` y slots); si no, se rechaza. En un grupo sin enfrentamientos, la generación inicial sigue siendo manual. Quitar o mover participantes no está disponible.
 42. Las inscripciones no se pueden modificar una vez generada la llave ni, en `team`, una vez generados enfrentamientos.
 43. En `team`, un enfrentamiento lo gana el primer equipo que alcanza `victories_required` partidos internos ganados.
 
@@ -964,7 +964,7 @@ Respuesta:
 | GET | `/api/v1/groups/{group}/players` | Listar participantes del grupo |
 | DELETE | `/api/v1/groups/{group}/players/{competitionEntry}` | Quitar participante del grupo (singles/dobles) |
 | POST | `/api/v1/groups/{group}/move-player` | Mover participante a otro grupo (singles/dobles) |
-| POST | `/api/v1/groups/{group}/round-robin-games` | Generar round robin (en team genera enfrentamientos) |
+| POST | `/api/v1/groups/{group}/round-robin-games` | Generar round robin o completar los faltantes (en team genera enfrentamientos); con el fixture completo no crea nada y responde 201 con lista vacía |
 | GET | `/api/v1/groups/{group}/team-ties` | Listar enfrentamientos del grupo (team) |
 | GET | `/api/v1/groups/{group}/standings` | Standings del grupo (incluye `meta` de desempates) |
 | POST | `/api/v1/groups/{group}/manual-tiebreaks` | Aplicar desempate manual |
@@ -1112,7 +1112,7 @@ Flujo implementado:
 
 1. Crear grupos dentro de una competencia (manualmente o por generación aleatoria, con cabezas de serie opcionales).
 2. Asignar participantes inscriptos a cada grupo (`group_entries`).
-3. Generar el round robin por grupo (`POST /groups/{group}/round-robin-games`): partidos en singles/dobles, enfrentamientos por equipos en `team`.
+3. Generar el round robin por grupo (`POST /groups/{group}/round-robin-games`): partidos en singles/dobles, enfrentamientos por equipos en `team`. Si el grupo ya tiene fixture, el mismo endpoint completa solo los faltantes (en `team`, solo mientras ningún partido de la competencia haya comenzado).
 4. Cargar resultados por sets hasta finalizar los partidos del grupo.
 5. Consultar standings por grupo.
 6. Resolver desempates manuales pendientes (si los hubiera).
@@ -1458,8 +1458,8 @@ Vistas principales relacionadas con la fase de grupos:
 ### `GroupDetailView`
 
 - Lista participantes del grupo, standings y partidos (o enfrentamientos en `team`) del grupo.
-- Permite asignar participantes y generar el round robin (solo con al menos 2 participantes activos). Si el grupo tenía al menos 2 participantes y las bajas lo dejaron con 1 o 0 activos, indica que no necesita partidos: el único activo clasifica sin jugar o el grupo no aporta clasificados (regla 16).
-- Mientras no haya bracket, permite quitar o mover participantes entre grupos.
+- Permite asignar participantes y generar el round robin (solo con al menos 2 participantes activos). En `team`, permite agregar equipos y crear grupos mientras no haya llave ni partidos iniciados, y si el grupo tiene enfrentamientos faltantes ofrece "Generar enfrentamientos faltantes". Si el grupo tenía al menos 2 participantes y las bajas lo dejaron con 1 o 0 activos, indica que no necesita partidos: el único activo clasifica sin jugar o el grupo no aporta clasificados (regla 16).
+- Mientras no haya bracket, permite quitar o mover participantes entre grupos (no en `team`).
 - Permite cargar resultados de partidos (en `team`, cada enfrentamiento enlaza a su detalle, donde se definen alineaciones y se cargan los partidos internos).
 - Permite marcar participantes activos como retirados/descalificados (modal) mientras no exista bracket y el torneo no esté finalizado; en singles/dobles también con partidos generados, en `team` solo sin enfrentamientos generados.
 - Muestra badges de estado y elegibilidad de clasificación.

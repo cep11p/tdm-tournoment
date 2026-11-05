@@ -264,7 +264,7 @@ class IncrementalGroupRoundRobinTest extends TestCase
             ->assertJsonPath('errors.tournament.0', TournamentLifecycleGuard::LOCK_MESSAGE);
     }
 
-    public function test_team_round_robin_remains_non_incremental(): void
+    public function test_team_round_robin_resync_does_not_create_individual_games(): void
     {
         $context = $this->tournamentContext();
         $competition = $context->createTeamCompetition(4);
@@ -272,7 +272,8 @@ class IncrementalGroupRoundRobinTest extends TestCase
         $group = $context->createGroupWithEntries($competition, $entries);
         $context->generateTeamRoundRobin($group)->assertCreated();
 
-        $context->generateTeamRoundRobin($group)->assertUnprocessable();
+        $context->generateTeamRoundRobin($group)->assertCreated()->assertJsonCount(0, 'data');
+        $this->assertSame(0, $group->games()->count());
 
         try {
             app(GenerateGroupRoundRobinGamesAction::class)($group->fresh());

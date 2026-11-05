@@ -42,6 +42,7 @@ import {
   canMutateGroupComposition,
   groupCompositionLockMessage,
 } from '../utils/canMutateGroupComposition'
+import { countMissingTeamTies } from '../utils/missingTeamTies'
 import {
   canEditGroupEntry,
   groupEntryLockMessage,
@@ -113,6 +114,9 @@ const canEditGroupComposition = computed(
 )
 
 const canAddGroupEntry = canEditGroupComposition
+
+// Quitar y mover integrantes no está disponible en equipos.
+const canEditGroupEntryPlacement = computed(() => canEditGroupComposition.value && !isTeam.value)
 
 const compositionLockMessage = computed(() =>
   groupCompositionLockMessage({ hasBracket: hasBracket.value }),
@@ -408,14 +412,43 @@ const hasGroupSchedule = computed(() =>
   isTeam.value ? hasGroupTeamTies.value : hasGroupGames.value,
 )
 
+const activeGroupEntryIds = computed(() =>
+  groupPlayers.value
+    .filter((groupPlayer) => isPlayerActive(groupPlayer))
+    .map((groupPlayer) => Number(groupPlayer.competition_entry_id)),
+)
+
+// En equipos, un grupo con enfrentamientos puede tener faltantes (por ejemplo,
+// tras una incorporación tardía); se completan mientras no haya partidos iniciados.
+const missingTeamTiesCount = computed(() =>
+  isTeam.value && hasGroupTeamTies.value
+    ? countMissingTeamTies(activeGroupEntryIds.value, teamTies.value)
+    : 0,
+)
+
+const canCompleteTeamTies = computed(
+  () =>
+    missingTeamTiesCount.value > 0 &&
+    !hasBracket.value &&
+    competition.value?.is_structure_editable !== false,
+)
+
 const canShowGenerateRoundRobin = computed(() => {
-  if (!canManageGroups.value || hasGroupSchedule.value || !canGenerateRoundRobin.value) {
+  if (!canManageGroups.value || !canGenerateRoundRobin.value) {
     return false
+  }
+
+  if (hasGroupSchedule.value) {
+    return canCompleteTeamTies.value
   }
 
   // Solo los participantes activos disputan partidos.
   return activeGroupPlayersCount.value >= 2
 })
+
+const generateRoundRobinLabel = computed(() =>
+  hasGroupSchedule.value ? 'Generar enfrentamientos faltantes' : 'Generar todos contra todos',
+)
 
 const printGroupHref = computed(() => {
   const params = new URLSearchParams()
@@ -1144,6 +1177,8 @@ const handleGenerateRoundRobin = async () => {
   roundRobinError.value = ''
   roundRobinNotice.clear()
 
+  const isCompletingSchedule = hasGroupSchedule.value
+
   try {
     const createdItems = await GroupService.generateRoundRobin(groupId.value)
     const createdCount = createdItems.length
@@ -1151,11 +1186,16 @@ const handleGenerateRoundRobin = async () => {
       loadGroupSchedule(),
       loadStandings(),
     ])
-    roundRobinNotice.show(
-      isTeam.value
-        ? `Todos contra todos generado. Enfrentamientos creados: ${createdCount}.`
-        : `Todos contra todos generado. Partidos creados: ${createdCount}.`,
-    )
+
+    if (isCompletingSchedule) {
+      roundRobinNotice.show(`Enfrentamientos faltantes generados: ${createdCount}.`)
+    } else {
+      roundRobinNotice.show(
+        isTeam.value
+          ? `Todos contra todos generado. Enfrentamientos creados: ${createdCount}.`
+          : `Todos contra todos generado. Partidos creados: ${createdCount}.`,
+      )
+    }
   } catch (error) {
     roundRobinError.value =
       error?.response?.data?.errors?.group?.[0] ||
@@ -1345,7 +1385,7 @@ onMounted(async () => {
               </p>
             </template>
 
-            <template v-if="canManageGroups || canEditGroupComposition" #actions="{ row }">
+            <template v-if="canManageGroups || canEditGroupEntryPlacement" #actions="{ row }">
               <button
                 v-if="groupPlayerForRow(row) && canChangePlayerStatus(groupPlayerForRow(row)) && canManageGroups"
                 type="button"
@@ -1358,7 +1398,7 @@ onMounted(async () => {
               </button>
 
               <GroupEntryActionsMenu
-                v-if="groupPlayerForRow(row) && canEditGroupComposition"
+                v-if="groupPlayerForRow(row) && canEditGroupEntryPlacement"
                 :open="Number(openEntryActionsId) === Number(groupPlayerForRow(row).competition_entry_id)"
                 :can-edit="isGroupEntryEditable(groupPlayerForRow(row))"
                 :has-move-targets="hasMoveTargets"
@@ -1408,7 +1448,7 @@ onMounted(async () => {
                 </div>
 
                 <div
-                  v-if="(canChangePlayerStatus(groupPlayer) && canManageGroups) || canEditGroupComposition"
+                  v-if="(canChangePlayerStatus(groupPlayer) && canManageGroups) || canEditGroupEntryPlacement"
                   class="ml-auto flex shrink-0 items-center gap-1"
                 >
                   <button
@@ -1423,7 +1463,7 @@ onMounted(async () => {
                   </button>
 
                   <GroupEntryActionsMenu
-                    v-if="canEditGroupComposition"
+                    v-if="canEditGroupEntryPlacement"
                     :open="Number(openEntryActionsId) === Number(groupPlayer.competition_entry_id)"
                     :can-edit="isGroupEntryEditable(groupPlayer)"
                     :has-move-targets="hasMoveTargets"
@@ -1488,7 +1528,7 @@ onMounted(async () => {
           :disabled="isGeneratingRoundRobin"
           @click="handleGenerateRoundRobin"
         >
-          {{ isGeneratingRoundRobin ? 'Generando...' : 'Generar todos contra todos' }}
+          {{ isGeneratingRoundRobin ? 'Generando...' : generateRoundRobinLabel }}
         </button>
       </div>
 
@@ -1497,6 +1537,18 @@ onMounted(async () => {
         class="rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100"
       >
         Configurá un formato de enfrentamiento en la competencia antes de generar el calendario.
+      </p>
+
+      <p
+        v-if="canShowGenerateRoundRobin && missingTeamTiesCount > 0"
+        class="rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100"
+      >
+        {{
+          missingTeamTiesCount === 1
+            ? 'Falta 1 enfrentamiento por generar en este grupo.'
+            : `Faltan ${missingTeamTiesCount} enfrentamientos por generar en este grupo.`
+        }}
+        Los enfrentamientos existentes no se modificarán.
       </p>
 
       <p v-if="roundRobinError" class="text-red-600 dark:text-red-400">{{ roundRobinError }}</p>
@@ -1820,6 +1872,8 @@ onMounted(async () => {
       :competition="competition"
       :available-entries="availableEntries"
       :current-member-count="groupPlayers.length"
+      :active-member-count="activeGroupPlayersCount"
+      :has-schedule="hasGroupSchedule"
       @close="showAssignEntryModal = false"
       @saved="handleAssignEntrySaved"
     />

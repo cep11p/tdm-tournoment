@@ -3,7 +3,9 @@
 namespace App\Support\Group;
 
 use App\Enums\GameStatus;
+use App\Models\Game;
 use App\Models\Group;
+use App\Models\TeamTie;
 
 final class GroupScheduleCompletion
 {
@@ -23,6 +25,23 @@ final class GroupScheduleCompletion
      */
     public static function hasCompleteGamesSchedule(Group $group): bool
     {
+        return self::hasAllActivePairs($group, $group->games()->get(['id', 'entry1_id', 'entry2_id']));
+    }
+
+    /**
+     * Equivalente a hasCompleteGamesSchedule para competencias por equipos:
+     * cada par de equipos activos tiene su enfrentamiento.
+     */
+    public static function hasCompleteTeamTieSchedule(Group $group): bool
+    {
+        return self::hasAllActivePairs($group, $group->teamTies()->get(['id', 'entry1_id', 'entry2_id']));
+    }
+
+    /**
+     * @param  iterable<int, Game|TeamTie>  $scheduled
+     */
+    private static function hasAllActivePairs(Group $group, iterable $scheduled): bool
+    {
         if ($group->groupEntries()->count() < 2) {
             return false;
         }
@@ -33,9 +52,7 @@ final class GroupScheduleCompletion
             return true;
         }
 
-        $existingPairs = GroupRoundRobinSlotAllocator::pairKeysFromGames(
-            $group->games()->get(['id', 'entry1_id', 'entry2_id']),
-        );
+        $existingPairs = GroupRoundRobinSlotAllocator::pairKeysFromGames($scheduled);
         $count = count($activeEntryIds);
 
         for ($i = 0; $i < $count; $i++) {

@@ -67,6 +67,12 @@ final class GroupQualifiersCollector
                 ]);
             }
 
+            if (! GroupScheduleCompletion::hasCompleteTeamTieSchedule($group)) {
+                throw ValidationException::withMessages([
+                    'group' => [sprintf('El grupo "%s" no tiene el round-robin completo.', $group->name)],
+                ]);
+            }
+
             $hasUnfinishedTeamTies = $group->teamTies()
                 ->where('status', '!=', TeamTieStatus::Finished)
                 ->exists();

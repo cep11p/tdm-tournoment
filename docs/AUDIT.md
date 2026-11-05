@@ -164,6 +164,8 @@ El campo `description` de Spatie almacena el **código estable** (`AuditAction`)
 
 `CreateGameAction` y `DeleteGameAction` persisten partidos **sin auditar**. `BuildGroupRoundRobinGamesAction` genera partidos round robin **sin auditar**; solo `GenerateGroupRoundRobinGamesAction` (endpoint HTTP) registra `groups.round_robin_generated`. Los invocadores automáticos de grupos usan el builder silencioso.
 
+En `team`, `BuildGroupRoundRobinTeamTiesAction` es el builder silencioso y `GenerateGroupRoundRobinTeamTiesAction` registra `groups.round_robin_generated` (también cuando una asignación tardía completa los enfrentamientos faltantes, antes de `group.player_assigned`). Solo se audita si se creó al menos un enfrentamiento. `summary`: `schedule_type: "team_tie"`, `teams_assigned`, `team_ties_created`, `existing_team_ties_before`, `team_ties_total_after`; `new`: `team_ties_count`, `team_ties_total_after`.
+
 ### Granularidad agregada (Slice 2.5C-2)
 
 | Operación funcional | Actividad | No genera |
@@ -171,6 +173,7 @@ El campo `description` de Spatie almacena el **código estable** (`AuditAction`)
 | Generación inicial aleatoria de grupos | `groups.generated` (1) | `group.created`, `group.player_assigned`, `groups.round_robin_generated`, `game.created` |
 | Regeneración de grupos | `groups.regenerated` (1) | logs hijos por grupo/jugador/partido |
 | Round robin por grupo | `groups.round_robin_generated` (1) | `game.created` por partido |
+| Asignar integrante a grupo con fixture | `groups.round_robin_generated` (1, si se crearon partidos o enfrentamientos) + `group.player_assigned` (1) | `game.created` por partido |
 | Quitar integrante de grupo | `group.player_removed` (1) | `game.deleted`, `groups.round_robin_generated` |
 | Mover integrante entre grupos | `group.player_moved` (1) | `group.player_removed`, `group.player_assigned`, `groups.round_robin_generated`, `game.deleted` |
 | Llave y avance de ronda | `bracket.created`, `bracket.round_advanced` | `game.created` |
