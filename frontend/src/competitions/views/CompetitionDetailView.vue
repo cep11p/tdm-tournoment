@@ -36,6 +36,7 @@ import GroupStandingsQuickModal from '../../standings/components/GroupStandingsQ
 import StandingService from '../../standings/services/StandingService'
 import { buildBracketGenerationPreview } from '../utils/buildBracketGenerationPreview'
 import { buildGroupPhaseAlert, summarizeGroupPhaseBracketGate } from '../utils/buildGroupPhaseAlert'
+import { canPrintCompetitionGroups } from '../utils/canPrintCompetitionGroups'
 import {
   countGroupParticipants,
   formatGroupScheduleProgress,
@@ -529,15 +530,9 @@ const groupDetailRoute = (group) => ({
   },
 })
 
-const canPrintAllGroups = computed(() => {
-  if (isTeam.value || !hasExistingGroups.value || !Array.isArray(games.value)) {
-    return false
-  }
-
-  return groups.value.every((group) =>
-    games.value.some((game) => Number(game.group_id) === Number(group.id)),
-  )
-})
+const canPrintAllGroups = computed(() =>
+  canPrintCompetitionGroups({ groups: groups.value, games: games.value, isTeam: isTeam.value }),
+)
 
 const printAllGroupsRoute = computed(() => ({
   name: 'competitions-groups-print',
