@@ -20,12 +20,18 @@ class Tournament extends Model
             'end_date' => 'date',
             'status' => TournamentStatus::class,
             'closed_at' => 'datetime',
+            'table_assignment_paused_at' => 'datetime',
         ];
     }
 
     public function competitions(): HasMany
     {
         return $this->hasMany(Competition::class);
+    }
+
+    public function isTableAssignmentPaused(): bool
+    {
+        return $this->table_assignment_paused_at !== null;
     }
 
     public function playingTables(): HasMany

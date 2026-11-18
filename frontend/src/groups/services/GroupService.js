@@ -121,6 +121,36 @@ const GroupService = {
     return response?.data
   },
 
+  /**
+   * Estado del grupo en la asignación automática de mesas (requiere groups.manage).
+   * @returns {Promise<object|null>} contrato `table-status`.
+   */
+  async getTableStatus(groupId) {
+    const response = await httpClient.get(`/groups/${groupId}/table-status`)
+    return unwrap(response) ?? null
+  },
+
+  /** Traslada el grupo que está jugando a otra mesa libre. Responde `table-status`. */
+  async movePlayingTable(groupId, playingTableId) {
+    const response = await httpClient.put(`/groups/${groupId}/playing-table`, {
+      playing_table_id: playingTableId,
+    })
+    return unwrap(response) ?? null
+  },
+
+  /** Habilitación excepcional (participantes sin acreditar). Responde `table-status`. */
+  async grantCheckInException(groupId, reason = null) {
+    const response = await httpClient.post(`/groups/${groupId}/check-in-exception`, { reason })
+    return unwrap(response) ?? null
+  },
+
+  async revokeCheckInException(groupId, reason = null) {
+    const response = await httpClient.delete(`/groups/${groupId}/check-in-exception`, {
+      data: { reason },
+    })
+    return unwrap(response) ?? null
+  },
+
   async setGroupPlayerStatus(groupId, payload) {
     const response = await httpClient.post(`/groups/${groupId}/player-status`, payload)
     return unwrap(response) ?? null

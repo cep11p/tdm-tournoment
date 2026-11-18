@@ -2,9 +2,7 @@
 
 namespace Tests\Feature\PlayingTable;
 
-use App\Models\Game;
 use App\Models\PlayingTable;
-use App\Models\TeamTie;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -94,97 +92,11 @@ class PlayingTableCatalogTest extends TestCase
         $this->assertSame('Mesa Central', $named->displayName());
     }
 
-    public function test_game_can_have_null_playing_table_id(): void
+    public function test_tables_are_assigned_to_groups_not_to_games(): void
     {
-        $setup = $this->tournamentContext()->createPendingSinglesGame();
-
-        $this->assertNull($setup['game']->playing_table_id);
-        $this->assertNull($setup['game']->playingTable);
-    }
-
-    public function test_game_belongs_to_playing_table(): void
-    {
-        $setup = $this->tournamentContext()->createPendingSinglesGame();
-        $table = PlayingTable::factory()->create([
-            'tournament_id' => $setup['competition']->tournament_id,
-            'number' => 1,
-            'sort_order' => 1,
-        ]);
-
-        $setup['game']->update(['playing_table_id' => $table->id]);
-
-        $game = $setup['game']->fresh('playingTable');
-
-        $this->assertSame($table->id, $game->playing_table_id);
-        $this->assertTrue($game->playingTable->is($table));
-        $this->assertTrue($table->games()->whereKey($game->id)->exists());
-    }
-
-    public function test_a_playing_table_cannot_be_assigned_to_two_games_at_once(): void
-    {
-        $context = $this->tournamentContext();
-        $setup = $context->createPendingSinglesGame();
-        $table = PlayingTable::factory()->create([
-            'tournament_id' => $setup['competition']->tournament_id,
-            'number' => 1,
-            'sort_order' => 1,
-        ]);
-
-        $setup['game']->update(['playing_table_id' => $table->id]);
-
-        $extraPlayers = $context->createPlayers(2);
-        $context->registerPlayers($setup['competition'], $extraPlayers);
-        $secondGame = $context->persistGame($setup['competition'], $extraPlayers[0], $extraPlayers[1]);
-
-        $this->expectException(UniqueConstraintViolationException::class);
-
-        $secondGame->update(['playing_table_id' => $table->id]);
-    }
-
-    public function test_multiple_games_may_have_null_playing_table_id(): void
-    {
-        $context = $this->tournamentContext();
-        $setup = $context->createPendingSinglesGame();
-
-        $extraPlayers = $context->createPlayers(2);
-        $context->registerPlayers($setup['competition'], $extraPlayers);
-        $secondGame = $context->persistGame($setup['competition'], $extraPlayers[0], $extraPlayers[1]);
-
-        $this->assertNull($setup['game']->fresh()->playing_table_id);
-        $this->assertNull($secondGame->fresh()->playing_table_id);
-        $this->assertSame(
-            2,
-            Game::query()
-                ->whereIn('id', [$setup['game']->id, $secondGame->id])
-                ->whereNull('playing_table_id')
-                ->count(),
-        );
-    }
-
-    public function test_a_team_tie_rubber_game_can_belong_to_a_playing_table(): void
-    {
-        $context = $this->tournamentContext();
-        $competition = $context->createTeamCompetition(4);
-        $entries = $context->registerTeams($competition, 2, 4);
-        $group = $context->createGroupWithEntries($competition, $entries);
-        $context->generateTeamRoundRobin($group)->assertCreated();
-
-        $teamTie = TeamTie::query()->where('group_id', $group->id)->firstOrFail();
-        $rubberGame = $teamTie->teamTieGames()->orderBy('slot_order')->firstOrFail()->game;
-
-        $this->assertNotNull($rubberGame);
-        $this->assertTrue($rubberGame->teamTieGame()->exists());
-
-        $table = PlayingTable::factory()->create([
-            'tournament_id' => $competition->tournament_id,
-            'number' => 1,
-            'sort_order' => 1,
-        ]);
-
-        $rubberGame->update(['playing_table_id' => $table->id]);
-
-        $this->assertSame($table->id, $rubberGame->fresh()->playing_table_id);
+        $this->assertFalse(Schema::hasColumn('games', 'playing_table_id'));
         $this->assertFalse(Schema::hasColumn('team_ties', 'playing_table_id'));
+        $this->assertTrue(Schema::hasColumn('groups', 'playing_table_id'));
     }
 
     public function test_playing_tables_are_ordered_by_sort_order_then_number(): void

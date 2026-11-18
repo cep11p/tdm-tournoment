@@ -72,11 +72,6 @@ class Game extends Model
         return $this->hasOne(TeamTieGame::class);
     }
 
-    public function playingTable(): BelongsTo
-    {
-        return $this->belongsTo(PlayingTable::class);
-    }
-
     public function competition(): BelongsTo
     {
         return $this->belongsTo(Competition::class);

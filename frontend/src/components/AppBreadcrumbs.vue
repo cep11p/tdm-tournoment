@@ -6,6 +6,7 @@ import {
   BREADCRUMB_BRACKET,
   BREADCRUMB_RANKINGS,
   BREADCRUMB_RATING_SYSTEMS,
+  BREADCRUMB_TABLE_ALLOCATION,
   BREADCRUMB_TOURNAMENTS,
 } from '../shared/constants/navigation'
 
@@ -102,6 +103,14 @@ const breadcrumbItems = computed(() => {
       items.push({
         label: tournamentName || `Torneo #${route.params.id}`,
       })
+      break
+
+    case 'tournaments-table-allocation':
+      items.push({
+        label: tournamentName || `Torneo #${route.params.id}`,
+        to: `/tournaments/${route.params.id}`,
+      })
+      items.push({ label: BREADCRUMB_TABLE_ALLOCATION })
       break
 
     case 'competitions-detail':

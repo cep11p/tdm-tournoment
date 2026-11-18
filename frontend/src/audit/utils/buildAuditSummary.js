@@ -35,6 +35,34 @@ const FIELD_LABELS = {
   method: 'método',
 }
 
+const TABLE_TRIGGER_LABELS = {
+  resume: 'al reanudar',
+  manual_recalculation: 'recálculo manual',
+  regeneration: 'tras regenerar grupos',
+  table_failure: 'tras falla de mesa',
+  group_finished: 'al terminar otro grupo',
+  manual: 'tras una acción del organizador',
+}
+
+const TABLE_RELEASE_REASON_LABELS = {
+  completed: 'grupo finalizado',
+  regenerated: 'grupos regenerados',
+  table_failure: 'falla de mesa',
+}
+
+const TABLE_MOVE_REASON_LABELS = {
+  manual: 'traslado manual',
+  table_failure: 'por falla de mesa',
+}
+
+function tableName(summary) {
+  return summary?.playing_table_display_name ?? 'Mesa'
+}
+
+function auditGroupName(auditLog) {
+  return auditLog?.summary?.group_name ?? auditLog?.context?.group_name ?? 'el grupo'
+}
+
 function formatCount(value, singular, plural) {
   if (value === undefined || value === null) {
     return null
@@ -381,6 +409,85 @@ export function buildAuditSummary(auditLog) {
 
       return participantName
     }
+
+    case 'group.playing_table_assigned': {
+      const parts = [
+        `${tableName(summary)} asignada a ${auditGroupName(auditLog)}`,
+        summary.queue_position ? `turno ${summary.queue_position}` : null,
+        TABLE_TRIGGER_LABELS[summary.trigger] ?? null,
+        summary.check_in_exception ? 'con habilitación excepcional' : null,
+        formatCount(
+          Array.isArray(summary.skipped_groups) && summary.skipped_groups.length > 0
+            ? summary.skipped_groups.length
+            : null,
+          'grupo salteado por jugadores ocupados',
+          'grupos salteados por jugadores ocupados',
+        ),
+      ]
+
+      return parts.filter(Boolean).join(' · ')
+    }
+
+    case 'group.playing_table_released':
+      return [
+        `${tableName(summary)} liberada de ${auditGroupName(auditLog)}`,
+        TABLE_RELEASE_REASON_LABELS[summary.reason] ?? null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+
+    case 'group.playing_table_moved': {
+      const from = summary.from_playing_table_display_name ?? auditLog?.old?.playing_table_display_name ?? 'otra mesa'
+      const to = summary.to_playing_table_display_name ?? auditLog?.new?.playing_table_display_name ?? 'otra mesa'
+
+      return [
+        `${auditGroupName(auditLog)}: ${from} → ${to}`,
+        TABLE_MOVE_REASON_LABELS[summary.reason] ?? null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    }
+
+    case 'group.check_in_exception_granted': {
+      const missing = Array.isArray(summary.missing_check_ins) ? summary.missing_check_ins.length : null
+
+      return [
+        `${auditGroupName(auditLog)} habilitado sin acreditación completa`,
+        formatCount(missing || null, 'participante sin acreditar', 'participantes sin acreditar'),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    }
+
+    case 'group.check_in_exception_revoked':
+      return [
+        `Habilitación excepcional de ${auditGroupName(auditLog)} revocada`,
+        summary.trigger === 'group_finished' ? 'el grupo terminó sus partidos' : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+
+    case 'tournament.playing_table_failure_reported': {
+      const groupName = summary.affected_group_name ?? 'el grupo'
+      const outcome = {
+        moved: `${groupName} trasladado a otra mesa`,
+        queued: `${groupName} volvió a la espera`,
+        none: 'sin grupo en la mesa',
+      }[summary.outcome]
+
+      return [`${tableName(summary)} fuera de servicio por falla`, outcome].filter(Boolean).join(' · ')
+    }
+
+    case 'tournament.table_allocation_paused':
+      return 'Asignación de mesas pausada'
+
+    case 'tournament.table_allocation_resumed':
+      return [
+        'Asignación de mesas reanudada',
+        formatCount(summary.assignments_count, 'mesa asignada', 'mesas asignadas'),
+      ]
+        .filter(Boolean)
+        .join(' · ')
 
     case 'groups.manual_tiebreak_applied': {
       const entryNames = summary.entries?.map((entry) => entry.name).filter(Boolean) ?? []

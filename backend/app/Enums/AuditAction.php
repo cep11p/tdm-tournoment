@@ -7,6 +7,9 @@ enum AuditAction: string
     case TOURNAMENT_CREATED = 'tournament.created';
     case TOURNAMENT_UPDATED = 'tournament.updated';
     case TOURNAMENT_CLOSED = 'tournament.closed';
+    case TOURNAMENT_PLAYING_TABLE_FAILURE_REPORTED = 'tournament.playing_table_failure_reported';
+    case TOURNAMENT_TABLE_ALLOCATION_PAUSED = 'tournament.table_allocation_paused';
+    case TOURNAMENT_TABLE_ALLOCATION_RESUMED = 'tournament.table_allocation_resumed';
     case COMPETITION_CREATED = 'competition.created';
     case COMPETITION_UPDATED = 'competition.updated';
     case PLAYER_CREATED = 'player.created';
@@ -30,6 +33,11 @@ enum AuditAction: string
     case GAME_RESULT_CORRECTED = 'game.result_corrected';
     case GROUP_PLAYER_STATUS_CHANGED = 'groups.player_status_changed';
     case GROUP_MANUAL_TIEBREAK_APPLIED = 'groups.manual_tiebreak_applied';
+    case GROUP_PLAYING_TABLE_RELEASED = 'group.playing_table_released';
+    case GROUP_PLAYING_TABLE_ASSIGNED = 'group.playing_table_assigned';
+    case GROUP_PLAYING_TABLE_MOVED = 'group.playing_table_moved';
+    case GROUP_CHECK_IN_EXCEPTION_GRANTED = 'group.check_in_exception_granted';
+    case GROUP_CHECK_IN_EXCEPTION_REVOKED = 'group.check_in_exception_revoked';
     case TEAM_TIE_GAME_LINEUP_UPDATED = 'team_tie_game.lineup_updated';
     case TEAM_TIE_FINISHED = 'team_tie.finished';
     case TEAM_TIE_REOPENED = 'team_tie.reopened';
@@ -57,6 +65,9 @@ enum AuditAction: string
             self::TOURNAMENT_CREATED => 'Creación de torneo',
             self::TOURNAMENT_UPDATED => 'Actualización de torneo',
             self::TOURNAMENT_CLOSED => 'Cierre de torneo',
+            self::TOURNAMENT_PLAYING_TABLE_FAILURE_REPORTED => 'Falla de mesa',
+            self::TOURNAMENT_TABLE_ALLOCATION_PAUSED => 'Pausa de asignación de mesas',
+            self::TOURNAMENT_TABLE_ALLOCATION_RESUMED => 'Reanudación de asignación de mesas',
             self::COMPETITION_CREATED => 'Creación de competencia',
             self::COMPETITION_UPDATED => 'Actualización de competencia',
             self::PLAYER_CREATED => 'Creación de jugador',
@@ -80,6 +91,11 @@ enum AuditAction: string
             self::GAME_RESULT_CORRECTED => 'Corrección de resultado',
             self::GROUP_PLAYER_STATUS_CHANGED => 'Cambio de estado de jugador',
             self::GROUP_MANUAL_TIEBREAK_APPLIED => 'Desempate manual',
+            self::GROUP_PLAYING_TABLE_RELEASED => 'Liberación de mesa de grupo',
+            self::GROUP_PLAYING_TABLE_ASSIGNED => 'Asignación de mesa a grupo',
+            self::GROUP_PLAYING_TABLE_MOVED => 'Traslado de grupo de mesa',
+            self::GROUP_CHECK_IN_EXCEPTION_GRANTED => 'Habilitación excepcional de grupo',
+            self::GROUP_CHECK_IN_EXCEPTION_REVOKED => 'Revocación de habilitación excepcional',
             self::TEAM_TIE_GAME_LINEUP_UPDATED => 'Actualización de lineup',
             self::TEAM_TIE_FINISHED => 'Enfrentamiento finalizado',
             self::TEAM_TIE_REOPENED => 'Enfrentamiento reabierto',
@@ -108,7 +124,10 @@ enum AuditAction: string
         return match ($this) {
             self::TOURNAMENT_CREATED,
             self::TOURNAMENT_UPDATED,
-            self::TOURNAMENT_CLOSED => 'Torneos',
+            self::TOURNAMENT_CLOSED,
+            self::TOURNAMENT_PLAYING_TABLE_FAILURE_REPORTED,
+            self::TOURNAMENT_TABLE_ALLOCATION_PAUSED,
+            self::TOURNAMENT_TABLE_ALLOCATION_RESUMED => 'Torneos',
             self::COMPETITION_CREATED,
             self::COMPETITION_UPDATED => 'Competencias',
             self::PLAYER_CREATED,
@@ -125,7 +144,12 @@ enum AuditAction: string
             self::GROUPS_ROUND_ROBIN_GENERATED,
             self::GROUPS_REGENERATED,
             self::GROUP_PLAYER_STATUS_CHANGED,
-            self::GROUP_MANUAL_TIEBREAK_APPLIED => 'Grupos',
+            self::GROUP_MANUAL_TIEBREAK_APPLIED,
+            self::GROUP_PLAYING_TABLE_RELEASED,
+            self::GROUP_PLAYING_TABLE_ASSIGNED,
+            self::GROUP_PLAYING_TABLE_MOVED,
+            self::GROUP_CHECK_IN_EXCEPTION_GRANTED,
+            self::GROUP_CHECK_IN_EXCEPTION_REVOKED => 'Grupos',
             self::TEAM_TIE_GAME_LINEUP_UPDATED,
             self::TEAM_TIE_FINISHED,
             self::TEAM_TIE_REOPENED,

@@ -32,6 +32,7 @@ import StandingService from '../../standings/services/StandingService'
 import GroupStandingsTable from '../../standings/components/GroupStandingsTable.vue'
 import { buildGroupStandingRows } from '../../standings/utils/buildGroupStandingRows'
 import GroupPlayerStatusModal from '../components/GroupPlayerStatusModal.vue'
+import GroupTableStatusPanel from '../components/GroupTableStatusPanel.vue'
 import AssignGroupEntryModal from '../components/AssignGroupEntryModal.vue'
 import GroupEntryActionsMenu from '../components/GroupEntryActionsMenu.vue'
 import MoveGroupEntryModal from '../components/MoveGroupEntryModal.vue'
@@ -51,6 +52,8 @@ import {
   canChangeGroupEntryStatus,
   fetchTournamentStatus,
 } from '../utils/canChangeGroupEntryStatus'
+import { supportsGroupTableAllocation } from '../utils/groupPlayingTable'
+import { canOperateTournamentTables } from '../../tournaments/utils/tableAllocation'
 import { listMoveTargetGroups } from '../utils/listMoveTargetGroups'
 import {
   collectAssignedEntryIds,
@@ -1058,7 +1061,7 @@ const handleResultSaved = async (payload) => {
   isRefreshingAfterSave.value = true
 
   try {
-    await loadGroupSchedule({ silent: true })
+    await Promise.all([loadGroupSchedule({ silent: true }), refreshTableStatus()])
 
     const savedGroupId = savedGame?.group_id ?? activeModalGroupId.value
 
@@ -1120,6 +1123,7 @@ const openAssignEntryModal = async () => {
 
 const refreshGroupComposition = async () => {
   await Promise.all([
+    refreshTableStatus(),
     loadGroupPlayers(),
     loadStandings(),
     loadGroupSchedule(),
@@ -1217,9 +1221,28 @@ const closePlayerStatusModal = () => {
 
 const handlePlayerStatusSaved = async () => {
   closePlayerStatusModal()
-  await Promise.all([loadGroupPlayers(), loadStandings(), loadGroupSchedule()])
+  await Promise.all([loadGroupPlayers(), loadStandings(), loadGroupSchedule(), refreshTableStatus()])
   playerStatusNotice.show(`Estado del ${participantSingular(competition.value)} actualizado correctamente.`)
 }
+
+// Mesa del grupo en la asignación automática (singles y dobles, requiere
+// groups.manage). Sin el permiso no se consulta la lectura protegida.
+const canViewTableStatus = computed(
+  () => canManageGroups.value && supportsGroupTableAllocation(competition.value),
+)
+const tableStatusPanel = ref(null)
+
+const refreshTableStatus = () => tableStatusPanel.value?.refresh()
+
+// Modales de la vista: mientras alguno esté abierto, el panel no se actualiza solo.
+const hasOpenViewModal = computed(
+  () =>
+    isGroupResultModalOpen.value ||
+    showAssignEntryModal.value ||
+    showRemoveEntryModal.value ||
+    showMoveEntryModal.value ||
+    Boolean(selectedGroupEntryForStatus.value),
+)
 
 onMounted(async () => {
   await loadCompetition()
@@ -1506,6 +1529,16 @@ onMounted(async () => {
         </div>
       </div>
     </div>
+
+    <GroupTableStatusPanel
+      v-if="canViewTableStatus"
+      ref="tableStatusPanel"
+      :group-id="groupId"
+      :group-name="groupName"
+      :tournament-id="competition?.tournament_id ?? null"
+      :actions-enabled="canOperateTournamentTables(tournamentStatus)"
+      :pause-updates="hasOpenViewModal"
+    />
 
     <div
       class="space-y-3 rounded-md border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-900"

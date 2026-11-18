@@ -99,7 +99,7 @@ class DemoSeedTest extends TestCase
         $this->assertNotNull($tournament->closed_at);
     }
 
-    public function test_active_tournament_has_four_unassigned_playing_tables(): void
+    public function test_active_tournament_has_four_playing_tables_and_assigns_the_open_group(): void
     {
         $tournament = Tournament::query()
             ->where('name', DemoScenarioRunner::TOURNAMENT_ACTIVE)
@@ -116,7 +116,14 @@ class DemoSeedTest extends TestCase
             ['Mesa 1', 'Mesa 2', 'Mesa 3', 'Mesa 4'],
             $tables->map(fn (PlayingTable $table): string => $table->displayName())->all(),
         );
-        $this->assertSame(0, Game::query()->whereNotNull('playing_table_id')->count());
+
+        // Asignación automática (TABLES-3): solo el grupo con partidos abiertos y
+        // todos sus participantes acreditados recibe la mesa de menor número.
+        $assigned = Group::query()->whereNotNull('playing_table_id')->with('competition')->get();
+        $this->assertCount(1, $assigned);
+        $this->assertSame('Grupo A', $assigned->first()->name);
+        $this->assertSame(SinglesGroupsInProgressScenario::COMPETITION_NAME, $assigned->first()->competition->name);
+        $this->assertSame($tables->first()->id, (int) $assigned->first()->playing_table_id);
     }
 
     public function test_archived_tournament_does_not_receive_playing_tables(): void

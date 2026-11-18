@@ -6,6 +6,7 @@ use App\Enums\CompetitionEntryStatus;
 use App\Models\Competition;
 use App\Models\CompetitionEntryMember;
 use App\Support\Competition\BuildCompetitionCheckInPayload;
+use App\Support\PlayingTable\TableAllocationScheduler;
 use App\Support\Tournament\TournamentLifecycleGuard;
 use Illuminate\Validation\ValidationException;
 
@@ -27,6 +28,7 @@ final class CheckInCompetitionEntryMemberAction
                 'checked_in_at' => now(),
             ]);
             $member->refresh();
+            TableAllocationScheduler::afterCommit((int) $competition->tournament_id);
         }
 
         $member->loadMissing('player:id,first_name,last_name,nickname');

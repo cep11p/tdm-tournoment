@@ -5,11 +5,14 @@ namespace App\Actions\Group;
 use App\Data\Audit\AuditEntry;
 use App\Enums\AuditAction;
 use App\Models\Competition;
+use App\Models\Group;
 use App\Support\Audit\AuditContextBuilder;
 use App\Support\Audit\AuditLogger;
 use App\Support\Competition\CompetitionFormatGuard;
 use App\Support\Competition\CompetitionStructureGuard;
+use App\Support\PlayingTable\TableAllocationScheduler;
 use App\Support\Tournament\TournamentLifecycleGuard;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -26,7 +29,7 @@ final class GenerateRandomGroupsForCompetitionAction
      *     groups_created: int,
      *     players_assigned: int,
      *     games_created: int,
-     *     groups: \Illuminate\Support\Collection<int, \App\Models\Group>,
+     *     groups: Collection<int, Group>,
      * }
      */
     public function __invoke(Competition $competition, int $groupsCount, array $seededEntryIds = []): array
@@ -64,6 +67,8 @@ final class GenerateRandomGroupsForCompetitionAction
                     'team_ties_created' => $result['team_ties_created'],
                 ],
             ));
+
+            TableAllocationScheduler::afterCommit((int) $competition->tournament_id);
 
             return $result;
         });

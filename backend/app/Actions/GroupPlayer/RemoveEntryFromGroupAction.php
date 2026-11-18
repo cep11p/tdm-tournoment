@@ -12,6 +12,7 @@ use App\Support\Audit\AuditLogger;
 use App\Support\Competition\CompetitionFormatGuard;
 use App\Support\Competition\LateGroupMutationGuard;
 use App\Support\Competition\TeamCompetitionSchedulingGuard;
+use App\Support\PlayingTable\TableAllocationScheduler;
 use App\Support\Tournament\TournamentLifecycleGuard;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -62,6 +63,8 @@ final class RemoveEntryFromGroupAction
             $groupEntry->delete();
 
             ($this->reconcileRoundRobin)->reconcileLocked($lockedGroup);
+
+            TableAllocationScheduler::afterCommit((int) $group->competition->tournament_id);
 
             $this->auditLogger->log(new AuditEntry(
                 action: AuditAction::GROUP_PLAYER_REMOVED,

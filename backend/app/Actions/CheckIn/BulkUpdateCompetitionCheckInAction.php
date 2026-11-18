@@ -7,6 +7,7 @@ use App\Enums\CompetitionEntryStatus;
 use App\Models\Competition;
 use App\Models\CompetitionEntryMember;
 use App\Support\Competition\BuildCompetitionCheckInPayload;
+use App\Support\PlayingTable\TableAllocationScheduler;
 use App\Support\Tournament\TournamentLifecycleGuard;
 use Illuminate\Support\Facades\DB;
 
@@ -21,6 +22,8 @@ final class BulkUpdateCompetitionCheckInAction
         TournamentLifecycleGuard::ensureMutableForCompetition($competition);
 
         DB::transaction(function () use ($competition, $action): void {
+            TableAllocationScheduler::afterCommit((int) $competition->tournament_id);
+
             $query = CompetitionEntryMember::query()
                 ->where('competition_id', $competition->id)
                 ->whereHas(

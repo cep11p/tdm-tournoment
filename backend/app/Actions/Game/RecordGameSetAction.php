@@ -9,11 +9,14 @@ use App\Enums\AuditAction;
 use App\Enums\CompetitionType;
 use App\Enums\GameStatus;
 use App\Models\Game;
+use App\Models\Group;
 use App\Support\Audit\AuditContextBuilder;
 use App\Support\Audit\AuditLogger;
 use App\Support\Competition\CompetitionEntryDisplayName;
 use App\Support\Game\GameEntryInvariantGuard;
 use App\Support\Game\GameSetScoreValidator;
+use App\Support\Group\GroupCheckInExceptionSetGuard;
+use App\Support\PlayingTable\TableAllocationScheduler;
 use App\Support\Tournament\TournamentLifecycleGuard;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -30,7 +33,18 @@ final class RecordGameSetAction
 
     public function __invoke(Game $game, array $payload): Game
     {
-        return DB::transaction(function () use ($game, $payload): Game {
+        $groupId = $game->group_id !== null ? (int) $game->group_id : null;
+
+        return DB::transaction(function () use ($game, $groupId, $payload): Game {
+            // Locks: Group (compartido) → Game → integrantes (compartido, en el
+            // guard de la regla 7). El grupo se toma antes del partido, en el
+            // orden global Group → Game, para leer la habilitación excepcional
+            // confirmada: habilitar o revocar (lock exclusivo del grupo) termina
+            // antes o espera a esta carga. games.group_id no cambia nunca.
+            $lockedGroup = $groupId !== null
+                ? Group::query()->whereKey($groupId)->sharedLock()->first()
+                : null;
+
             $game = Game::query()
                 ->with(['competition.tournament', 'sets', 'teamTieGame'])
                 ->lockForUpdate()
@@ -55,6 +69,9 @@ final class RecordGameSetAction
                     'game' => ['Este partido ya no es necesario para el enfrentamiento.'],
                 ]);
             }
+
+            // Regla 7 (TABLES-3): antes de cualquier escritura.
+            GroupCheckInExceptionSetGuard::ensureCanRecordSet($game, $lockedGroup);
 
             $oldSetsWon = $game->setsWonCount($game->sets);
             $oldStatus = $game->status;
@@ -163,6 +180,10 @@ final class RecordGameSetAction
                 ($this->recalculateTeamTieOutcome)((int) $game->teamTieGame->team_tie_id);
             } elseif ($matchFinished) {
                 $this->consolidateOutcome->persistIfCompleted($game->competition);
+            }
+
+            if ($matchFinished && $game->group_id !== null && $game->teamTieGame === null) {
+                TableAllocationScheduler::afterCommit((int) $game->competition->tournament_id);
             }
 
             return $game->fresh(Game::DISPLAY_RELATIONS);

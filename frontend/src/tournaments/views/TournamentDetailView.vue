@@ -26,6 +26,7 @@ import FinalizeTournamentModal from '../components/FinalizeTournamentModal.vue'
 import PlayingTableFormModal from '../components/PlayingTableFormModal.vue'
 import TournamentFormModal from '../components/TournamentFormModal.vue'
 import PlayingTableService from '../services/PlayingTableService'
+import { isAssignedTableDeactivationError } from '../utils/tableAllocation'
 import TournamentService from '../services/TournamentService'
 import {
   getTournamentStatusBadgeClasses,
@@ -42,6 +43,8 @@ const { can } = usePermissions()
 
 const canManageTournaments = computed(() => can('tournaments.manage'))
 const canManageCompetitions = computed(() => can('competitions.manage'))
+// La vista de mesas en juego es una lectura protegida (groups.manage).
+const canViewTableAllocation = computed(() => can('groups.manage'))
 
 const tournament = ref(null)
 const isLoading = ref(false)
@@ -114,6 +117,8 @@ const isLoadingTables = ref(false)
 const tablesErrorMessage = ref('')
 const tableSuccessMessage = ref('')
 const tableActionError = ref('')
+// El rechazo por mesa asignada ofrece ir a «Mesas en juego» (Reportar falla).
+const showTableAllocationHint = ref(false)
 const tableActionLoadingId = ref(null)
 const showTableModal = ref(false)
 const tableModalMode = ref('create')
@@ -254,6 +259,7 @@ const openCreateTableModal = () => {
   editingTable.value = null
   tableSuccessMessage.value = ''
   tableActionError.value = ''
+  showTableAllocationHint.value = false
   showTableModal.value = true
 }
 
@@ -262,6 +268,7 @@ const openEditTableModal = (table) => {
   editingTable.value = table
   tableSuccessMessage.value = ''
   tableActionError.value = ''
+  showTableAllocationHint.value = false
   showTableModal.value = true
 }
 
@@ -274,12 +281,14 @@ const handleTableSaved = async () => {
   tableSuccessMessage.value =
     tableModalMode.value === 'create' ? 'Mesa creada correctamente.' : 'Mesa actualizada correctamente.'
   tableActionError.value = ''
+  showTableAllocationHint.value = false
   await loadPlayingTables()
 }
 
 const handleToggleTableActive = async (table) => {
   tableActionLoadingId.value = table.id
   tableActionError.value = ''
+  showTableAllocationHint.value = false
   tableSuccessMessage.value = ''
 
   try {
@@ -290,6 +299,7 @@ const handleToggleTableActive = async (table) => {
     await loadPlayingTables()
   } catch (error) {
     tableActionError.value = extractApiErrorMessage(error, 'No se pudo actualizar el estado de la mesa.')
+    showTableAllocationHint.value = isAssignedTableDeactivationError(error, { deactivating: table.active })
   } finally {
     tableActionLoadingId.value = null
   }
@@ -304,6 +314,7 @@ const handleDeleteTable = async (table) => {
 
   tableActionLoadingId.value = table.id
   tableActionError.value = ''
+  showTableAllocationHint.value = false
   tableSuccessMessage.value = ''
 
   try {
@@ -380,8 +391,15 @@ const handleDeleteTable = async (table) => {
       {{ tableSuccessMessage }}
     </p>
 
-    <p v-if="tableActionError" class="text-sm text-red-600 dark:text-red-400">
+    <p v-if="tableActionError" class="text-sm text-red-600 dark:text-red-400" role="alert">
       {{ tableActionError }}
+      <RouterLink
+        v-if="showTableAllocationHint && canViewTableAllocation"
+        :to="`/tournaments/${route.params.id}/table-allocation`"
+        class="ml-1 font-medium text-emerald-700 underline hover:text-emerald-600 dark:text-emerald-300"
+      >
+        Ir a Mesas en juego
+      </RouterLink>
     </p>
 
     <p v-if="isLoading" class="text-sm text-slate-600 dark:text-slate-400">Cargando torneo...</p>
@@ -660,16 +678,25 @@ const handleDeleteTable = async (table) => {
               Catálogo de mesas físicas de este torneo.
             </p>
           </div>
-          <AppTooltip v-if="canManageTables" label="Agregar mesa">
-            <button
-              type="button"
-              :class="addButtonClasses"
-              aria-label="Agregar mesa"
-              @click="openCreateTableModal"
+          <div class="flex items-center gap-2">
+            <RouterLink
+              v-if="canViewTableAllocation && playingTables.length > 0"
+              :to="`/tournaments/${route.params.id}/table-allocation`"
+              class="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
             >
-              <PlusIcon class="h-4 w-4" aria-hidden="true" />
-            </button>
-          </AppTooltip>
+              Ver mesas en juego
+            </RouterLink>
+            <AppTooltip v-if="canManageTables" label="Agregar mesa">
+              <button
+                type="button"
+                :class="addButtonClasses"
+                aria-label="Agregar mesa"
+                @click="openCreateTableModal"
+              >
+                <PlusIcon class="h-4 w-4" aria-hidden="true" />
+              </button>
+            </AppTooltip>
+          </div>
         </div>
 
         <p v-if="isLoadingTables" class="text-sm text-slate-600 dark:text-slate-400">

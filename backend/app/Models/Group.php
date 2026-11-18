@@ -13,9 +13,36 @@ class Group extends Model
 
     protected $guarded = [];
 
+    protected function casts(): array
+    {
+        return [
+            'table_queued_at' => 'datetime',
+            'table_assigned_at' => 'datetime',
+            'check_in_exception_at' => 'datetime',
+        ];
+    }
+
+    public function hasCheckInException(): bool
+    {
+        return $this->check_in_exception_at !== null;
+    }
+
     public function competition(): BelongsTo
     {
         return $this->belongsTo(Competition::class);
+    }
+
+    /**
+     * Mesa asignada mientras el grupo juega (TABLES-3).
+     */
+    public function playingTable(): BelongsTo
+    {
+        return $this->belongsTo(PlayingTable::class);
+    }
+
+    public function checkInExceptionBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'check_in_exception_by');
     }
 
     public function groupEntries(): HasMany

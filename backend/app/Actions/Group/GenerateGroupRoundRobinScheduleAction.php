@@ -6,6 +6,7 @@ use App\Enums\CompetitionType;
 use App\Models\Game;
 use App\Models\Group;
 use App\Models\TeamTie;
+use App\Support\PlayingTable\TableAllocationScheduler;
 use Illuminate\Support\Collection;
 
 final class GenerateGroupRoundRobinScheduleAction
@@ -30,6 +31,10 @@ final class GenerateGroupRoundRobinScheduleAction
             return ($this->generateTeamTies)($group);
         }
 
-        return ($this->generateGames)($group);
+        $games = ($this->generateGames)($group);
+
+        TableAllocationScheduler::afterCommit((int) $group->competition->tournament_id);
+
+        return $games;
     }
 }

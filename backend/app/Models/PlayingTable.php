@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class PlayingTable extends Model
 {
@@ -47,8 +47,11 @@ class PlayingTable extends Model
         return $this->belongsTo(Tournament::class);
     }
 
-    public function games(): HasMany
+    /**
+     * Grupo que tiene asignada la mesa, si lo hay.
+     */
+    public function reservingGroup(): HasOne
     {
-        return $this->hasMany(Game::class);
+        return $this->hasOne(Group::class);
     }
 }

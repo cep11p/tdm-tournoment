@@ -8,11 +8,16 @@ use App\Enums\AuditAction;
 use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionType;
 use App\Enums\GameStatus;
+use App\Enums\GroupTableReleaseReason;
+use App\Enums\TableAllocationTrigger;
 use App\Enums\TeamTieStatus;
 use App\Models\Bracket;
 use App\Models\Competition;
 use App\Models\Game;
+use App\Models\Group;
+use App\Models\PlayingTable;
 use App\Models\TeamTie;
+use App\Models\Tournament;
 use App\Support\Audit\AuditContextBuilder;
 use App\Support\Audit\AuditLogger;
 use App\Support\Competition\CompetitionFormatGuard;
@@ -20,8 +25,11 @@ use App\Support\Competition\CompetitionParticipantLabel;
 use App\Support\Competition\CompetitionStructureGuard;
 use App\Support\Group\RandomGroupDistributionGuard;
 use App\Support\Group\SeededGroupEntriesGuard;
+use App\Support\PlayingTable\TableAllocationAuditor;
+use App\Support\PlayingTable\TableAllocationScheduler;
 use App\Support\TeamTie\TeamTieRubberLifecycleGuard;
 use App\Support\Tournament\TournamentLifecycleGuard;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -31,6 +39,7 @@ final class RegenerateRandomGroupsForCompetitionAction
         private readonly BuildRandomGroupsForCompetitionAction $buildRandomGroups,
         private readonly DeleteTeamTieWithRubbersAction $deleteTeamTieWithRubbers,
         private readonly AuditLogger $auditLogger,
+        private readonly TableAllocationAuditor $tableAllocationAuditor,
     ) {}
 
     /**
@@ -44,7 +53,7 @@ final class RegenerateRandomGroupsForCompetitionAction
      *     players_assigned: int,
      *     games_created: int,
      *     team_ties_created: int,
-     *     groups: \Illuminate\Support\Collection<int, \App\Models\Group>,
+     *     groups: Collection<int, Group>,
      * }
      */
     public function __invoke(Competition $competition, int $groupsCount, array $seededEntryIds = []): array
@@ -82,6 +91,8 @@ final class RegenerateRandomGroupsForCompetitionAction
         SeededGroupEntriesGuard::ensureValid($eligibleEntryIds, $seededEntryIds, $groupsCount);
 
         return DB::transaction(function () use ($competition, $groupsCount, $seededEntryIds): array {
+            $this->releasePlayingTables($competition);
+
             $oldGroupsCount = $competition->groups()->count();
             $oldGamesCount = Game::query()
                 ->where('competition_id', $competition->id)
@@ -161,8 +172,58 @@ final class RegenerateRandomGroupsForCompetitionAction
                 ],
             ));
 
+            TableAllocationScheduler::afterCommit(
+                (int) $competition->tournament_id,
+                TableAllocationTrigger::Regeneration,
+            );
+
             return $result;
         });
+    }
+
+    /**
+     * Libera las mesas de los grupos de esta competencia sin afectar a otras.
+     * Locks: Tournament → Groups de la competencia (id ascendente) → PlayingTables.
+     */
+    private function releasePlayingTables(Competition $competition): void
+    {
+        Tournament::query()->whereKey($competition->tournament_id)->lockForUpdate()->firstOrFail();
+
+        // Lock por clave primaria, en id ascendente (ver ReconcileTournamentTableAllocationAction).
+        $groups = Group::query()
+            ->whereKey($competition->groups()->pluck('id')->all())
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        $tables = PlayingTable::query()
+            ->whereIn('id', $groups->pluck('playing_table_id')->filter()->all())
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id');
+
+        foreach ($groups as $group) {
+            $table = $group->playing_table_id !== null ? $tables->get((int) $group->playing_table_id) : null;
+
+            if ($table === null) {
+                continue;
+            }
+
+            $assignedAt = $group->table_assigned_at?->toISOString();
+            $group->playing_table_id = null;
+            $group->table_assigned_at = null;
+            $group->save();
+            $group->setRelation('competition', $competition);
+
+            $this->tableAllocationAuditor->released(
+                $group,
+                $table,
+                $assignedAt,
+                GroupTableReleaseReason::Regenerated,
+                TableAllocationTrigger::Regeneration,
+            );
+        }
     }
 
     private function ensureNoNonPendingTeamTies(Competition $competition): void

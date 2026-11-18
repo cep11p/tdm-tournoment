@@ -3,7 +3,6 @@
 namespace Tests\Feature\PlayingTable;
 
 use App\Actions\PlayingTable\CreatePlayingTableAction;
-use App\Actions\PlayingTable\DeletePlayingTableAction;
 use App\Enums\TournamentStatus;
 use App\Models\PlayingTable;
 use App\Support\Tournament\TournamentLifecycleGuard;
@@ -427,34 +426,6 @@ class PlayingTableAdminTest extends TestCase
         )->assertNoContent();
 
         $this->assertDatabaseMissing('playing_tables', ['id' => $table->id]);
-    }
-
-    public function test_delete_rejects_playing_table_referenced_by_a_game(): void
-    {
-        $context = $this->tournamentContext();
-        $setup = $context->createPendingSinglesGame();
-        $tournament = $setup['competition']->tournament;
-        $table = PlayingTable::factory()->create([
-            'tournament_id' => $tournament->id,
-            'number' => 1,
-            'sort_order' => 1,
-        ]);
-
-        $setup['game']->update(['playing_table_id' => $table->id]);
-
-        $this->deleteJson(
-            $context->apiUrl("tournaments/{$tournament->id}/playing-tables/{$table->id}"),
-            [],
-            $this->keycloakAuthHeaders(['organizer']),
-        )
-            ->assertUnprocessable()
-            ->assertJsonPath('errors.playing_table.0', DeletePlayingTableAction::REFERENCED_MESSAGE);
-
-        $this->assertDatabaseHas('playing_tables', ['id' => $table->id]);
-        $this->assertDatabaseHas('games', [
-            'id' => $setup['game']->id,
-            'playing_table_id' => $table->id,
-        ]);
     }
 
     public function test_cannot_delete_playing_table_from_another_tournament(): void

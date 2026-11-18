@@ -11,6 +11,7 @@ use App\Models\Player;
 use App\Support\Audit\AuditContextBuilder;
 use App\Support\Audit\AuditLogger;
 use App\Support\Competition\CompetitionEntryDisplayName;
+use App\Support\PlayingTable\TableAllocationScheduler;
 use App\Support\Tournament\TournamentLifecycleGuard;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -71,6 +72,8 @@ final class DeleteManualGameAction
             ));
 
             ($this->deleteGame)($game);
+
+            TableAllocationScheduler::afterCommit((int) $game->competition->tournament_id);
         });
     }
 

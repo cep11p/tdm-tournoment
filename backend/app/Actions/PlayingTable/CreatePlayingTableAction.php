@@ -4,8 +4,10 @@ namespace App\Actions\PlayingTable;
 
 use App\Models\PlayingTable;
 use App\Models\Tournament;
+use App\Support\PlayingTable\TableAllocationScheduler;
 use App\Support\Tournament\TournamentLifecycleGuard;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class CreatePlayingTableAction
@@ -21,20 +23,29 @@ final class CreatePlayingTableAction
 
         $number = (int) $payload['number'];
 
-        try {
-            return PlayingTable::query()->create([
-                'tournament_id' => $tournament->id,
-                'number' => $number,
-                'name' => $payload['name'] ?? null,
-                'active' => array_key_exists('active', $payload) ? (bool) $payload['active'] : true,
-                'sort_order' => array_key_exists('sort_order', $payload)
-                    ? (int) $payload['sort_order']
-                    : $number,
-            ]);
-        } catch (UniqueConstraintViolationException) {
-            throw ValidationException::withMessages([
-                'number' => [self::DUPLICATE_NUMBER_MESSAGE],
-            ]);
-        }
+        return DB::transaction(function () use ($tournament, $payload, $number): PlayingTable {
+            // Locks: Tournament → PlayingTable (orden global de TABLES-3).
+            Tournament::query()->whereKey($tournament->id)->lockForUpdate()->firstOrFail();
+
+            try {
+                $playingTable = PlayingTable::query()->create([
+                    'tournament_id' => $tournament->id,
+                    'number' => $number,
+                    'name' => $payload['name'] ?? null,
+                    'active' => array_key_exists('active', $payload) ? (bool) $payload['active'] : true,
+                    'sort_order' => array_key_exists('sort_order', $payload)
+                        ? (int) $payload['sort_order']
+                        : $number,
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                throw ValidationException::withMessages([
+                    'number' => [self::DUPLICATE_NUMBER_MESSAGE],
+                ]);
+            }
+
+            TableAllocationScheduler::afterCommit((int) $tournament->id);
+
+            return $playingTable;
+        });
     }
 }

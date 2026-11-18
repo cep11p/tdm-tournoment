@@ -15,6 +15,7 @@ export const BREADCRUMB_TOURNAMENTS = 'Torneos'
 export const BREADCRUMB_RANKINGS = 'Rankings'
 export const BREADCRUMB_RATING_SYSTEMS = 'Sistemas de rating'
 export const BREADCRUMB_BRACKET = 'Llave eliminatoria'
+export const BREADCRUMB_TABLE_ALLOCATION = 'Mesas en juego'
 
 export const NAVIGATION_LINKS = [
   { name: NAV_LABEL_DASHBOARD, to: '/' },

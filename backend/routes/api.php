@@ -14,10 +14,12 @@ use App\Http\Controllers\Api\V1\CompetitionGroupsPrintController;
 use App\Http\Controllers\Api\V1\CompetitionGroupsPrintPdfController;
 use App\Http\Controllers\Api\V1\CompetitionStandingsController;
 use App\Http\Controllers\Api\V1\GameController;
+use App\Http\Controllers\Api\V1\GroupCheckInExceptionController;
 use App\Http\Controllers\Api\V1\GroupController;
 use App\Http\Controllers\Api\V1\GroupManualTiebreakController;
 use App\Http\Controllers\Api\V1\GroupPlayerController;
 use App\Http\Controllers\Api\V1\GroupPlayerStatusController;
+use App\Http\Controllers\Api\V1\GroupPlayingTableController;
 use App\Http\Controllers\Api\V1\GroupPrintController;
 use App\Http\Controllers\Api\V1\GroupPrintPdfController;
 use App\Http\Controllers\Api\V1\GroupRandomGenerateController;
@@ -32,6 +34,7 @@ use App\Http\Controllers\Api\V1\RankingRuleController;
 use App\Http\Controllers\Api\V1\RatingRuleVersionController;
 use App\Http\Controllers\Api\V1\RatingSystemController;
 use App\Http\Controllers\Api\V1\RegistrationController;
+use App\Http\Controllers\Api\V1\TableAllocationController;
 use App\Http\Controllers\Api\V1\TeamTieController;
 use App\Http\Controllers\Api\V1\TeamTieFormatController;
 use App\Http\Controllers\Api\V1\TeamTieGameLineupController;
@@ -69,7 +72,18 @@ Route::prefix(config('api.version_prefix', 'v1'))
                     ->name('tournaments.playing-tables.update');
                 Route::delete('tournaments/{tournament}/playing-tables/{playingTable}', [PlayingTableController::class, 'destroy'])
                     ->name('tournaments.playing-tables.destroy');
+                Route::post('tournaments/{tournament}/playing-tables/{playingTable}/failure', [TableAllocationController::class, 'failure'])
+                    ->name('tournaments.playing-tables.failure');
+                Route::post('tournaments/{tournament}/table-allocation/pause', [TableAllocationController::class, 'pause'])
+                    ->name('tournaments.table-allocation.pause');
+                Route::post('tournaments/{tournament}/table-allocation/resume', [TableAllocationController::class, 'resume'])
+                    ->name('tournaments.table-allocation.resume');
+                Route::post('tournaments/{tournament}/table-allocation/recalculate', [TableAllocationController::class, 'recalculate'])
+                    ->name('tournaments.table-allocation.recalculate');
             });
+        Route::middleware(['auth.keycloak', 'permission:groups.manage'])
+            ->get('tournaments/{tournament}/table-allocation', [TableAllocationController::class, 'show'])
+            ->name('tournaments.table-allocation.show');
 
         Route::get('tournaments/{tournament}/competitions', [CompetitionController::class, 'index'])
             ->name('tournaments.competitions.index');
@@ -240,6 +254,18 @@ Route::prefix(config('api.version_prefix', 'v1'))
         Route::middleware(['auth.keycloak', 'permission:groups.manage'])
             ->post('groups/{group}/player-status', [GroupPlayerStatusController::class, 'store'])
             ->name('groups.player-status.store');
+
+        Route::middleware(['auth.keycloak', 'permission:groups.manage'])
+            ->group(function (): void {
+                Route::get('groups/{group}/table-status', [GroupPlayingTableController::class, 'status'])
+                    ->name('groups.table-status.show');
+                Route::put('groups/{group}/playing-table', [GroupPlayingTableController::class, 'update'])
+                    ->name('groups.playing-table.update');
+                Route::post('groups/{group}/check-in-exception', [GroupCheckInExceptionController::class, 'store'])
+                    ->name('groups.check-in-exception.store');
+                Route::delete('groups/{group}/check-in-exception', [GroupCheckInExceptionController::class, 'destroy'])
+                    ->name('groups.check-in-exception.destroy');
+            });
 
         Route::get('competitions/{competition}/games', [GameController::class, 'index'])
             ->name('competitions.games.index');

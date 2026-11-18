@@ -105,6 +105,10 @@ El campo `description` de Spatie almacena el **código estable** (`AuditAction`)
 | `game.result_corrected` | Corrección de resultado |
 | `groups.player_status_changed` | Cambio de estado de jugador |
 | `groups.manual_tiebreak_applied` | Desempate manual |
+| `group.playing_table_reserved` | Reserva de mesa de grupo |
+| `group.playing_table_released` | Liberación de mesa de grupo |
+| `game.called` | Llamado de partido |
+| `game.call_cancelled` | Cancelación de llamado |
 | `rating_system.created` | Creación de sistema de rating |
 | `rating_system.updated` | Actualización de sistema de rating |
 | `rating_system.activated` | Activación de sistema de rating |
@@ -161,10 +165,32 @@ El campo `description` de Spatie almacena el **código estable** (`AuditAction`)
 | `CorrectFinishedGameResultAction` | `games` | `Game` |
 | `SetGroupPlayerStatusAction` | `groups` | `Group` |
 | `ApplyGroupManualTiebreakAction` | `groups` | `Group` |
+| `ReserveGroupPlayingTableAction` | `groups` | `Group` |
+| `ReleaseGroupPlayingTableAction` | `groups` | `Group` |
+| `CallGameAction` | `games` | `Game` |
+| `CancelGameCallAction` | `games` | `Game` |
 
 `CreateGameAction` y `DeleteGameAction` persisten partidos **sin auditar**. `BuildGroupRoundRobinGamesAction` genera partidos round robin **sin auditar**; solo `GenerateGroupRoundRobinGamesAction` (endpoint HTTP) registra `groups.round_robin_generated`. Los invocadores automáticos de grupos usan el builder silencioso.
 
 En `team`, `BuildGroupRoundRobinTeamTiesAction` es el builder silencioso y `GenerateGroupRoundRobinTeamTiesAction` registra `groups.round_robin_generated` (también cuando una asignación tardía completa los enfrentamientos faltantes, antes de `group.player_assigned`). Solo se audita si se creó al menos un enfrentamiento. `summary`: `schedule_type: "team_tie"`, `teams_assigned`, `team_ties_created`, `existing_team_ties_before`, `team_ties_total_after`; `new`: `team_ties_count`, `team_ties_total_after`.
+
+### Mesas de grupo y llamados (TABLES-3)
+
+Reserva de mesa por grupo y llamado manual de partidos de singles. El `context` usa `AuditContextBuilder::fromGroup` o `fromGame`. Se registra con `AuditLogger` dentro de la transacción y después de los cambios.
+
+| Código | `logName` | Subject | `old` / `new` | `summary` |
+|---|---|---|---|---|
+| `group.playing_table_reserved` | `groups` | `Group` | `old`/`new`: `{ playing_table_id, playing_table_display_name }` (`old` con `null` si no había reserva) | `group_id`, `group_name`, `playing_table_id`, `playing_table_display_name`, `replaced_playing_table_id` (`null` si no reemplaza) |
+| `group.playing_table_released` | `groups` | `Group` | `old`: `{ playing_table_id, playing_table_display_name }` | `group_id`, `group_name`, `playing_table_id`, `playing_table_display_name` |
+| `game.called` | `games` | `Game` | `new`: `{ called_at, playing_table_id, playing_table_display_name }` | `game_id`, `entry1_display_name`, `entry2_display_name`, `group_id`, `playing_table_id`, `playing_table_display_name` |
+| `game.call_cancelled` | `games` | `Game` | `old`: `{ called_at, playing_table_id, playing_table_display_name }` | `game_id`, `entry1_display_name`, `entry2_display_name`, `group_id`, `playing_table_id`, `playing_table_display_name` |
+
+Cambios en códigos existentes:
+
+- `game.set_recorded`: cuando el set final libera la mesa de un partido llamado, el `summary` agrega `playing_table_id` y `playing_table_display_name`. Si el set no libera mesa, esos campos no aparecen.
+- `groups.player_status_changed`: el `summary` agrega `released_games`, siempre presente (`[]` si no hubo liberaciones): `[{ game_id, playing_table_id, playing_table_display_name }]` de los partidos cerrados por la baja que ocupaban la mesa.
+
+Una reserva repetida con la misma mesa (`PUT` sin cambios) no audita. `groups.regenerated` no cambia: la regeneración con reservas se rechaza.
 
 ### Granularidad agregada (Slice 2.5C-2)
 

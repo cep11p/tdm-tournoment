@@ -23,6 +23,7 @@ use App\Support\Bracket\GroupQualifierCanonicalOrder;
 use App\Support\Bracket\GroupQualifiersCollector;
 use App\Support\Competition\CompetitionParticipantLabel;
 use App\Support\Game\GameFormatResolver;
+use App\Support\PlayingTable\TableAllocationScheduler;
 use App\Support\Tournament\TournamentLifecycleGuard;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -55,7 +56,12 @@ final class CreateBracketKnockoutAction
             return $this->createDirectKnockoutBracket($competition, $payload);
         }
 
-        return $this->createGroupsKnockoutBracket($competition, $payload);
+        $bracket = $this->createGroupsKnockoutBracket($competition, $payload);
+
+        // La llave cierra la asignación de mesas de esta competencia.
+        TableAllocationScheduler::afterCommit((int) $competition->tournament_id);
+
+        return $bracket;
     }
 
     private function createDirectKnockoutBracket(Competition $competition, array $payload): Bracket

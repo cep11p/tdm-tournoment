@@ -5,6 +5,7 @@ import ForbiddenView from '../views/ForbiddenView.vue'
 import TournamentListView from '../tournaments/views/TournamentListView.vue'
 import TournamentCreateView from '../tournaments/views/TournamentCreateView.vue'
 import TournamentDetailView from '../tournaments/views/TournamentDetailView.vue'
+import TournamentTableAllocationView from '../tournaments/views/TournamentTableAllocationView.vue'
 import CompetitionCreateView from '../competitions/views/CompetitionCreateView.vue'
 import CompetitionDetailView from '../competitions/views/CompetitionDetailView.vue'
 import CompetitionGroupsPrintView from '../competitions/views/CompetitionGroupsPrintView.vue'
@@ -57,6 +58,12 @@ const routes = [
     path: '/tournaments/:id',
     name: 'tournaments-detail',
     component: TournamentDetailView,
+  },
+  {
+    path: '/tournaments/:id/table-allocation',
+    name: 'tournaments-table-allocation',
+    component: TournamentTableAllocationView,
+    meta: { permission: 'groups.manage' },
   },
   {
     path: '/tournaments/:id/competitions',

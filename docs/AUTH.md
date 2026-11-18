@@ -213,6 +213,7 @@ Excepciones deliberadas fuera de `/api/v1`: ninguna mutación deportiva. El endp
 | **Jugadores** | `GET /players`, `GET /players/{player}` | `POST /players`, `PUT/PATCH /players/{player}`, `DELETE /players/{player}` | `players.manage` |
 | **Inscripciones** | `GET /competitions/{c}/registrations` | `POST /competitions/{c}/registrations`, `POST .../registrations/bulk` | `registrations.manage` |
 | **Grupos** | `GET /competitions/{c}/groups`, `GET /groups/{g}/players`, `GET /groups/{g}/standings` | Crear grupo, asignar jugador, round-robin, desempate, estado | `groups.manage` |
+| **Mesas de grupo y llamados (singles)** | — | `GET /groups/{g}/playing-table-options` (lectura protegida), `PUT/DELETE /groups/{g}/playing-table`, `POST/DELETE /games/{game}/call` | `groups.manage` |
 | **Grupos (regeneración)** | — | `POST /competitions/{c}/groups/regenerate-random` | `groups.regenerate` |
 | **Grupos (generación inicial)** | — | `POST /competitions/{c}/groups/random-generate` | `groups.manage` |
 | **Llaves** | `GET /competitions/{c}/bracket` | `POST /competitions/{c}/bracket` | `brackets.manage` |
@@ -223,6 +224,8 @@ Excepciones deliberadas fuera de `/api/v1`: ninguna mutación deportiva. El endp
 | **Sistemas de rating** | — | `GET/POST /rating-systems`, `GET /rating-systems/{id}`, `PUT/PATCH /rating-systems/{id}` | `ratings.manage` |
 | **Auditoría** | — | `GET /audit-logs`, `GET /audit-logs/{activity}` | `audit.view` |
 | **Catálogo** | `GET /categories`, `GET /clubs` | — (sin CRUD en este slice) | — |
+
+La reserva de mesa del grupo, la ocupación y `called_at` solo se leen por `GET /groups/{g}/playing-table-options`, protegida con `groups.manage`: `scorekeeper` no ve el estado de mesas y sigue cargando resultados con `matches.record_result`. Desactivar o eliminar mesas sigue en `tournaments.manage`.
 
 Los sistemas de rating no tienen lecturas públicas. Listar y consultar exigen `ratings.manage`, el mismo permiso que crear y editar, hasta que exista un contrato público de consulta.
 
@@ -400,7 +403,7 @@ Estados visuales: “Iniciando sesión…”, “Cargando perfil…”, error de
   - Competencias: `competitions.manage`
   - Jugadores: `players.manage` (crear, editar, activar/desactivar, eliminar)
   - Inscripciones: `registrations.manage`
-  - Grupos: `groups.manage` (estructura, round-robin, desempates, estados)
+  - Grupos: `groups.manage` (estructura, round-robin, desempates, estados, mesa del grupo y llamado de partidos en singles)
   - Regeneración de grupos: `groups.regenerate`
   - Llave: `brackets.manage`, avance de ronda: `brackets.advance_round`
   - Carga de resultados: `matches.record_result`

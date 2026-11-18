@@ -13,6 +13,7 @@ use App\Support\Audit\AuditContextBuilder;
 use App\Support\Audit\AuditLogger;
 use App\Support\Competition\CompetitionFormatGuard;
 use App\Support\Competition\ResolveCompetitionEntryForGroup;
+use App\Support\PlayingTable\TableAllocationScheduler;
 use App\Support\Tournament\TournamentLifecycleGuard;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -85,6 +86,20 @@ final class SetGroupEntryStatusAction
             $payload,
             $newStatus,
         ): GroupEntry {
+            // Locks: Group → GroupEntry → Games abiertos del participante.
+            Group::query()->whereKey($group->id)->lockForUpdate()->firstOrFail();
+
+            $groupEntry = GroupEntry::query()
+                ->whereKey($groupEntry->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! $groupEntry->isActive()) {
+                throw ValidationException::withMessages([
+                    'competition_entry_id' => ['La participación ya no está activa en el grupo.'],
+                ]);
+            }
+
             $oldStatus = $groupEntry->status;
             $statusPayload = [
                 'status' => $newStatus,
@@ -130,10 +145,15 @@ final class SetGroupEntryStatusAction
                 reason: $payload['notes'] ?? null,
             ));
 
+            TableAllocationScheduler::afterCommit((int) $group->competition->tournament_id);
+
             return $groupEntry;
         });
     }
 
+    /**
+     * Cierra los partidos abiertos del participante a favor del rival.
+     */
     private function closePendingGroupGamesForEntry(Group $group, int $entryId): int
     {
         $openGames = $group->games()
@@ -142,6 +162,8 @@ final class SetGroupEntryStatusAction
                 $query->where('entry1_id', $entryId)
                     ->orWhere('entry2_id', $entryId);
             })
+            ->orderBy('id')
+            ->lockForUpdate()
             ->get();
 
         foreach ($openGames as $game) {
