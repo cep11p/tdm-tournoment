@@ -321,3 +321,58 @@ describe('panel del grupo: cambio de grupo y respuestas fuera de orden', () => {
     assert.deepEqual(delays, [30_000])
   })
 })
+
+/**
+ * En el navegador, setTimeout y clearTimeout exigen `this === window`:
+ * invocarlos como métodos de otro objeto lanza TypeError ("Illegal
+ * invocation"). Node no lo valida, así que se reemplazan por versiones que
+ * reproducen esa validación.
+ */
+function withBrowserLikeTimers(run) {
+  const original = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout }
+  const invalidCalls = []
+
+  const strict = (name) =>
+    function strictTimer(...args) {
+      if (this !== undefined && this !== globalThis) {
+        invalidCalls.push(name)
+        throw new TypeError(`'${name}' called on an object that does not implement interface Window.`)
+      }
+
+      return original[name].apply(globalThis, args)
+    }
+
+  globalThis.setTimeout = strict('setTimeout')
+  globalThis.clearTimeout = strict('clearTimeout')
+
+  return Promise.resolve()
+    .then(() => run(invalidCalls))
+    .finally(() => {
+      globalThis.setTimeout = original.setTimeout
+      globalThis.clearTimeout = original.clearTimeout
+    })
+}
+
+describe('temporizadores por defecto (navegador)', () => {
+  it('invoca setTimeout y clearTimeout con el contexto global', () =>
+    withBrowserLikeTimers(async (invalidCalls) => {
+      const received = []
+      // Sin `timers`: usa los temporizadores nativos, como las vistas.
+      const poller = createAllocationPoller({
+        fetch: async () => ({ version: received.length + 1 }),
+        onData: (data) => received.push(data),
+        intervalMs: 60_000,
+      })
+
+      try {
+        await poller.start()
+        await poller.refreshNow()
+        poller.accept({ version: 'acción' })
+      } finally {
+        poller.stop()
+      }
+
+      assert.deepEqual(invalidCalls, [])
+      assert.deepEqual(received, [{ version: 1 }, { version: 2 }, { version: 'acción' }])
+    }))
+})

@@ -20,7 +20,12 @@ export function createAllocationPoller({
   intervalMs,
   shouldSkip = () => false,
   visibility = null,
-  timers = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout },
+  // Envoltorios: en el navegador, setTimeout/clearTimeout invocados como
+  // métodos de otro objeto lanzan TypeError ("Illegal invocation").
+  timers = {
+    setTimeout: (callback, ms) => globalThis.setTimeout(callback, ms),
+    clearTimeout: (handle) => globalThis.clearTimeout(handle),
+  },
 }) {
   let timer = null
   let inFlight = null

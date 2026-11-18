@@ -140,6 +140,7 @@ defineExpose({ refresh })
   <section
     class="space-y-3 rounded-md border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-900"
     aria-labelledby="group-table-status-title"
+    data-testid="group-table-status"
   >
     <div class="flex flex-wrap items-start justify-between gap-2">
       <div class="flex items-center gap-2">
@@ -193,7 +194,7 @@ defineExpose({ refresh })
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="space-y-0.5 text-slate-700 dark:text-slate-200">
           <p v-if="view.tableName" class="text-base">
-            Juega en <span class="font-semibold text-slate-900 dark:text-slate-100">{{ view.tableName }}</span>
+            Juega en <span class="font-semibold text-slate-900 dark:text-slate-100" data-testid="group-table-status-table">{{ view.tableName }}</span>
             <span v-if="view.assignedAt" class="text-xs text-slate-500 dark:text-slate-400">
               · desde las {{ formatTimeOfDay(view.assignedAt) }}
             </span>

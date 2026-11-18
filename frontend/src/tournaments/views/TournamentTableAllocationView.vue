@@ -332,9 +332,10 @@ onBeforeUnmount(() => {
           v-for="tile in summaryTiles"
           :key="tile.key"
           class="rounded-md border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+          :data-testid="`allocation-summary-${tile.key}`"
         >
           <dt class="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ tile.label }}</dt>
-          <dd class="text-2xl font-bold" :class="tile.classes">{{ tile.value }}</dd>
+          <dd class="text-2xl font-bold" :class="tile.classes" data-testid="allocation-summary-value">{{ tile.value }}</dd>
         </div>
       </dl>
 
@@ -364,16 +365,18 @@ onBeforeUnmount(() => {
           </RouterLink>
         </div>
 
-        <ul v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <ul v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" data-testid="allocation-table-cards">
           <li
             v-for="card in tableCards"
             :key="card.id"
             class="flex flex-col gap-2 rounded-md border p-3 text-sm"
             :class="tableCardClasses(card)"
+            data-testid="allocation-table-card"
+            :data-table-status="card.status"
           >
             <div class="flex items-center justify-between gap-2">
-              <p class="text-base font-semibold text-slate-900 dark:text-slate-100">{{ card.displayName }}</p>
-              <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="tableBadgeClasses(card)">
+              <p class="text-base font-semibold text-slate-900 dark:text-slate-100" data-testid="allocation-table-name">{{ card.displayName }}</p>
+              <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="tableBadgeClasses(card)" data-testid="allocation-table-status">
                 {{ card.statusLabel }}
               </span>
             </div>

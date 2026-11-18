@@ -755,9 +755,10 @@ const handleDeleteTable = async (table) => {
                 v-for="table in playingTables"
                 :key="table.id"
                 class="hover:bg-slate-50 dark:hover:bg-slate-800"
+                data-testid="catalog-table-row"
               >
                 <td class="px-4 py-3 text-sm">
-                  <p class="font-medium text-slate-900 dark:text-slate-100">
+                  <p class="font-medium text-slate-900 dark:text-slate-100" data-testid="catalog-table-name">
                     {{ table.display_name }}
                   </p>
                   <p
