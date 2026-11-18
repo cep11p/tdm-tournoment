@@ -1,10 +1,14 @@
 import { loginAs } from './support/auth'
+import { requireData } from './support/data'
 import { expect, isApiGet, test } from './support/diagnostics'
 import { demoTournamentName, organizerCredentials } from './support/env'
 
 /**
  * Mesas del torneo demo: catálogo, «Mesas en juego» y panel «Mesa del grupo».
  * Solo lectura: no crea, edita, traslada ni reporta fallas.
+ *
+ * El escenario del panel necesita un grupo jugando: sin él queda omitido (o
+ * falla con E2E_REQUIRE_DATA=1); ver support/data.js.
  *
  * Los valores esperados salen de las respuestas de la API capturadas durante
  * la navegación, así la prueba no depende de cuántas mesas estén ocupadas en
@@ -109,7 +113,7 @@ test('el panel «Mesa del grupo» muestra la mesa del grupo que está jugando', 
   const overview = await openTableAllocation(page)
 
   const occupied = overview.tables.find((table) => table.group)
-  test.skip(!occupied, 'El torneo demo no tiene ningún grupo jugando en este momento.')
+  requireData(occupied, 'el torneo demo no tiene ningún grupo jugando en este momento')
 
   const card = page
     .getByTestId('allocation-table-card')

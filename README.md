@@ -74,7 +74,7 @@ docker compose up -d
 ## Documentación
 
 - [docs/AUTH.md](docs/AUTH.md) — autenticación y autorización
-- [frontend/README.md](frontend/README.md) — frontend Vue
+- [frontend/README.md](frontend/README.md) — frontend Vue (incluye pruebas E2E con Playwright)
 - [backend/README.md](backend/README.md) — backend Laravel
 
 ## Alcance
