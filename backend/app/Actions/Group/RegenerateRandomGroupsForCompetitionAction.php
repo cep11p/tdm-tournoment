@@ -25,6 +25,7 @@ use App\Support\Competition\CompetitionParticipantLabel;
 use App\Support\Competition\CompetitionStructureGuard;
 use App\Support\Group\RandomGroupDistributionGuard;
 use App\Support\Group\SeededGroupEntriesGuard;
+use App\Support\PlayingTable\TableAllocation;
 use App\Support\PlayingTable\TableAllocationAuditor;
 use App\Support\PlayingTable\TableAllocationScheduler;
 use App\Support\TeamTie\TeamTieRubberLifecycleGuard;
@@ -202,6 +203,14 @@ final class RegenerateRandomGroupsForCompetitionAction
             ->lockForUpdate()
             ->get()
             ->keyBy('id');
+
+        // ponytail: los locks de arriba se toman igual con el módulo apagado.
+        // El FOR UPDATE del grupo serializa con la carga de sets y acota R2;
+        // saltearlos agranda esa ventana. Acá solo se omiten la liberación y
+        // la auditoría de mesas.
+        if (! TableAllocation::enabled()) {
+            return;
+        }
 
         foreach ($groups as $group) {
             $table = $group->playing_table_id !== null ? $tables->get((int) $group->playing_table_id) : null;

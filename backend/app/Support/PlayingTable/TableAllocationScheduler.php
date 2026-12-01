@@ -26,6 +26,10 @@ final class TableAllocationScheduler
         int $tournamentId,
         TableAllocationTrigger $trigger = TableAllocationTrigger::Automatic,
     ): void {
+        if (! TableAllocation::enabled()) {
+            return;
+        }
+
         DB::afterCommit(static fn () => self::run($tournamentId, $trigger));
     }
 
@@ -36,6 +40,10 @@ final class TableAllocationScheduler
         int $tournamentId,
         TableAllocationTrigger $trigger = TableAllocationTrigger::Automatic,
     ): ?array {
+        if (! TableAllocation::enabled()) {
+            return ['assigned' => [], 'released' => []];
+        }
+
         try {
             return app(ReconcileTournamentTableAllocationAction::class)($tournamentId, $trigger);
         } catch (Throwable $exception) {
@@ -55,6 +63,10 @@ final class TableAllocationScheduler
      */
     public static function runOrFail(int $tournamentId, TableAllocationTrigger $trigger): array
     {
+        if (! TableAllocation::enabled()) {
+            return ['assigned' => [], 'released' => []];
+        }
+
         try {
             return app(ReconcileTournamentTableAllocationAction::class)($tournamentId, $trigger);
         } catch (Throwable $exception) {

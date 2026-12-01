@@ -7,6 +7,7 @@ use App\Models\Group;
 use App\Models\Tournament;
 use App\Support\Group\GroupPlayingTableGuard;
 use App\Support\Group\GroupTableEligibility;
+use App\Support\PlayingTable\TableAllocation;
 use App\Support\PlayingTable\TableAllocationAuditor;
 use App\Support\PlayingTable\TableAllocationScheduler;
 use App\Support\Tournament\TournamentLifecycleGuard;
@@ -32,6 +33,7 @@ final class RevokeGroupCheckInExceptionAction
 
     public function __invoke(Group $group, ?string $reason = null): Group
     {
+        TableAllocation::ensureEnabled();
         $group->loadMissing('competition.tournament');
         TournamentLifecycleGuard::ensureMutableForGroup($group);
         GroupPlayingTableGuard::ensureTableAllocationGroup($group);

@@ -10,6 +10,7 @@ use App\Models\Group;
 use App\Models\PlayingTable;
 use App\Models\Tournament;
 use App\Support\Group\GroupPlayingTableGuard;
+use App\Support\PlayingTable\TableAllocation;
 use App\Support\PlayingTable\TableAllocationAuditor;
 use App\Support\PlayingTable\TableAllocationScheduler;
 use App\Support\Tournament\TournamentLifecycleGuard;
@@ -49,6 +50,7 @@ final class ReportPlayingTableFailureAction
             throw new NotFoundHttpException;
         }
 
+        TableAllocation::ensureEnabled();
         TournamentLifecycleGuard::ensureMutable($tournament);
 
         DB::transaction(function () use ($tournament, $playingTable, $targetPlayingTableId, $reason): void {

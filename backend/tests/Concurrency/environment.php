@@ -73,5 +73,10 @@ return (static function (): array {
         'DB_USERNAME' => $setting('CONCURRENCY_DB_USERNAME', 'tdm_concurrency'),
         'DB_PASSWORD' => $password,
         'DB_SOCKET' => '',
+
+        // TABLES-3 queda habilitado en esta suite aunque el entorno del
+        // proceso, backend/.env o .env.concurrency lo apaguen. Los actores
+        // arrancan por este mismo arreglo.
+        'TABLE_ALLOCATION_ENABLED' => 'true',
     ];
 })();

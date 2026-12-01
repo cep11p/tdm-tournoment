@@ -4,6 +4,7 @@ namespace App\Actions\PlayingTable;
 
 use App\Enums\TableAllocationTrigger;
 use App\Models\Tournament;
+use App\Support\PlayingTable\TableAllocation;
 use App\Support\PlayingTable\TableAllocationScheduler;
 use App\Support\Tournament\TournamentLifecycleGuard;
 
@@ -23,6 +24,7 @@ final class RecalculateTableAllocationAction
      */
     public function __invoke(Tournament $tournament): array
     {
+        TableAllocation::ensureEnabled();
         TournamentLifecycleGuard::ensureMutable($tournament);
 
         return TableAllocationScheduler::runOrFail(

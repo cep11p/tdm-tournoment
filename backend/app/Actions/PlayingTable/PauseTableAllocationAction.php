@@ -3,6 +3,7 @@
 namespace App\Actions\PlayingTable;
 
 use App\Models\Tournament;
+use App\Support\PlayingTable\TableAllocation;
 use App\Support\PlayingTable\TableAllocationAuditor;
 use App\Support\Tournament\TournamentLifecycleGuard;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,7 @@ final class PauseTableAllocationAction
 
     public function __invoke(Tournament $tournament): void
     {
+        TableAllocation::ensureEnabled();
         TournamentLifecycleGuard::ensureMutable($tournament);
 
         DB::transaction(function () use ($tournament): void {

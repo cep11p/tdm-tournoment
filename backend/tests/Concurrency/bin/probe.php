@@ -9,6 +9,7 @@
  *   connection             id de conexión, base y usuario efectivos
  *   try-lock <nombre>      GET_LOCK(<nombre>, 0): 1 si lo obtuvo, 0 si otro lo tiene
  *   count-cache <clave>    filas de la tabla cache con esa clave (datos confirmados)
+ *   table-allocation       flag efectivo de TABLES-3 en este proceso
  */
 
 use Illuminate\Support\Facades\DB;
@@ -30,6 +31,10 @@ try {
         ],
         'count-cache' => [
             'count' => DB::table('cache')->where('key', $argv[2] ?? '')->count(),
+        ],
+        'table-allocation' => [
+            'enabled' => (bool) config('tdm.table_allocation_enabled'),
+            'env' => getenv('TABLE_ALLOCATION_ENABLED'),
         ],
         default => throw new InvalidArgumentException("Comando desconocido: {$command}"),
     };

@@ -12,6 +12,7 @@ use App\Models\Tournament;
 use App\Support\Group\GroupTableEligibility;
 use App\Support\Group\GroupTableEligibilityResult;
 use App\Support\PlayingTable\PlayerAvailability;
+use App\Support\PlayingTable\TableAllocation;
 use App\Support\PlayingTable\TableAllocationAuditor;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -59,6 +60,10 @@ final class ReconcileTournamentTableAllocationAction
         Tournament|int $tournament,
         TableAllocationTrigger $trigger = TableAllocationTrigger::Automatic,
     ): array {
+        if (! TableAllocation::enabled()) {
+            return ['assigned' => [], 'released' => []];
+        }
+
         $tournamentId = $tournament instanceof Tournament ? (int) $tournament->id : $tournament;
 
         return DB::transaction(function () use ($tournamentId, $trigger): array {
@@ -86,6 +91,10 @@ final class ReconcileTournamentTableAllocationAction
      */
     public function reconcileLocked(Tournament $tournament, TableAllocationTrigger $trigger): array
     {
+        if (! TableAllocation::enabled()) {
+            return ['assigned' => [], 'released' => []];
+        }
+
         $outcome = ['assigned' => [], 'released' => []];
 
         if ($tournament->status === TournamentStatus::Finished) {

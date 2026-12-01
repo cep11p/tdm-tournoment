@@ -110,6 +110,27 @@ final class ConcurrencyEnvironmentTest extends ConcurrencyTestCase
     }
 
     #[Test]
+    public function table_allocation_stays_enabled_in_child_processes_when_the_parent_disables_it(): void
+    {
+        $this->assertTrue(config('tdm.table_allocation_enabled'));
+
+        putenv('TABLE_ALLOCATION_ENABLED=false');
+        $_ENV['TABLE_ALLOCATION_ENABLED'] = 'false';
+        $_SERVER['TABLE_ALLOCATION_ENABLED'] = 'false';
+
+        try {
+            $child = $this->probe('table-allocation');
+        } finally {
+            putenv('TABLE_ALLOCATION_ENABLED=true');
+            $_ENV['TABLE_ALLOCATION_ENABLED'] = 'true';
+            $_SERVER['TABLE_ALLOCATION_ENABLED'] = 'true';
+        }
+
+        $this->assertTrue($child['enabled']);
+        $this->assertSame('true', $child['env']);
+    }
+
+    #[Test]
     public function synchronization_tools_are_available_without_new_dependencies(): void
     {
         $this->assertTrue(extension_loaded('pcntl'), 'Falta la extensión pcntl.');

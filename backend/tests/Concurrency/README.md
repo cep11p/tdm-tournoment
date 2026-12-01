@@ -90,7 +90,7 @@ chmod 600 backend/tests/Concurrency/.env.concurrency
 | `CONCURRENCY_DB_PORT` | No | `3306` |
 | `CONCURRENCY_DB_USERNAME` | No | `tdm_concurrency` (la salvaguarda no acepta otro) |
 
-Las variables definidas en el entorno del proceso tienen prioridad sobre el archivo. La base no se configura: es siempre `tdm_concurrency`. Si falta la contraseña, la suite, la migración y los procesos hijos terminan con un mensaje que indica cómo configurarla.
+Las variables definidas en el entorno del proceso tienen prioridad sobre el archivo. La base no se configura: es siempre `tdm_concurrency`. Si falta la contraseña, la suite, la migración y los procesos hijos terminan con un mensaje que indica cómo configurarla. `TABLE_ALLOCATION_ENABLED` no sigue esa prioridad: la suite y los actores lo fijan en `true`.
 
 ### 4. Migración protegida
 

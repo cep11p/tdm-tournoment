@@ -5,6 +5,7 @@ namespace App\Support\Group;
 use App\Models\CompetitionEntryMember;
 use App\Models\Game;
 use App\Models\Group;
+use App\Support\PlayingTable\TableAllocation;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -23,6 +24,10 @@ final class GroupCheckInExceptionSetGuard
 {
     public static function ensureCanRecordSet(Game $game, ?Group $lockedGroup): void
     {
+        if (! TableAllocation::enabled()) {
+            return;
+        }
+
         if ($lockedGroup === null || ! $lockedGroup->hasCheckInException()) {
             return;
         }
