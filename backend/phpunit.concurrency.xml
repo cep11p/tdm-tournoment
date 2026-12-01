@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Suite de concurrencia en MariaDB (TABLES-3). Separada de phpunit.xml:
+    usa la base aislada tdm_concurrency con transacciones reales entre
+    procesos (sin RefreshDatabase). El entorno se define en
+    tests/Concurrency/environment.php y el bootstrap rechaza cualquier otra base.
+
+    Preparación (una vez, o tras cambiar migraciones):
+        php tests/Concurrency/bin/migrate-fresh.php
+    Ejecución:
+        php vendor/bin/phpunit -c phpunit.concurrency.xml
+    Las pruebas de estrés (grupo stress) quedan excluidas por defecto; se
+    ejecutan seleccionando ese grupo. Ver tests/Concurrency/README.md.
+-->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/Concurrency/bootstrap.php"
+         cacheDirectory=".phpunit.cache/concurrency"
+         colors="true"
+         executionOrder="default"
+         stopOnError="true"
+>
+    <testsuites>
+        <testsuite name="Concurrency">
+            <directory>tests/Concurrency</directory>
+        </testsuite>
+    </testsuites>
+    <groups>
+        <exclude>
+            <group>stress</group>
+            <group>finding</group>
+        </exclude>
+    </groups>
+    <php>
+        <ini name="memory_limit" value="256M"/>
+    </php>
+</phpunit>

@@ -76,6 +76,7 @@ docker compose up -d
 - [docs/AUTH.md](docs/AUTH.md) — autenticación y autorización
 - [frontend/README.md](frontend/README.md) — frontend Vue (incluye pruebas E2E con Playwright)
 - [backend/README.md](backend/README.md) — backend Laravel
+- [backend/tests/Concurrency/README.md](backend/tests/Concurrency/README.md) — suite de concurrencia en MariaDB (base aislada `tdm_concurrency`)
 
 ## Alcance
 
