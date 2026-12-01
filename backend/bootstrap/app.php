@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Middleware\AuthenticateKeycloak;
+use App\Http\Middleware\EnsurePermission;
+use App\Http\Middleware\EnsureTableAllocationEnabled;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -13,8 +16,9 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
-            'auth.keycloak' => \App\Http\Middleware\AuthenticateKeycloak::class,
-            'permission' => \App\Http\Middleware\EnsurePermission::class,
+            'auth.keycloak' => AuthenticateKeycloak::class,
+            'permission' => EnsurePermission::class,
+            'table.allocation' => EnsureTableAllocationEnabled::class,
         ]);
 
         $middleware->group('auth.tournaments.manage', [

@@ -72,16 +72,18 @@ Route::prefix(config('api.version_prefix', 'v1'))
                     ->name('tournaments.playing-tables.update');
                 Route::delete('tournaments/{tournament}/playing-tables/{playingTable}', [PlayingTableController::class, 'destroy'])
                     ->name('tournaments.playing-tables.destroy');
-                Route::post('tournaments/{tournament}/playing-tables/{playingTable}/failure', [TableAllocationController::class, 'failure'])
-                    ->name('tournaments.playing-tables.failure');
-                Route::post('tournaments/{tournament}/table-allocation/pause', [TableAllocationController::class, 'pause'])
-                    ->name('tournaments.table-allocation.pause');
-                Route::post('tournaments/{tournament}/table-allocation/resume', [TableAllocationController::class, 'resume'])
-                    ->name('tournaments.table-allocation.resume');
-                Route::post('tournaments/{tournament}/table-allocation/recalculate', [TableAllocationController::class, 'recalculate'])
-                    ->name('tournaments.table-allocation.recalculate');
+                Route::middleware('table.allocation')->group(function (): void {
+                    Route::post('tournaments/{tournament}/playing-tables/{playingTable}/failure', [TableAllocationController::class, 'failure'])
+                        ->name('tournaments.playing-tables.failure');
+                    Route::post('tournaments/{tournament}/table-allocation/pause', [TableAllocationController::class, 'pause'])
+                        ->name('tournaments.table-allocation.pause');
+                    Route::post('tournaments/{tournament}/table-allocation/resume', [TableAllocationController::class, 'resume'])
+                        ->name('tournaments.table-allocation.resume');
+                    Route::post('tournaments/{tournament}/table-allocation/recalculate', [TableAllocationController::class, 'recalculate'])
+                        ->name('tournaments.table-allocation.recalculate');
+                });
             });
-        Route::middleware(['auth.keycloak', 'permission:groups.manage'])
+        Route::middleware(['auth.keycloak', 'permission:groups.manage', 'table.allocation'])
             ->get('tournaments/{tournament}/table-allocation', [TableAllocationController::class, 'show'])
             ->name('tournaments.table-allocation.show');
 
@@ -255,7 +257,7 @@ Route::prefix(config('api.version_prefix', 'v1'))
             ->post('groups/{group}/player-status', [GroupPlayerStatusController::class, 'store'])
             ->name('groups.player-status.store');
 
-        Route::middleware(['auth.keycloak', 'permission:groups.manage'])
+        Route::middleware(['auth.keycloak', 'permission:groups.manage', 'table.allocation'])
             ->group(function (): void {
                 Route::get('groups/{group}/table-status', [GroupPlayingTableController::class, 'status'])
                     ->name('groups.table-status.show');

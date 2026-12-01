@@ -183,10 +183,15 @@ Respuesta exitosa:
     "name": "Usuario de prueba",
     "email": "usuario@example.com",
     "roles": ["organizer"],
-    "permissions": ["tournaments.view", "tournaments.manage"]
+    "permissions": ["tournaments.view", "tournaments.manage"],
+    "capabilities": {
+      "table_allocation_enabled": false
+    }
   }
 }
 ```
+
+`capabilities` describe el sistema, no al usuario. `table_allocation_enabled` es el booleano de `TableAllocation::enabled()` (`TABLE_ALLOCATION_ENABLED`). No es un permiso y no autoriza ninguna operación.
 
 ## Autenticación vs autorización vs dominio
 
@@ -226,6 +231,8 @@ Excepciones deliberadas fuera de `/api/v1`: ninguna mutación deportiva. El endp
 | **Catálogo** | `GET /categories`, `GET /clubs` | — (sin CRUD en este slice) | — |
 
 La reserva de mesa del grupo, la ocupación y `called_at` solo se leen por `GET /groups/{g}/playing-table-options`, protegida con `groups.manage`: `scorekeeper` no ve el estado de mesas y sigue cargando resultados con `matches.record_result`. Desactivar o eliminar mesas sigue en `tournaments.manage`.
+
+Con `TABLE_ALLOCATION_ENABLED=false`, estos endpoints de asignación responden 404 después de autenticación y permiso: `GET /tournaments/{t}/table-allocation`, `GET /groups/{g}/table-status`, `PUT /groups/{g}/playing-table`, `POST/DELETE /groups/{g}/check-in-exception`, `POST /tournaments/{t}/table-allocation/{pause,resume,recalculate}` y `POST /tournaments/{t}/playing-tables/{table}/failure`. El catálogo de mesas no entra en ese corte. El orden efectivo es `SubstituteBindings`, `auth.keycloak`, `permission`, `table.allocation`. Un 404 de mesa de otro torneo sigue saliendo del binding, antes de la sesión.
 
 Los sistemas de rating no tienen lecturas públicas. Listar y consultar exigen `ratings.manage`, el mismo permiso que crear y editar, hasta que exista un contrato público de consulta.
 

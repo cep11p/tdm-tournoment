@@ -5,7 +5,6 @@ namespace Tests\Feature\Auth;
 use App\Models\User;
 use Tests\Support\ActsAsKeycloakUser;
 use Tests\Support\KeycloakTestKeys;
-use Tests\Support\KeycloakTestSupport;
 use Tests\TestCase;
 
 class AuthenticatedUserEndpointTest extends TestCase
@@ -69,11 +68,22 @@ class AuthenticatedUserEndpointTest extends TestCase
             ->assertJsonPath('data.roles', ['organizer', 'offline_access']);
 
         $this->assertContains('tournaments.manage', $response->json('data.permissions'));
+        $this->assertSame(true, $response->json('data.capabilities.table_allocation_enabled'));
+        $this->assertNotContains('table_allocation_enabled', $response->json('data.permissions'));
 
         $this->assertNotNull($response->json('data.id'));
         $this->assertArrayNotHasKey('claims', $response->json('data'));
         $this->assertArrayNotHasKey('access_token', $response->json('data'));
         $this->assertIsArray($response->json('data.permissions'));
+    }
+
+    public function test_me_reports_table_allocation_disabled(): void
+    {
+        config(['tdm.table_allocation_enabled' => false]);
+
+        $this->getJson('/api/v1/me', $this->keycloakAuthHeaders())
+            ->assertOk()
+            ->assertJsonPath('data.capabilities.table_allocation_enabled', false);
     }
 
     public function test_me_creates_local_user_on_first_access(): void

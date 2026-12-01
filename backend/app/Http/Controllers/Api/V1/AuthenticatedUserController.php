@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\AuthenticateKeycloak;
 use App\Support\Auth\AuthenticatedContext;
 use App\Support\Auth\AuthenticatedIdentity;
+use App\Support\PlayingTable\TableAllocation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -29,6 +30,9 @@ class AuthenticatedUserController extends Controller
                 'email' => $user?->email,
                 'roles' => $identity->roles,
                 'permissions' => $context->permissionValues(),
+                'capabilities' => [
+                    'table_allocation_enabled' => TableAllocation::enabled(),
+                ],
             ],
         ]);
     }

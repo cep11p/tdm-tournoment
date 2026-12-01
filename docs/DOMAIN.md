@@ -1554,6 +1554,7 @@ Vistas principales relacionadas con la fase de grupos:
 - Lee `GET /tournaments/{t}/table-allocation`: estado de la pausa, resumen (libres, ocupadas, esperando, bloqueados, fuera de servicio), advertencias, mesas con su grupo y competencia, grupos en espera por orden de llegada (con los bloqueados y sus jugadores ocupados) y grupos con partidos pendientes que todavía no pueden recibir mesa. Los grupos sin fixture no aparecen.
 - Se actualiza cada 25 segundos y con el botón «Actualizar», con una sola solicitud en curso; los ciclos automáticos se saltean con un modal abierto o la pestaña oculta y se detienen al salir de la vista. Muestra la hora de la última actualización (HH:MM:SS). Ante un error de conexión conserva los últimos datos e indica su hora.
 - Acciones: trasladar un grupo (`groups.manage`); reportar falla de mesa con destino opcional, pausar, reanudar y recalcular (`tournaments.manage`). Todas piden confirmación; con el torneo finalizado no hay acciones.
+- Con la asignación automática deshabilitada (`TABLE_ALLOCATION_ENABLED=false`), el tablero, el estado de mesa del grupo, el traslado, la falla y la habilitación excepcional responden 404. La sesión y el permiso se evalúan antes. El catálogo de mesas y el ciclo deportivo siguen. `GET /api/v1/me` informa `data.capabilities.table_allocation_enabled`.
 
 ### `CompetitionDetailView`
 
