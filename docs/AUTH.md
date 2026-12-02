@@ -218,7 +218,8 @@ Excepciones deliberadas fuera de `/api/v1`: ninguna mutación deportiva. El endp
 | **Jugadores** | `GET /players`, `GET /players/{player}` | `POST /players`, `PUT/PATCH /players/{player}`, `DELETE /players/{player}` | `players.manage` |
 | **Inscripciones** | `GET /competitions/{c}/registrations` | `POST /competitions/{c}/registrations`, `POST .../registrations/bulk` | `registrations.manage` |
 | **Grupos** | `GET /competitions/{c}/groups`, `GET /groups/{g}/players`, `GET /groups/{g}/standings` | Crear grupo, asignar jugador, round-robin, desempate, estado | `groups.manage` |
-| **Mesas de grupo y llamados (singles)** | — | `GET /groups/{g}/playing-table-options` (lectura protegida), `PUT/DELETE /groups/{g}/playing-table`, `POST/DELETE /games/{game}/call` | `groups.manage` |
+| **Asignación de mesas** | — | `GET /tournaments/{t}/table-allocation`, `GET /groups/{g}/table-status`, `PUT /groups/{g}/playing-table`, `POST/DELETE /groups/{g}/check-in-exception` | `groups.manage`. Con el motor apagado, 404 después del permiso |
+| **Asignación de mesas (administración)** | — | `POST /tournaments/{t}/table-allocation/{pause,resume,recalculate}`, `POST /tournaments/{t}/playing-tables/{table}/failure` | `tournaments.manage`. Con el motor apagado, 404 después del permiso |
 | **Grupos (regeneración)** | — | `POST /competitions/{c}/groups/regenerate-random` | `groups.regenerate` |
 | **Grupos (generación inicial)** | — | `POST /competitions/{c}/groups/random-generate` | `groups.manage` |
 | **Llaves** | `GET /competitions/{c}/bracket` | `POST /competitions/{c}/bracket` | `brackets.manage` |
@@ -230,9 +231,11 @@ Excepciones deliberadas fuera de `/api/v1`: ninguna mutación deportiva. El endp
 | **Auditoría** | — | `GET /audit-logs`, `GET /audit-logs/{activity}` | `audit.view` |
 | **Catálogo** | `GET /categories`, `GET /clubs` | — (sin CRUD en este slice) | — |
 
-La reserva de mesa del grupo, la ocupación y `called_at` solo se leen por `GET /groups/{g}/playing-table-options`, protegida con `groups.manage`: `scorekeeper` no ve el estado de mesas y sigue cargando resultados con `matches.record_result`. Desactivar o eliminar mesas sigue en `tournaments.manage`.
+El estado de asignación se lee por `GET /groups/{g}/table-status` y `GET /tournaments/{t}/table-allocation`, ambos con `groups.manage`. `scorekeeper` no ve ese estado y sigue cargando resultados con `matches.record_result`. El catálogo sigue en `tournaments.manage` y no depende del flag.
 
-Con `TABLE_ALLOCATION_ENABLED=false`, estos endpoints de asignación responden 404 después de autenticación y permiso: `GET /tournaments/{t}/table-allocation`, `GET /groups/{g}/table-status`, `PUT /groups/{g}/playing-table`, `POST/DELETE /groups/{g}/check-in-exception`, `POST /tournaments/{t}/table-allocation/{pause,resume,recalculate}` y `POST /tournaments/{t}/playing-tables/{table}/failure`. El catálogo de mesas no entra en ese corte. El orden efectivo es `SubstituteBindings`, `auth.keycloak`, `permission`, `table.allocation`. Un 404 de mesa de otro torneo sigue saliendo del binding, antes de la sesión.
+`table_allocation_enabled` no sustituye un permiso. Con `TABLE_ALLOCATION_ENABLED=false`, las rutas de asignación de las dos filas anteriores responden 404 después de autenticación y permiso. El orden efectivo es `SubstituteBindings`, `auth.keycloak`, `permission`, `table.allocation`. Un 404 de mesa de otro torneo sigue saliendo del binding, antes de la sesión. Poner el flag en `true` vuelve a exponer esas rutas; no es el procedimiento de reactivación operativa, que está sin aprobar ([DOMAIN.md](./DOMAIN.md#asignación-automática-de-mesas-tables-3)).
+
+Las rutas del contrato manual (`playing-table-options`, `DELETE .../playing-table`, `POST/DELETE .../games/{game}/call`) no están registradas.
 
 Los sistemas de rating no tienen lecturas públicas. Listar y consultar exigen `ratings.manage`, el mismo permiso que crear y editar, hasta que exista un contrato público de consulta.
 
@@ -410,7 +413,7 @@ Estados visuales: “Iniciando sesión…”, “Cargando perfil…”, error de
   - Competencias: `competitions.manage`
   - Jugadores: `players.manage` (crear, editar, activar/desactivar, eliminar)
   - Inscripciones: `registrations.manage`
-  - Grupos: `groups.manage` (estructura, round-robin, desempates, estados, mesa del grupo y llamado de partidos en singles)
+  - Grupos: `groups.manage` (estructura, round-robin, desempates, estados y, si el motor está encendido, mesa del grupo)
   - Regeneración de grupos: `groups.regenerate`
   - Llave: `brackets.manage`, avance de ronda: `brackets.advance_round`
   - Carga de resultados: `matches.record_result`

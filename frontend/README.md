@@ -124,7 +124,9 @@ Una corrida en la que los escenarios de ese modo quedaron omitidos no valida ese
 
 No hay scheduler ni worker en Compose. El reconciliador corre después del commit de una escritura. Un GET no asigna mesas. Estas pruebas solo leen.
 
-Para habilitarlo en local, agregar `TABLE_ALLOCATION_ENABLED=true` en `backend/.env` y comprobar `/me`. Al terminar, volver al valor anterior (en este entorno, quitar la línea: el efectivo queda en `false`) y comprobar `/me` otra vez. No recrear volúmenes ni correr seeders. Si el valor no cambia, `docker compose restart app` (no toca la base).
+Para las pruebas del modo encendido, agregar `TABLE_ALLOCATION_ENABLED=true` en `backend/.env` y comprobar `/me`. Al terminar, volver al valor anterior (en este entorno, quitar la línea: el efectivo queda en `false`) y comprobar `/me` otra vez. No recrear volúmenes ni correr seeders. Si el valor no cambia, `docker compose restart app` (no toca la base).
+
+Ese cambio solo prende el flag. No es la reactivación operativa del motor. El contrato del standby, lo que queda guardado y las condiciones previas a reactivar están en [docs/DOMAIN.md](../docs/DOMAIN.md#asignación-automática-de-mesas-tables-3). Los últimos informes de esta suite y de las demás también están ahí; esta página no los repite como si fueran una corrida nueva.
 
 ### Resultados, capturas y trazas
 
@@ -187,7 +189,7 @@ Cualquier ruta interna después de una carga completa. No es un defecto del moto
 
 **Resolución**
 
-Pendiente. STANDBY-4 no modifica Keycloak ni el flujo de autenticación.
+Pendiente. No depende del standby de mesas. El inventario de hallazgos y la hoja de ruta propuesta están en [docs/DOMAIN.md](../docs/DOMAIN.md#hallazgos-pendientes).
 
 ## Estructura inicial
 

@@ -114,7 +114,9 @@ Se ejecuta dentro del contenedor `app` (red de Docker, host `db`). La corrida po
 
 No incluye el hallazgo 8D-F1 (`Findings/QueueEntrySecondPrecisionTest.php`, grupo `finding`) ni el grupo `stress`. 8D-F1 afirma el FIFO por orden real de entrada y falla mientras dos grupos puedan entrar a la cola en el mismo segundo y gane el de `id` menor. No hay que hacerlo pasar para dar por válida la suite.
 
-La suite habitual no cambia: `docker compose exec app php artisan test`.
+No ejecutar dos corridas de esta suite a la vez sobre `tdm_concurrency` —la de por defecto y `--group finding`, u otra repetición—. Las dos truncan el mismo esquema. Una corrida intermedia que las mezcló se descartó por eso.
+
+La suite habitual no cambia: `docker compose exec app php artisan test`. Usa SQLite en memoria y no comparte el esquema. El standby, el flag y los últimos informes de todas las suites están en [docs/DOMAIN.md](../../../docs/DOMAIN.md#asignación-automática-de-mesas-tables-3). Esta suite sigue forzando el motor en `true`.
 
 ## Harness de concurrencia
 
@@ -214,7 +216,7 @@ Los grupos excluidos se ejecutan seleccionándolos con la opción de grupo de PH
 | 8G | Regresión final pendiente. Suspendida junto con el standby. |
 | 9 | Documentación final pendiente. Suspendida junto con el standby. |
 
-8E, 8F, 8G y 9 no se avanzan hasta retomar TABLES-3 después del standby.
+8E, 8F, 8G y 9 no se avanzan hasta retomar TABLES-3 después del standby. La documentación del standby está en [docs/DOMAIN.md](../../../docs/DOMAIN.md#asignación-automática-de-mesas-tables-3) y no cierra la etapa 9.
 
 ## Hallazgos pendientes
 
@@ -222,15 +224,15 @@ Los grupos excluidos se ejecutan seleccionándolos con la opción de grupo de PH
 
 R1, R2 y R3 salen de la lectura del código. No hay un escenario que los haya reproducido. No se corrigen en esta etapa y no deben tratarse como fallos ya observados en una corrida.
 
-**R1. Carga de un set y acreditación concurrente.** `RecordGameSetAction` abre la transacción, toma el grupo en lock compartido y lee el partido con `lockForUpdate` antes de que `GroupCheckInExceptionSetGuard` bloquee los integrantes. Esa lectura abre la vista consistente. Si una acreditación concurrente modifica esos integrantes después de abrir la vista y antes del lock del guard, MariaDB puede responder 1020 (`ER_CHECKREAD`). El mecanismo general del 1020 está cubierto por `MariaDbSemanticsTest`. Esta intercalación con la carga de un set no se ejecutó.
+**R1. Carga de un set y acreditación concurrente.** Identificado por lectura del código; no reproducido en una corrida. `RecordGameSetAction` abre la transacción, toma el grupo en lock compartido y lee el partido con `lockForUpdate` antes de que `GroupCheckInExceptionSetGuard` bloquee los integrantes. Esa lectura abre la vista consistente. Si una acreditación concurrente modifica esos integrantes después de abrir la vista y antes del lock del guard, MariaDB puede responder 1020 (`ER_CHECKREAD`). El mecanismo general del 1020 está cubierto por `MariaDbSemanticsTest`. Esta intercalación con la carga de un set no se ejecutó. Con el motor apagado el guard vuelve antes de bloquear integrantes; el choque descrito corresponde al motor encendido.
 
-**R2. Regenerar grupos.** `RegenerateRandomGroupsForCompetitionAction` llama a `CompetitionStructureGuard::ensureEditable` antes de la transacción y de los locks. Dentro de la transacción borra solo los partidos `pending` y después ejecuta `$competition->groups()->delete()`. La FK `games.group_id` se creó con `nullOnDelete` en `2026_06_20_000002_add_group_id_to_games_table.php`. Si un resultado concurrente deja un partido en juego o finalizado después de `ensureEditable` y antes del borrado, ese partido no entra en el `delete` de pendientes y, al borrar el grupo, puede quedar con `group_id` en null. Este camino pertenece a la regeneración de grupos: sigue existiendo aunque la asignación de mesas esté apagada.
+**R2. Regenerar grupos.** Identificado por lectura del código; no reproducido en una corrida. `RegenerateRandomGroupsForCompetitionAction` llama a `CompetitionStructureGuard::ensureEditable` antes de la transacción y de los locks. Dentro de la transacción borra solo los partidos `pending` y después ejecuta `$competition->groups()->delete()`. La FK `games.group_id` se creó con `nullOnDelete` en `2026_06_20_000002_add_group_id_to_games_table.php`. Si un resultado concurrente deja un partido en juego o finalizado después de `ensureEditable` y antes del borrado, ese partido no entra en el `delete` de pendientes y, al borrar el grupo, puede quedar con `group_id` en null. Este camino pertenece a la regeneración de grupos: sigue existiendo aunque la asignación de mesas esté apagada.
 
-**R3. Falla de una mesa ya eliminada.** `ReportPlayingTableFailureAction` bloquea las mesas por id y usa el resultado de `$tables->get(...)` sin comprobar null antes de leer `active`. Si la mesa desaparece entre el model binding de la ruta y ese lock, el acceso a la referencia nula produce un error. No se reprodujo.
+**R3. Falla de una mesa ya eliminada.** Identificado por lectura del código; no reproducido en una corrida. `ReportPlayingTableFailureAction` bloquea las mesas por id y usa el resultado de `$tables->get(...)` sin comprobar null antes de leer `active`. Si la mesa desaparece entre el model binding de la ruta y ese lock, el acceso a la referencia nula produce un error. El endpoint no se alcanza con el motor apagado; el código sigue en la Action.
 
 ### 8D-F1
 
-`QueueEntrySecondPrecisionTest` reproduce el empate de `table_queued_at` al segundo: entra primero el grupo de `id` mayor y la mesa liberada se asigna al de `id` menor. El FIFO por orden real de entrada no se corrige en esta etapa. La prueba permanece en el grupo `finding`.
+Reproducido en MariaDB. `QueueEntrySecondPrecisionTest` muestra el empate de `table_queued_at` al segundo: entra primero el grupo de `id` mayor y la mesa liberada se asigna al de `id` menor. El FIFO por orden real de entrada no se corrige en esta etapa. La prueba permanece en el grupo `finding` y no entra en la corrida por defecto.
 
 ## Problemas frecuentes
 

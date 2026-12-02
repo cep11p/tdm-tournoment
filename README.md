@@ -73,10 +73,13 @@ docker compose up -d
 
 ## Documentación
 
-- [docs/AUTH.md](docs/AUTH.md) — autenticación y autorización
-- [frontend/README.md](frontend/README.md) — frontend Vue (incluye pruebas E2E con Playwright)
-- [backend/README.md](backend/README.md) — backend Laravel
+- [docs/DOMAIN.md](docs/DOMAIN.md) — dominio. La asignación automática de mesas (TABLES-3) está en standby: el flag `TABLE_ALLOCATION_ENABLED` sale en `false` si no se define.
+- [docs/AUTH.md](docs/AUTH.md) — autenticación y autorización. La capacidad del motor no es un permiso.
+- [docs/AUDIT.md](docs/AUDIT.md) — auditoría
+- [frontend/README.md](frontend/README.md) — frontend Vue y Playwright en los dos modos del flag
 - [backend/tests/Concurrency/README.md](backend/tests/Concurrency/README.md) — suite de concurrencia en MariaDB (base aislada `tdm_concurrency`)
+
+`backend/README.md` es el texto de Laravel, no la guía del proyecto.
 
 ## Alcance
 

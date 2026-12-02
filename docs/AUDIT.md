@@ -105,10 +105,14 @@ El campo `description` de Spatie almacena el **código estable** (`AuditAction`)
 | `game.result_corrected` | Corrección de resultado |
 | `groups.player_status_changed` | Cambio de estado de jugador |
 | `groups.manual_tiebreak_applied` | Desempate manual |
-| `group.playing_table_reserved` | Reserva de mesa de grupo |
+| `group.playing_table_assigned` | Asignación de mesa a grupo |
 | `group.playing_table_released` | Liberación de mesa de grupo |
-| `game.called` | Llamado de partido |
-| `game.call_cancelled` | Cancelación de llamado |
+| `group.playing_table_moved` | Traslado de grupo de mesa |
+| `group.check_in_exception_granted` | Habilitación excepcional de grupo |
+| `group.check_in_exception_revoked` | Revocación de habilitación excepcional |
+| `tournament.playing_table_failure_reported` | Falla de mesa |
+| `tournament.table_allocation_paused` | Pausa de asignación de mesas |
+| `tournament.table_allocation_resumed` | Reanudación de asignación de mesas |
 | `rating_system.created` | Creación de sistema de rating |
 | `rating_system.updated` | Actualización de sistema de rating |
 | `rating_system.activated` | Activación de sistema de rating |
@@ -165,32 +169,36 @@ El campo `description` de Spatie almacena el **código estable** (`AuditAction`)
 | `CorrectFinishedGameResultAction` | `games` | `Game` |
 | `SetGroupPlayerStatusAction` | `groups` | `Group` |
 | `ApplyGroupManualTiebreakAction` | `groups` | `Group` |
-| `ReserveGroupPlayingTableAction` | `groups` | `Group` |
-| `ReleaseGroupPlayingTableAction` | `groups` | `Group` |
-| `CallGameAction` | `games` | `Game` |
-| `CancelGameCallAction` | `games` | `Game` |
+| `MoveGroupPlayingTableAction` | `groups` | `Group` |
+| `GrantGroupCheckInExceptionAction` | `groups` | `Group` |
+| `RevokeGroupCheckInExceptionAction` | `groups` | `Group` |
+| `ReconcileTournamentTableAllocationAction` | `groups` | `Group` |
+| `ReportPlayingTableFailureAction` | `tournaments` | `Tournament` |
+| `PauseTableAllocationAction` | `tournaments` | `Tournament` |
+| `ResumeTableAllocationAction` | `tournaments` | `Tournament` |
 
 `CreateGameAction` y `DeleteGameAction` persisten partidos **sin auditar**. `BuildGroupRoundRobinGamesAction` genera partidos round robin **sin auditar**; solo `GenerateGroupRoundRobinGamesAction` (endpoint HTTP) registra `groups.round_robin_generated`. Los invocadores automáticos de grupos usan el builder silencioso.
 
 En `team`, `BuildGroupRoundRobinTeamTiesAction` es el builder silencioso y `GenerateGroupRoundRobinTeamTiesAction` registra `groups.round_robin_generated` (también cuando una asignación tardía completa los enfrentamientos faltantes, antes de `group.player_assigned`). Solo se audita si se creó al menos un enfrentamiento. `summary`: `schedule_type: "team_tie"`, `teams_assigned`, `team_ties_created`, `existing_team_ties_before`, `team_ties_total_after`; `new`: `team_ties_count`, `team_ties_total_after`.
 
-### Mesas de grupo y llamados (TABLES-3)
+### Asignación automática de mesas (TABLES-3)
 
-Reserva de mesa por grupo y llamado manual de partidos de singles. El `context` usa `AuditContextBuilder::fromGroup` o `fromGame`. Se registra con `AuditLogger` dentro de la transacción y después de los cambios.
+La escribe `TableAllocationAuditor` dentro de la transacción, después del cambio. Con el motor apagado el auditor no agrega filas nuevas de estos códigos. Las filas ya guardadas permanecen.
+
+El contrato manual usaba `group.playing_table_reserved`, `game.called` y `game.call_cancelled`. Esos códigos no están en `AuditAction`. `group.playing_table_released` se conserva, con la forma de abajo.
 
 | Código | `logName` | Subject | `old` / `new` | `summary` |
 |---|---|---|---|---|
-| `group.playing_table_reserved` | `groups` | `Group` | `old`/`new`: `{ playing_table_id, playing_table_display_name }` (`old` con `null` si no había reserva) | `group_id`, `group_name`, `playing_table_id`, `playing_table_display_name`, `replaced_playing_table_id` (`null` si no reemplaza) |
-| `group.playing_table_released` | `groups` | `Group` | `old`: `{ playing_table_id, playing_table_display_name }` | `group_id`, `group_name`, `playing_table_id`, `playing_table_display_name` |
-| `game.called` | `games` | `Game` | `new`: `{ called_at, playing_table_id, playing_table_display_name }` | `game_id`, `entry1_display_name`, `entry2_display_name`, `group_id`, `playing_table_id`, `playing_table_display_name` |
-| `game.call_cancelled` | `games` | `Game` | `old`: `{ called_at, playing_table_id, playing_table_display_name }` | `game_id`, `entry1_display_name`, `entry2_display_name`, `group_id`, `playing_table_id`, `playing_table_display_name` |
+| `group.playing_table_assigned` | `groups` | `Group` | `new`: mesa (`playing_table_id`, `playing_table_display_name`) | grupo, competencia, mesa, `queued_at`, `queue_position`, `check_in_exception`, `trigger`, `skipped_groups` |
+| `group.playing_table_released` | `groups` | `Group` | `old`: mesa | grupo, mesa, `assigned_at`, `reason`, `trigger` |
+| `group.playing_table_moved` | `groups` | `Group` | `old` mesa de origen, `new` mesa de destino | grupo, origen, destino, `reason`. Conserva la prioridad y `table_assigned_at` |
+| `tournament.playing_table_failure_reported` | `tournaments` | `Tournament` | `old`/`new`: `active` | mesa, grupo afectado, `outcome`, destino, motivo |
+| `tournament.table_allocation_paused` | `tournaments` | `Tournament` | `new`: `paused_at` | `tournament_id` |
+| `tournament.table_allocation_resumed` | `tournaments` | `Tournament` | `old`: `paused_at` | `tournament_id`, `assignments_count` |
+| `group.check_in_exception_granted` | `groups` | `Group` | `new`: `check_in_exception_at` | grupo, `missing_check_ins`, `disputable_games_count`, motivo |
+| `group.check_in_exception_revoked` | `groups` | `Group` | `old`: `check_in_exception_at`, `check_in_exception_by` | grupo, `trigger`, `was_queued`, `remains_queued`; el motivo solo si el trigger es manual |
 
-Cambios en códigos existentes:
-
-- `game.set_recorded`: cuando el set final libera la mesa de un partido llamado, el `summary` agrega `playing_table_id` y `playing_table_display_name`. Si el set no libera mesa, esos campos no aparecen.
-- `groups.player_status_changed`: el `summary` agrega `released_games`, siempre presente (`[]` si no hubo liberaciones): `[{ game_id, playing_table_id, playing_table_display_name }]` de los partidos cerrados por la baja que ocupaban la mesa.
-
-Una reserva repetida con la misma mesa (`PUT` sin cambios) no audita. `groups.regenerated` no cambia: la regeneración con reservas se rechaza.
+`game.set_recorded` y `groups.player_status_changed` no informan la mesa. La liberación de la mesa del grupo, cuando ocurre, es una actividad propia. Con el motor encendido, la regeneración de grupos registra `group.playing_table_released` por cada mesa que suelta, además de `groups.regenerated`. Con el motor apagado toma los mismos locks y no libera ni audita mesas.
 
 ### Granularidad agregada (Slice 2.5C-2)
 

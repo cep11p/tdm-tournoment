@@ -47,7 +47,7 @@ Queda **fuera del MVP**:
 - Reactivación de participantes retirados/descalificados.
 - Edición de sets individuales.
 - Validación ITTF completa (`win_by_two`, saque, etc.).
-- Scheduling automático de mesas y conflictos de jugadores entre mesas de distintas competencias (la reserva de mesa por grupo y el llamado manual de partidos de singles sí están incluidos; ver [Mesas en la fase de grupos de singles](#mesas-en-la-fase-de-grupos-de-singles-tables-3)).
+- Equipos, la llave y la pantalla pública dentro de la asignación de mesas. El motor automático por grupo (singles y dobles) está implementado y en standby; ver [Asignación automática de mesas (TABLES-3)](#asignación-automática-de-mesas-tables-3).
 - Multi-organización.
 - Pagos y licencias federativas.
 
@@ -71,10 +71,11 @@ Representa un torneo general.
 | end_date     | date     | Fecha de fin (nullable).                 |
 | status       | enum     | `draft`, `in_progress`, `finished`.      |
 | closed_at    | timestamp| Nullable. Momento del cierre administrativo explícito. |
+| table_assignment_paused_at | timestamp | Nullable. Pausa de la asignación automática. Persiste aunque el motor esté apagado. |
 
 Un torneo puede contener una o más competencias.
 
-Un torneo puede tener un catálogo de mesas físicas (`PlayingTable`). Un grupo de singles puede reservar una mesa y llamar manualmente a sus partidos (TABLES-3). El scheduling automático queda fuera de esta etapa.
+Un torneo puede tener un catálogo de mesas físicas (`PlayingTable`). La asignación automática de esas mesas a grupos de singles y dobles está implementada y, en el entorno local, apagada. Ver [Asignación automática de mesas (TABLES-3)](#asignación-automática-de-mesas-tables-3).
 
 #### PlayingTable
 
@@ -94,19 +95,12 @@ Display (`PlayingTable::displayName()`):
 - si `name` tiene texto → `name`
 - si no → `Mesa {number}`
 
-Restricciones:
+Restricciones del catálogo:
 
 - `unique(tournament_id, number)`: el mismo número no se repite dentro de un torneo; sí puede repetirse entre torneos.
-- `games.playing_table_id` es unique y nullable y representa **solo la ocupación actual**: se completa al llamar el partido y se limpia al cancelar el llamado o al finalizar el partido. Como el índice es permanente, una mesa no puede quedar referenciada por un partido terminado. Muchos partidos pueden no tener mesa (`NULL` permitido en MariaDB y SQLite).
-- `groups.playing_table_id` es unique y nullable (FK `restrictOnDelete`): un grupo reserva a lo sumo una mesa y una mesa está reservada por a lo sumo un grupo, incluso entre competencias del torneo.
-
-La unidad asignable es siempre `Game` (singles, doubles o rubber de `TeamTie`). `TeamTie` no tiene `playing_table_id`.
-
-Asignar `playing_table_id` **no** cambia `Game.status`. El primer set sigue siendo lo que pasa el partido a `in_progress`.
-
-Invariante de consistencia: la mesa del partido es la mesa reservada por su grupo, del mismo torneo (`Game → Competition → Tournament`). La valida `CallGameAction` bajo lock; no hay FK compuesta ni observer.
-
-`games.table_number` es un stub legacy (nullable, sin catálogo ni unicidad). No se usa para la relación nueva y no se migra automáticamente.
+- `groups.playing_table_id` es unique y nullable (FK `restrictOnDelete`): un grupo tiene a lo sumo una mesa y una mesa está asignada a lo sumo un grupo, incluso entre competencias del torneo. `Game` no tiene `playing_table_id`. `TeamTie` tampoco.
+- La mesa no cambia `Game.status`. El primer set sigue pasando el partido a `in_progress`.
+- `games.table_number` es un stub legacy (nullable, sin catálogo ni unicidad). No se usa para asignaciones.
 
 Administración del catálogo (`TABLES-2`):
 
@@ -114,83 +108,115 @@ Administración del catálogo (`TABLES-2`):
 - Mutaciones protegidas con `tournaments.manage`: crear, actualizar y eliminar mesas.
 - `number` es unique por torneo. El mensaje de validación es «Ya existe una mesa con ese número en el torneo.»
 - `name` es opcional: trim; string vacío → `null`. El `display_name` sigue siendo `name` o `Mesa {number}`.
-- `active` se persiste y las mesas inactivas siguen listándose. Una mesa inactiva no se puede reservar ni usar para llamar partidos (TABLES-3).
-- Desactivar (`active = false`) se rechaza con 422 `playing_table` si la mesa está reservada por un grupo («No se puede desactivar la mesa porque está reservada por un grupo.») u ocupada por un partido («No se puede desactivar la mesa porque está ocupada por un partido.»).
-- `DELETE` se rechaza con 422 `playing_table` si un grupo reserva la mesa («No se puede eliminar la mesa porque está reservada por un grupo.») o si un `Game` la ocupa («No se puede eliminar la mesa porque tiene un partido asociado.»). Como la ocupación se limpia al finalizar, los partidos ya jugados no bloquean. No se usa `nullOnDelete` como flujo normal.
+- `active` se persiste y las mesas inactivas siguen listándose. Una mesa inactiva no es destino de un traslado.
+- Desactivar (`active = false`) se rechaza con 422 `playing_table` si un grupo la tiene asignada: «No se puede desactivar la mesa porque está asignada a un grupo. Usá “Reportar falla”.» Con el motor apagado la API responde ese mismo texto; la interfaz lo reemplaza por «No se puede desactivar la mesa porque conserva una asignación a un grupo.» y no ofrece «Mesas en juego».
+- `DELETE` se rechaza con 422 `playing_table` si un grupo la tiene asignada: «No se puede eliminar la mesa porque está asignada a un grupo.» No se usa `nullOnDelete`.
+- Esas dos restricciones siguen vigentes con el motor apagado. Apagarlo no libera la mesa.
 - Con torneo `finished`, GET sigue permitido; POST/PATCH/DELETE se bloquean con `TournamentLifecycleGuard`.
-- El tablero operativo, la pantalla pública y el scheduling automático quedan fuera de esta etapa.
+- La pantalla pública queda fuera de esta etapa. El tablero operativo existe y está apagado con el motor; ver la sección siguiente.
 
-#### Mesas en la fase de grupos de singles (TABLES-3)
+#### Asignación automática de mesas (TABLES-3)
 
-Primera entrega: solo competencias **singles** con fase de grupos, operada desde el detalle del grupo. Dobles, equipos, la llave, la sugerencia por acreditación, la pantalla pública y los conflictos de jugadores entre competencias quedan para entregas posteriores (limitación conocida: se puede llamar a un jugador que está llamado o jugando en otra competencia del torneo).
+El motor asigna mesas a grupos de singles y dobles con fase de grupos, una mesa por grupo, con cola FIFO por torneo. Las reglas originales están en ADR-003 (wiki, estado `aceptada`, 2026-11-14). Ese ADR no describe el standby: sigue siendo el registro de la decisión de diseño. El estado operativo actual es el standby. Esta sección no reemplaza el ADR ni aprueba la hoja de ruta de más abajo.
 
-Modelo:
+Equipos, la llave y la pantalla pública quedan fuera del motor.
 
-- **Reserva** (`groups.playing_table_id`): el grupo reserva una mesa activa del mismo torneo. Se mantiene hasta que la organización la libera: no se libera al terminar un partido ni el grupo.
-- **Ocupación** (`games.playing_table_id`): mesa que ocupa el partido ahora (llamado o en juego después del llamado).
-- **Llamado** (`games.called_at`): momento del llamado manual. Se limpia al cancelar y se **conserva** al finalizar. Un partido finalizado con `called_at` no ocupa ni bloquea la mesa.
-- La mesa usada por cada partido queda en la auditoría; no hay columna histórica.
+**Modelo persistido** (no se borra al apagar el motor):
 
-Reglas:
+| Dónde | Qué guarda |
+|---|---|
+| `groups.playing_table_id` | Mesa asignada al grupo. Puede seguir puesta después de que el grupo terminó de jugar. |
+| `groups.table_queued_at` | Prioridad de cola. |
+| `groups.table_assigned_at` | Momento de la asignación vigente. |
+| `groups.check_in_exception_at` / `check_in_exception_by` | Habilitación excepcional y quién la concedió. |
+| `tournaments.table_assignment_paused_at` | Pausa de la asignación de ese torneo. |
+| `activity_log` | Historial de auditoría. Apagar el motor no lo reescribe. |
 
-1. Llamar ocupa la mesa reservada del grupo y registra `called_at`. Requiere un partido de grupo `pending`, sin sets, no BYE, no llamado y con sus dos participantes activos en el grupo; la mesa debe seguir reservada, activa y libre. **No exige acreditación.** El estado deportivo no cambia: el primer set lo pasa a `in_progress`.
-2. Como el partido solo puede usar la mesa de su grupo y la ocupación es única, a lo sumo un partido del grupo ocupa la mesa a la vez.
-3. Cancelar el llamado solo antes de cargar sets; limpia `playing_table_id` y `called_at`.
-4. Al finalizar por resultado (último set) o por baja de un participante se limpia `playing_table_id`, se conserva `called_at`, se audita la mesa y la reserva del grupo sigue vigente.
-5. Se pueden cargar resultados sin llamado previo, con el permiso actual (`matches.record_result`); esa carga no asigna mesa. Un partido en juego sin llamado no ocupa la mesa ni impide llamar a otro.
-6. Cambiar o liberar la reserva se rechaza mientras haya un partido llamado o en juego en la mesa. Una reserva sin ocupación se puede cambiar o liberar.
-7. Quitar o mover integrantes y borrar partidos se rechaza si se eliminaría un partido llamado (hay que cancelar el llamado primero). Regenerar los grupos se rechaza mientras haya reservas (y, con un mensaje propio, si además hay llamados). En la regeneración el bloqueo de estructura tiene prioridad: si la competencia tiene partidos reales (no BYE) `in_progress` o `finished`, responde el mensaje de `CompetitionStructureGuard`, aunque haya reservas o un partido llamado ya en juego (ese llamado no se puede cancelar). Los mensajes de llamados y de reservas solo aplican mientras ningún partido comenzó.
-8. Desactivar o eliminar una mesa reservada u ocupada se rechaza (ver catálogo).
-9. Con el torneo `finished`, las mutaciones se rechazan con 422 `tournament`; la lectura sigue permitida.
+No hay un procedimiento aprobado para limpiar o normalizar esas filas.
 
-Endpoints (todos con `auth.keycloak` + `permission:groups.manage`; no cambian `GroupResource`, `GameResource`, `PlayingTableResource` ni el catálogo público):
+##### Configuración
 
-| Método | Ruta | Uso | Respuesta |
-|---|---|---|---|
-| GET | `/api/v1/groups/{group}/playing-table-options` | Lectura operativa: estado de mesa del grupo y mesas del torneo | 200 `{ group_id, playing_table, active_call, options }` |
-| PUT | `/api/v1/groups/{group}/playing-table` | Reservar o reemplazar: `{ "playing_table_id": 3 }` | 200 `{ group_id, playing_table, active_call }` |
-| DELETE | `/api/v1/groups/{group}/playing-table` | Liberar la reserva | 200 `{ group_id, playing_table, active_call }` |
-| POST | `/api/v1/games/{game}/call` | Llamar el partido | 200 estado del grupo del partido |
-| DELETE | `/api/v1/games/{game}/call` | Cancelar el llamado | 200 estado del grupo del partido |
+- Variable `TABLE_ALLOCATION_ENABLED`. Si no está definida, el valor es `false` (`backend/config/tdm.php`, `backend/.env.example`).
+- `TableAllocation::enabled()` es la única lectura. Devuelve `config('tdm.table_allocation_enabled')`. El único `env()` está en `config/tdm.php`. `filter_var(..., FILTER_VALIDATE_BOOLEAN)` acepta `true`, `false`, `1` y `0`.
+- Sin `php artisan config:cache`, cada request lee la configuración. Si la variable está en el entorno del proceso, tiene prioridad sobre `backend/.env`. Un `config:cache` deja fijo el valor del momento del cacheo; cambiar el archivo no alcanza hasta `config:clear`. Si el valor no se mueve, `docker compose restart app` recarga el proceso y no toca la base.
+- `GET /api/v1/me` expone `data.capabilities.table_allocation_enabled`. Es una capacidad del sistema, no un permiso, y no autoriza ninguna operación. La SPA la lee solo de ahí. No hay variable `VITE_` equivalente. Si el campo no es `true` —también si falta o `/me` falló— no muestra la asignación ni llama a sus endpoints. El permiso se sigue exigiendo cuando el valor es `true`.
+- Poner el flag en `true` habilita el código (endpoints, scheduler, reconciliador, interfaz y el guard de sets). No es, por sí solo, un procedimiento seguro de reactivación operativa.
+- PHPUnit habitual fuerza el flag en `true` (`phpunit.xml`, `force="true"`). La suite de concurrencia también lo fija en `true` en sus procesos, aunque el padre lo exporte en `false`. Esas suites no demuestran el valor efectivo del entorno local.
 
-Lectura operativa:
+##### Comportamiento con el motor apagado
 
-- `playing_table`: `{ id, number, display_name }` de la reserva del grupo, o `null`.
-- `active_call`: `{ game_id, status, called_at }` del partido que ocupa la mesa del grupo (`pending` llamado o `in_progress` después del llamado), o `null`.
-- `options`: todas las mesas del torneo del grupo, incluidas las inactivas, ordenadas por `sort_order` y `number`, con `id`, `number`, `display_name`, `active`, `available` (activa y sin reserva de otro grupo) y `reserved_by` (`{ group_id, group_name, competition_id, competition_name }` si la reserva otro grupo, o `null`). La mesa actual se identifica con `playing_table.id`. `available` no evalúa la ocupación ni el estado del torneo.
-- Errores: 401/403, 404 si el grupo no existe y 422 `group` si el grupo no es de singles con fase de grupos.
+Sigue disponible:
 
-Repetición:
+- Catálogo de mesas: listar, crear, editar y eliminar, con las restricciones de asignación persistida.
+- Ciclo deportivo: inscripciones, acreditación, grupos, partidos, sets, bajas, llave y cierre.
+- Locks que esas operaciones ya tomaban. Apagar el motor no los saca. La regeneración de grupos sigue bloqueando torneo, grupos y mesas de la competencia y, con el motor apagado, vuelve sin liberar ni auditar mesas. La carga de un set sigue tomando el grupo en lock compartido y el partido en lock exclusivo.
 
-| Caso | Respuesta | Auditoría |
+Queda inactivo:
+
+- El scheduler no encola la reconciliación. `run` y `runOrFail` no abren la transacción del reconciliador ni toman su `FOR UPDATE` del torneo.
+- El reconciliador no asigna ni libera mesas.
+- Las operaciones administrativas de asignación se rechazan. Por HTTP, el middleware `table.allocation` responde 404 después de la sesión y del permiso. Una llamada directa a la Action responde 422 `table_allocation`: «La asignación automática de mesas está deshabilitada.» Esas Actions no llegan a sus locks.
+- Endpoints que responden 404 en ese orden (`SubstituteBindings`, `auth.keycloak`, permiso, `table.allocation`): `GET /tournaments/{t}/table-allocation`, `GET /groups/{g}/table-status`, `PUT /groups/{g}/playing-table`, `POST` y `DELETE /groups/{g}/check-in-exception`, `POST /tournaments/{t}/table-allocation/{pause,resume,recalculate}` y `POST /tournaments/{t}/playing-tables/{table}/failure`. Sin token, 401. Sin permiso, 403. Una mesa de otro torneo sigue en 404 por el binding, antes de la sesión. El catálogo no lleva ese middleware.
+- La interfaz no monta «Mesa del grupo» ni «Mesas en juego», no hace polling de esas rutas y una navegación directa a `/tournaments/{id}/table-allocation` vuelve al detalle del torneo.
+- El guard de sets de la habilitación excepcional no corre. Con el motor apagado se puede cargar un set aunque el grupo tenga habilitación y haya integrantes sin acreditar. Las correcciones de partidos finalizados no usaban ese guard.
+
+Con el motor encendido, el comportamiento de producto es el de ADR-003: la vista general y el panel del grupo hacen polling (25 s y 30 s), el traslado, la falla, la pausa, la reanudación, el recálculo y la habilitación excepcional vuelven a estar disponibles según el permiso, y la habilitación excepcional vuelve a rechazar con 422 la carga de sets de un partido con integrantes sin acreditar.
+
+##### Reactivación
+
+Antes de reactivar el motor en un entorno con datos hay que evaluar, como mínimo: el estado deportivo de los torneos, las asignaciones que quedaron guardadas, las prioridades de cola, las habilitaciones excepcionales, la pausa, los conflictos entre jugadores, cómo evolucionó la acreditación, la planificación de competencias, la integración con eliminatorias y equipos, y las pruebas de concurrencia que siguen abiertas. El procedimiento definitivo no está diseñado ni aprobado.
+
+##### Hallazgos pendientes
+
+No se resuelven en este standby.
+
+| Id | Qué es | Cómo se conoce |
 |---|---|---|
-| `PUT` con la mesa ya reservada por el grupo | 200 con el estado, sin cambios | No |
-| `DELETE playing-table` sin reserva | 422 `group` «El grupo no tiene una mesa reservada.» | — |
-| `POST call` sobre un partido ya llamado | 422 `game` «El partido ya fue llamado.» | — |
-| `DELETE call` sobre un partido no llamado | 422 `game` «El partido no está llamado.» | — |
+| AUTH-1 | Al reiniciar Keycloak la SPA pierde la ruta deportiva y queda en `/`. | Reproducido con Playwright. `frontend/e2e/auth-route.spec.js` usa `test.fail()`. Independiente de TABLES-3. Detalle en [frontend/README.md](../frontend/README.md). |
+| R1 | Una acreditación concurrente con la carga de un set puede chocar con la vista consistente de MariaDB (1020) dentro del guard de la habilitación. | Lectura del código. No hay una corrida que lo haya reproducido. Detalle en [backend/tests/Concurrency/README.md](../backend/tests/Concurrency/README.md). |
+| R2 | Regenerar grupos valida la estructura antes de los locks. Un partido que empieza después de esa validación puede quedar con `group_id` nulo. | Lectura del código. El riesgo sigue con el motor apagado. |
+| R3 | Reportar la falla de una mesa eliminada entre el binding y el lock puede acceder a una mesa nula. | Lectura del código. |
+| 8D-F1 | Dos grupos que entran a la cola en el mismo segundo no salen en orden FIFO real: gana el de `id` menor. | Reproducido en MariaDB. La prueba está en el grupo `finding` y no forma parte de la corrida por defecto. |
 
-Claves y mensajes 422:
+Las demás observaciones de la suite (invariantes, semántica de MariaDB 11.8, etapas 8E–8G y 9 suspendidas) siguen en el README de concurrencia.
 
-| Operación | Clave | Mensajes |
+##### Pruebas
+
+Estas suites no se volvieron a ejecutar al escribir esta sección. Los números son los últimos informes, no una corrida nueva.
+
+| Suite | Cómo ejecutarla | Último informe |
 |---|---|---|
-| Reservar o reemplazar | `playing_table_id` | «La mesa no está disponible para asignaciones.» · «La mesa no pertenece al torneo del grupo.» · «La mesa ya está reservada por otro grupo.» (también ante la violación del índice único) |
-| Reservar, reemplazar o leer | `group` | «La reserva de mesas solo está disponible para grupos de singles en fase de grupos.» |
-| Reservar, reemplazar o liberar | `group` | «No se puede cambiar ni liberar la mesa del grupo mientras hay un partido llamado o en juego en ella.» · al liberar sin reserva: «El grupo no tiene una mesa reservada.» |
-| Llamar | `game` | «Solo se pueden llamar partidos de la fase de grupos de singles.» · «El grupo no tiene una mesa reservada.» · «La mesa reservada no está disponible para asignaciones.» · «La mesa del grupo está ocupada por otro partido.» (también ante la violación del índice único) · «Solo se pueden llamar partidos pendientes sin sets cargados.» · «No se puede llamar un partido con BYE.» · «No se puede llamar un partido con un participante dado de baja.» · «El partido ya fue llamado.» |
-| Cancelar | `game` | «El partido no está llamado.» · «No se puede cancelar el llamado porque el partido ya tiene sets cargados.» |
-| Quitar o mover integrante | `group` | «El grupo no puede modificarse porque hay un partido llamado. Cancelá el llamado primero.» |
-| Regenerar grupos | `competition` | En este orden: con partidos iniciados o finalizados, «No se puede modificar la estructura de la competencia porque ya tiene partidos iniciados o finalizados.» (tiene prioridad) · sin partidos iniciados y con llamados, «No se pueden regenerar los grupos porque hay partidos llamados. Cancelá los llamados y luego liberá las reservas.» · sin partidos iniciados, sin llamados y con reservas, «No se pueden regenerar los grupos porque hay mesas reservadas. Liberá las reservas primero.» |
-| Borrar partido | `game` | «No se puede eliminar el partido porque está llamado. Cancelá el llamado primero.» |
+| PHPUnit habitual | `docker compose exec app php artisan test` | STANDBY-2: 1830 pruebas, 19117 aserciones, pasaron (175,73 s). El flag de la suite queda en `true`. |
+| Concurrencia MariaDB | `docker compose exec app php vendor/bin/phpunit -c phpunit.concurrency.xml` | STANDBY-2: 57 pruebas, 418 aserciones, pasaron (22,6 s). Excluye el grupo `finding`. Preparación, salvaguarda y base `tdm_concurrency` en el README de esa suite. |
+| Hallazgo 8D-F1 | el mismo comando con `--group finding` | Sigue fallando mientras el hallazgo exista. No se hace pasar para dar por válida la suite. |
+| Frontend, unitarias | `node --test` sobre `frontend/src/**/*.test.js` y `frontend/e2e/support/*.test.js` (scripts `test:*` de `frontend/package.json`) | STANDBY-4: 245 pruebas, 0 fallos. |
+| Playwright, motor apagado | `E2E_EXPECT_TABLE_ALLOCATION=false npm run test:e2e` desde `frontend/` | STANDBY-4: 6 pruebas de standby aprobadas, 5 omitidas por modo, AUTH-1 fallo esperado, salida 0 (17,8 s). |
+| Playwright, motor encendido | `E2E_EXPECT_TABLE_ALLOCATION=true npm run test:e2e`, con el flag efectivo en `true` y `/me` comprobado | STANDBY-4: el mismo recuento, salida 0 (13,6 s). `GET /me` informó el módulo habilitado. Después el flag volvió a `false`. |
 
-Concurrencia (orden global de locks): `Group` (varios, por id ascendente) → `GroupEntries` → `PlayingTable` (varias, por id ascendente) → `Game`.
+`E2E_REQUIRE_DATA=1` hace fallar un escenario sin datos demo en lugar de omitirlo. Sin `E2E_EXPECT_TABLE_ALLOCATION`, cada escenario usa la capacidad real y omite el modo contrario: una corrida con omisiones no valida ese modo. El fallo esperado de AUTH-1 aparece como `✘` en la lista; Playwright lo cuenta dentro de «passed» mientras `unexpected` sea 0. Si la prueba empieza a pasar, la corrida falla hasta quitar `test.fail()`.
 
-- Reservar o reemplazar: `Group` → `PlayingTable` (actual y nueva). Liberar: `Group` → `PlayingTable`. La ocupación de la mesa se comprueba con una lectura **sin** `FOR UPDATE`: solo el llamado ocupa una mesa y lo hace bajo el lock del mismo `Group`, así que no puede aparecer una ocupación nueva; en paralelo la ocupación solo se libera (set final o baja). Bloquear ahí el índice de `games.playing_table_id` invertía el orden de locks con la carga de sets (`Game` → índice) y producía deadlocks 1213 en MariaDB.
-- Llamar: `Group` → `GroupEntries` del partido → `PlayingTable` → `Game`; revalida bajo lock la reserva, que la mesa siga activa y el estado del partido. Cancelar: `Group` → `Game`.
-- Cargar set: solo `Game` (sin cambios); al finalizar limpia la ocupación en el mismo `UPDATE`.
-- Baja: `Group` → `GroupEntry` → `Games` abiertos del participante; revalida bajo lock que siga activo.
-- Regenerar: dentro de la transacción bloquea los grupos de la competencia y comprueba reservas y llamados.
-- Desactivar o eliminar mesa: bloquea primero la `PlayingTable` y comprueba el uso con lecturas no bloqueantes (no bloquea `Group`, para no invertir el orden).
-- Los índices únicos (`groups.playing_table_id`, `games.playing_table_id`) son la última defensa y su violación se traduce a 422. Las carreras en MariaDB se verifican como pruebas de aceptación manuales; PHPUnit usa SQLite.
+La suite habitual usa SQLite en memoria. La de concurrencia usa `tdm_concurrency` y la trunca. No ejecutar a la vez dos corridas de concurrencia —la de por defecto y `--group finding`, u otra repetición— sobre ese esquema: las dos lo reconstruyen. El procedimiento, la restauración del flag y la advertencia de no recrear volúmenes ni seeders para cambiar el modo están en [frontend/README.md](../frontend/README.md).
+
+##### Hoja de ruta propuesta
+
+Propuesta pendiente de aprobación funcional. No es una decisión de arquitectura aceptada.
+
+1. Resolver AUTH-1.
+2. Resolver R2.
+3. Acreditación única por jugador y torneo.
+4. Planificación y habilitación de competencias.
+5. Agenda global de grupos y partidos disponibles.
+6. Gestión operativa de mesas.
+7. Evolución y reactivación del motor automático.
+8. Retomar las etapas de concurrencia suspendidas (8E, 8F, 8G y 9).
+
+##### Contrato manual reemplazado
+
+La primera versión de TABLES-3 reservaba la mesa a mano por grupo y llamaba partidos. ADR-003 la descartó. No queda compatibilidad con ese flujo.
+
+Dejó de existir, también con el motor encendido: `games.playing_table_id`, `games.called_at`, `GET /groups/{group}/playing-table-options`, `DELETE /groups/{group}/playing-table`, `POST /games/{game}/call` y `DELETE /games/{game}/call`. Esas rutas no están registradas y responden 404. Los códigos `group.playing_table_reserved`, `game.called` y `game.call_cancelled` no están en `AuditAction`. ADR-003 remite el detalle de aquel contrato a un comentario de la issue TABLES-3 y lo resume en su contexto.
+
+`PUT /groups/{group}/playing-table` hoy traslada un grupo que ya tiene mesa. No reserva ni libera.
 
 #### Cierre administrativo del torneo
 
@@ -463,7 +489,7 @@ La **inscripción** (concepto funcional, expuesto en la API como `registrations`
 - En `team` el nombre del equipo es obligatorio y único dentro de la competencia; en singles/dobles no se envía nombre.
 - Las inscripciones no pueden modificarse una vez generada la llave eliminatoria, ni (en `team`) una vez generados enfrentamientos.
 - La inscripción masiva solo está disponible en singles.
-- El check-in es informativo: registra la presencia de cada integrante y solo se permite en inscripciones activas.
+- El check-in registra la presencia de cada integrante y solo se permite en inscripciones activas. Con el motor de mesas apagado no restringe la carga de sets. Con el motor encendido es condición de elegibilidad y, si el grupo tiene habilitación excepcional, bloquea los sets de partidos con integrantes sin acreditar. Ver [TABLES-3](#asignación-automática-de-mesas-tables-3).
 
 **Auditoría:** la inscripción individual produce `registration.created`. La inscripción masiva (`POST .../registrations/bulk`) produce **una sola** actividad `registration.bulk_created` con contadores, sin logs por jugador. Ver [AUDIT.md](./AUDIT.md).
 
@@ -478,7 +504,11 @@ Representa un grupo dentro de una competencia.
 | id             | bigint | Identificador único.           |
 | competition_id | bigint | FK a Competition.              |
 | name           | string | Nombre del grupo (ej: "Grupo A"). |
-| playing_table_id | bigint | FK nullable y unique a `PlayingTable`: mesa reservada por el grupo (solo singles en fase de grupos). Ver [TABLES-3](#mesas-en-la-fase-de-grupos-de-singles-tables-3). |
+| playing_table_id | bigint | FK nullable y unique a `PlayingTable`: mesa asignada al grupo (singles o dobles con fase de grupos). Puede quedar puesta con el motor apagado. Ver [TABLES-3](#asignación-automática-de-mesas-tables-3). |
+| table_queued_at | timestamp | Nullable. Prioridad FIFO de la cola del torneo. |
+| table_assigned_at | timestamp | Nullable. Momento de la asignación vigente. |
+| check_in_exception_at | timestamp | Nullable. Habilitación excepcional activa. |
+| check_in_exception_by | bigint | Nullable. FK a `users`: quién concedió la habilitación. |
 
 **Regla:** el nombre de grupo es único por competencia.
 Restricción única: `(competition_id, name)`.
@@ -627,9 +657,7 @@ Representa un partido entre dos inscripciones (jugadores en singles, parejas en 
 | bracket_round  | int        | Número de ronda en bracket (nullable).             |
 | bracket_match  | int        | Número de partido dentro de la ronda (nullable).   |
 | bracket_purpose | enum      | `main` (llave principal) o `third_place` (partido por tercer puesto). Default: `main`. El tercer puesto usa `bracket_round = null` y no participa en el árbol principal. |
-| table_number   | int        | **Legacy.** Número suelto de mesa (nullable, sin catálogo ni scheduling). No usar para asignaciones nuevas; la relación vigente es `playing_table_id`. |
-| playing_table_id | bigint   | FK nullable a `PlayingTable`. Unique: ocupación actual de la mesa (partido llamado o en juego después del llamado). Se limpia al cancelar el llamado y al finalizar. |
-| called_at      | timestamp  | Momento del llamado manual (nullable). Se limpia al cancelar el llamado y se conserva al finalizar. |
+| table_number   | int        | **Legacy.** Número suelto de mesa (nullable, sin catálogo ni unicidad). No se usa. La mesa vigente es `groups.playing_table_id`. |
 
 Las inscripciones de un partido pertenecen a la misma competencia que el partido (FK compuesta `(entry_id, competition_id)`).
 
@@ -890,7 +918,7 @@ Club
 37. Si hay menos clasificados elegibles que `qualified_per_group`, el bracket se genera con los disponibles; los BYEs y el play-in se ajustan a la cantidad real de clasificados por posición grupal.
 38. En competencias `groups_knockout`, la llave eliminatoria se genera de forma **consciente de la procedencia grupal**. Queda **reemplazada** la regla anterior de combinar todos los clasificados y ordenarlos globalmente por `(won desc, lost asc, nombre)` antes de armar la llave.
 39. En competencias `knockout_direct` (sin fase de grupos), el emparejamiento inicial sigue el **orden de inscripción** y el esquema estándar 1 vs N dentro del `bracket_size` calculado; no aplica el draw grupal.
-40. Mientras no exista bracket, los grupos admiten cambios tardíos: crear grupos, asignar, quitar y mover participantes. Al asignar un participante a un grupo con fixture, se completan automáticamente sus partidos faltantes (singles/dobles), solo contra participantes activos. Los partidos históricos contra participantes dados de baja se conservan y no se consideran obsoletos al quitar o mover. Al quitar o mover, se eliminan los partidos que dejan de corresponder solo si están `pending`, sin sets, sin ganador y sin llamado; si alguno ya comenzó o terminó, la operación se rechaza, y si alguno está llamado se rechaza pidiendo cancelar el llamado primero.
+40. Mientras no exista bracket, los grupos admiten cambios tardíos: crear grupos, asignar, quitar y mover participantes. Al asignar un participante a un grupo con fixture, se completan automáticamente sus partidos faltantes (singles/dobles), solo contra participantes activos. Los partidos históricos contra participantes dados de baja se conservan y no se consideran obsoletos al quitar o mover. Al quitar o mover, se eliminan los partidos que dejan de corresponder solo si están `pending`, sin sets y sin ganador; si alguno ya comenzó o terminó, la operación se rechaza.
 41. En `team`, los cambios tardíos de grupos solo se permiten mientras ningún partido de la competencia haya comenzado. Al asignar un equipo a un grupo que ya tiene enfrentamientos, se crean automáticamente solo los enfrentamientos faltantes contra los equipos activos (con sus partidos internos según el `TeamTieFormat` vigente), en posiciones `group_round`/`group_match` libres; los enfrentamientos existentes, sus partidos, alineaciones y resultados no se modifican. Antes de completar se verifica que los enfrentamientos existentes del grupo respeten el formato vigente (mismo formato, `victories_required` y slots); si no, se rechaza. En un grupo sin enfrentamientos, la generación inicial sigue siendo manual. Quitar o mover participantes no está disponible.
 42. Las inscripciones no se pueden modificar una vez generada la llave ni, en `team`, una vez generados enfrentamientos.
 43. En `team`, un enfrentamiento lo gana el primer equipo que alcanza `victories_required` partidos internos ganados.
@@ -959,6 +987,11 @@ En singles y dobles también se pueden crear partidos manuales directamente en l
 | GET | `/api/v1/tournaments/{tournament}` | Ver torneo |
 | PUT/PATCH | `/api/v1/tournaments/{tournament}` | Actualizar torneo |
 | POST | `/api/v1/tournaments/{tournament}/close` | Cerrar torneo administrativamente |
+| GET | `/api/v1/tournaments/{tournament}/playing-tables` | Catálogo de mesas (público). Sigue con el motor apagado |
+| POST/PATCH/DELETE | `/api/v1/tournaments/{tournament}/playing-tables/...` | Administrar el catálogo (`tournaments.manage`). Sigue con el motor apagado |
+| GET | `/api/v1/tournaments/{tournament}/table-allocation` | Tablero de mesas en juego (`groups.manage`). 404 si el motor está apagado |
+| POST | `/api/v1/tournaments/{tournament}/table-allocation/{pause,resume,recalculate}` | Pausa, reanudación y recálculo (`tournaments.manage`). 404 si el motor está apagado |
+| POST | `/api/v1/tournaments/{tournament}/playing-tables/{playingTable}/failure` | Reportar falla (`tournaments.manage`). 404 si el motor está apagado |
 
 ### Competencias
 
@@ -1045,9 +1078,10 @@ Respuesta:
 | GET | `/api/v1/groups/{group}/standings` | Standings del grupo (incluye `meta` de desempates) |
 | POST | `/api/v1/groups/{group}/manual-tiebreaks` | Aplicar desempate manual |
 | POST | `/api/v1/groups/{group}/player-status` | Marcar participante como retirado o descalificado |
-| GET | `/api/v1/groups/{group}/playing-table-options` | Estado de mesa del grupo y mesas del torneo (singles; `groups.manage`) |
-| PUT | `/api/v1/groups/{group}/playing-table` | Reservar o reemplazar la mesa del grupo (singles; `groups.manage`) |
-| DELETE | `/api/v1/groups/{group}/playing-table` | Liberar la mesa del grupo (singles; `groups.manage`) |
+| GET | `/api/v1/groups/{group}/table-status` | Estado de mesa del grupo (`groups.manage`). 404 si el motor está apagado |
+| PUT | `/api/v1/groups/{group}/playing-table` | Trasladar el grupo a otra mesa libre (`groups.manage`). 404 si el motor está apagado |
+| POST | `/api/v1/groups/{group}/check-in-exception` | Conceder habilitación excepcional (`groups.manage`). 404 si el motor está apagado |
+| DELETE | `/api/v1/groups/{group}/check-in-exception` | Revocar la habilitación (`groups.manage`). 404 si el motor está apagado |
 | GET | `/api/v1/competitions/{competition}/standings` | Standings global de competencia |
 
 ### Games y sets
@@ -1059,9 +1093,7 @@ Respuesta:
 | GET | `/api/v1/games/{game}` | Ver game consolidado |
 | POST | `/api/v1/games/{game}/sets` | Registrar set |
 | POST | `/api/v1/games/{game}/corrections` | Corregir resultado de partido finalizado (reemplazo completo) |
-| DELETE | `/api/v1/games/{game}` | Borrar game (rechazado si el partido está llamado) |
-| POST | `/api/v1/games/{game}/call` | Llamar partido de grupo de singles a la mesa del grupo (`groups.manage`) |
-| DELETE | `/api/v1/games/{game}/call` | Cancelar el llamado (`groups.manage`) |
+| DELETE | `/api/v1/games/{game}` | Borrar game |
 
 ### Bracket
 
@@ -1133,7 +1165,7 @@ En singles también se acepta `player_id` en lugar de `competition_entry_id`; en
 - Auditoría avanzada de quién aplicó cambios de estado o desempates.
 - Estadísticas avanzadas.
 - Reglas ITTF completas (`win_by_two`, saque, etc.).
-- Scheduling automático de mesas.
+- Asignación de mesas a equipos, a la llave y a la pantalla pública. El motor por grupo está implementado y en standby ([TABLES-3](#asignación-automática-de-mesas-tables-3)).
 - Multi-tenant / organizaciones.
 - Pagos y licencias.
 
@@ -1161,7 +1193,7 @@ Para priorizar simplicidad y velocidad de desarrollo:
 - No hay edición de sets individuales.
 - No hay una configuración de reglas ITTF (`win_by_two` u otras): la diferencia de dos puntos no se valida como regla aislada, sino implícitamente al exigir que el marcador del set represente su cierre exacto (ver regla 10 en §5).
 - Los standings de grupo se calculan en runtime con mini tabla y desempate manual persistido.
-- No hay scheduling automático de mesas.
+- La asignación automática de mesas por grupo está implementada y en standby. No hay asignación por partido ni llamado manual.
 
 ---
 
@@ -1373,7 +1405,7 @@ POST /api/v1/groups/{group}/player-status
   - `winner_entry_id = rival`
   - `finished_at = now()`
   - **sin registrar sets**
-  - si el partido ocupaba la mesa del grupo (llamado o en juego después del llamado), se libera la ocupación y se conserva `called_at`; la reserva del grupo sigue vigente y la auditoría lo informa en `released_games`.
+  - la baja no libera `groups.playing_table_id`. Con el motor encendido, una reconciliación posterior puede liberar la mesa si el grupo ya no tiene partidos abiertos. Con el motor apagado la asignación queda.
 - El participante permanece visible en standings, al final, con `eligible_for_qualification = false`.
 - El bracket lo excluye al tomar clasificados.
 - La planilla imprimible (`GET /groups/{group}/print`) informa `status` en cada participante. Si el fixture incluye al participante (baja posterior), se usa la planilla G3/G4/G5 de todos los integrantes y se lo marca como retirado o descalificado. Si la baja fue previa al fixture, la planilla G3/G4/G5 se arma con los activos y el participante se lista sin número ni partidos. Si el fixture no coincide con ninguno de esos formatos (por ejemplo, baja seguida de una asignación tardía), se usa la planilla genérica con todos los partidos, incluidos los históricos.
@@ -1554,7 +1586,7 @@ Vistas principales relacionadas con la fase de grupos:
 - Lee `GET /tournaments/{t}/table-allocation`: estado de la pausa, resumen (libres, ocupadas, esperando, bloqueados, fuera de servicio), advertencias, mesas con su grupo y competencia, grupos en espera por orden de llegada (con los bloqueados y sus jugadores ocupados) y grupos con partidos pendientes que todavía no pueden recibir mesa. Los grupos sin fixture no aparecen.
 - Se actualiza cada 25 segundos y con el botón «Actualizar», con una sola solicitud en curso; los ciclos automáticos se saltean con un modal abierto o la pestaña oculta y se detienen al salir de la vista. Muestra la hora de la última actualización (HH:MM:SS). Ante un error de conexión conserva los últimos datos e indica su hora.
 - Acciones: trasladar un grupo (`groups.manage`); reportar falla de mesa con destino opcional, pausar, reanudar y recalcular (`tournaments.manage`). Todas piden confirmación; con el torneo finalizado no hay acciones.
-- Con la asignación automática deshabilitada (`TABLE_ALLOCATION_ENABLED=false`), el tablero, el estado de mesa del grupo, el traslado, la falla y la habilitación excepcional responden 404. La sesión y el permiso se evalúan antes. El catálogo de mesas y el ciclo deportivo siguen. `GET /api/v1/me` informa `data.capabilities.table_allocation_enabled`. El frontend usa solo ese valor: si no es true, oculta la asignación y no llama a esos endpoints.
+- Con el motor apagado esta vista no se monta. El corte de endpoints, el flag y lo que sigue disponible están en [TABLES-3](#asignación-automática-de-mesas-tables-3).
 
 ### `CompetitionDetailView`
 
@@ -1643,7 +1675,9 @@ Explicitamente **no** está implementado hoy:
 - eliminación/reversión de desempates manuales desde UI;
 - auditoría avanzada de quién aplicó cambios de estado o desempates;
 - endpoint para listar o borrar desempates manuales;
-- notificaciones automáticas al organizador por empates pendientes (solo UI al consultar).
+- notificaciones automáticas al organizador por empates pendientes (solo UI al consultar);
+- procedimiento aprobado para limpiar asignaciones, prioridades, pausa o habilitaciones que quedan al apagar el motor;
+- procedimiento aprobado para reactivar operativamente ese motor. Poner `TABLE_ALLOCATION_ENABLED=true` no lo es.
 
 ---
 
