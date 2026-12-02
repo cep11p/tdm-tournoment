@@ -191,7 +191,7 @@ Respuesta exitosa:
 }
 ```
 
-`capabilities` describe el sistema, no al usuario. `table_allocation_enabled` es el booleano de `TableAllocation::enabled()` (`TABLE_ALLOCATION_ENABLED`). No es un permiso y no autoriza ninguna operación.
+`capabilities` describe el sistema, no al usuario. `table_allocation_enabled` es el booleano de `TableAllocation::enabled()` (`TABLE_ALLOCATION_ENABLED`). No es un permiso y no autoriza ninguna operación. La SPA lo toma del perfil y no lo guarda en otro lado. Si el valor no es true —también si el campo falta o `/me` falló— no muestra la asignación de mesas ni consulta sus endpoints. El permiso sigue exigiéndose cuando el valor es true.
 
 ## Autenticación vs autorización vs dominio
 

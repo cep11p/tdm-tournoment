@@ -319,6 +319,29 @@ export function isAssignedTableDeactivationError(error, { deactivating = false }
   )
 }
 
+export const ASSIGNED_TABLE_DEACTIVATION_STANDBY_MESSAGE =
+  'No se puede desactivar la mesa porque conserva una asignación a un grupo.'
+
+/**
+ * Con la asignación habilitada, el rechazo ofrece ir a «Mesas en juego».
+ * Si no lo está, se explica el bloqueo y no se sugiere esa acción.
+ * `message` null deja el texto que devolvió el catálogo.
+ */
+export function assignedTableCatalogFeedback(
+  error,
+  { deactivating = false, allocationEnabled = false } = {},
+) {
+  if (!isAssignedTableDeactivationError(error, { deactivating })) {
+    return { showHint: false, message: null }
+  }
+
+  if (allocationEnabled) {
+    return { showHint: true, message: null }
+  }
+
+  return { showHint: false, message: ASSIGNED_TABLE_DEACTIVATION_STANDBY_MESSAGE }
+}
+
 /** Botones de las tarjetas de mesa: más altos en pantallas chicas. */
 export const TABLE_CARD_BUTTON_CLASSES =
   'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-sm font-medium sm:min-h-0 sm:px-2 sm:py-1 sm:text-xs'

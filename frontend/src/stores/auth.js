@@ -7,6 +7,11 @@ import {
   logout as keycloakLogout,
   updateToken as keycloakUpdateToken,
 } from '../auth/keycloak'
+import {
+  capabilitiesFromProfile,
+  isTableAllocationEnabled,
+  readTableAllocationCapability,
+} from '../auth/capabilities'
 import { KeycloakConfigError } from '../config/runtime'
 import AuthService from '../services/AuthService'
 
@@ -27,6 +32,7 @@ export const useAuthStore = defineStore('auth', {
     user: emptyUser(),
     roles: [],
     permissions: [],
+    capabilities: null,
     error: null,
     configError: null,
     isLoggingIn: false,
@@ -36,6 +42,8 @@ export const useAuthStore = defineStore('auth', {
     displayName: (state) => state.user?.name || state.user?.email || 'Usuario',
     rolesLabel: (state) => (state.roles.length > 0 ? state.roles.join(', ') : null),
     hasProfile: (state) => Boolean(state.user?.id),
+    tableAllocationCapability: (state) => readTableAllocationCapability(state.capabilities),
+    tableAllocationEnabled: (state) => isTableAllocationEnabled(state.capabilities),
     canShowApp: (state) =>
       state.isReady &&
       state.isAuthenticated &&
@@ -75,6 +83,7 @@ export const useAuthStore = defineStore('auth', {
       this.user = emptyUser()
       this.roles = []
       this.permissions = []
+      this.capabilities = null
       this.error = null
       this.isLoadingProfile = false
     },
@@ -88,6 +97,7 @@ export const useAuthStore = defineStore('auth', {
       }
       this.roles = normalizeList(profile.roles)
       this.permissions = normalizeList(profile.permissions)
+      this.capabilities = capabilitiesFromProfile(profile)
       this.error = null
     },
 
@@ -106,6 +116,7 @@ export const useAuthStore = defineStore('auth', {
 
       this.isLoadingProfile = true
       this.error = null
+      this.capabilities = null
 
       try {
         const profile = await AuthService.getProfile()

@@ -5,6 +5,8 @@ import { RouterLink, useRoute } from 'vue-router'
 
 import AppBackButton from '../../components/AppBackButton.vue'
 import AppBreadcrumbs from '../../components/AppBreadcrumbs.vue'
+import { canUseTableAllocation } from '../../auth/capabilities'
+import { useCapabilities } from '../../composables/useCapabilities'
 import { usePermissions } from '../../composables/usePermissions'
 import { useTransientMessage } from '../../composables/useTransientMessage'
 import BracketService from '../../brackets/services/BracketService'
@@ -90,6 +92,7 @@ import {
 } from '../../team-ties/constants/teamTieStatus'
 
 const route = useRoute()
+const { tableAllocationCapability } = useCapabilities()
 const { can } = usePermissions()
 const canManageGroups = computed(() => can('groups.manage'))
 const canRecordResults = computed(() => can('matches.record_result'))
@@ -1225,10 +1228,14 @@ const handlePlayerStatusSaved = async () => {
   playerStatusNotice.show(`Estado del ${participantSingular(competition.value)} actualizado correctamente.`)
 }
 
-// Mesa del grupo en la asignación automática (singles y dobles, requiere
-// groups.manage). Sin el permiso no se consulta la lectura protegida.
+// Mesa del grupo (singles y dobles): permiso y capacidad. Si no, el panel
+// no se monta y no hay lectura ni polling.
 const canViewTableStatus = computed(
-  () => canManageGroups.value && supportsGroupTableAllocation(competition.value),
+  () =>
+    canUseTableAllocation({
+      capability: tableAllocationCapability.value,
+      hasPermission: canManageGroups.value,
+    }) && supportsGroupTableAllocation(competition.value),
 )
 const tableStatusPanel = ref(null)
 

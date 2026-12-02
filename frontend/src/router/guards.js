@@ -1,3 +1,4 @@
+import { tableAllocationRouteAccess } from '../auth/capabilities'
 import { useAuthStore } from '../stores/auth'
 
 /**
@@ -12,8 +13,8 @@ export function setupAuthGuards(router, pinia) {
       return true
     }
 
-    if (!authStore.isReady) {
-      await waitForAuthReady(authStore)
+    if (!authStore.isReady || authStore.isLoadingProfile) {
+      await waitForAuthSettled(authStore)
     }
 
     const requiresAuth = to.meta.requiresAuth !== false
@@ -27,9 +28,43 @@ export function setupAuthGuards(router, pinia) {
       return false
     }
 
+    if (to.meta.requiresTableAllocation) {
+      const access = tableAllocationRouteAccess({
+        isLoadingProfile: authStore.isLoadingProfile,
+        hasProfile: authStore.hasProfile,
+        hasPermission: authStore.hasPermission(to.meta.permission),
+        hasProfileError: Boolean(authStore.error),
+        capability: authStore.tableAllocationCapability,
+      })
+
+      if (access === 'forbidden') {
+        return {
+          name: 'forbidden',
+          query: {
+            from: to.fullPath,
+          },
+        }
+      }
+
+      if (access === 'redirect-tournament') {
+        return {
+          name: 'tournaments-detail',
+          params: { id: to.params.id },
+        }
+      }
+
+      if (access !== 'allow') {
+        return true
+      }
+    }
+
     const requiredPermission = to.meta.permission
 
-    if (requiredPermission && !authStore.hasPermission(requiredPermission)) {
+    if (
+      requiredPermission &&
+      !to.meta.requiresTableAllocation &&
+      !authStore.hasPermission(requiredPermission)
+    ) {
       return {
         name: 'forbidden',
         query: {
@@ -42,14 +77,16 @@ export function setupAuthGuards(router, pinia) {
   })
 }
 
-function waitForAuthReady(authStore) {
-  if (authStore.isReady) {
+function waitForAuthSettled(authStore) {
+  const settled = () => authStore.isReady && !authStore.isLoadingProfile
+
+  if (settled()) {
     return Promise.resolve()
   }
 
   return new Promise((resolve) => {
     const intervalId = window.setInterval(() => {
-      if (authStore.isReady) {
+      if (settled()) {
         window.clearInterval(intervalId)
         resolve()
       }

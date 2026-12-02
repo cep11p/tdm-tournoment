@@ -11,6 +11,8 @@ import { RouterLink, useRoute } from 'vue-router'
 
 import AppBreadcrumbs from '../../components/AppBreadcrumbs.vue'
 import AppTooltip from '../../components/AppTooltip.vue'
+import { canUseTableAllocation } from '../../auth/capabilities'
+import { useCapabilities } from '../../composables/useCapabilities'
 import { usePermissions } from '../../composables/usePermissions'
 import CompetitionFormModal from '../../competitions/components/CompetitionFormModal.vue'
 import CompetitionService from '../../competitions/services/CompetitionService'
@@ -26,7 +28,7 @@ import FinalizeTournamentModal from '../components/FinalizeTournamentModal.vue'
 import PlayingTableFormModal from '../components/PlayingTableFormModal.vue'
 import TournamentFormModal from '../components/TournamentFormModal.vue'
 import PlayingTableService from '../services/PlayingTableService'
-import { isAssignedTableDeactivationError } from '../utils/tableAllocation'
+import { assignedTableCatalogFeedback } from '../utils/tableAllocation'
 import TournamentService from '../services/TournamentService'
 import {
   getTournamentStatusBadgeClasses,
@@ -40,11 +42,17 @@ import {
 
 const route = useRoute()
 const { can } = usePermissions()
+const { tableAllocationCapability } = useCapabilities()
 
 const canManageTournaments = computed(() => can('tournaments.manage'))
 const canManageCompetitions = computed(() => can('competitions.manage'))
-// La vista de mesas en juego es una lectura protegida (groups.manage).
-const canViewTableAllocation = computed(() => can('groups.manage'))
+// Mesas en juego exige el permiso y la capacidad del sistema. El catálogo no.
+const canViewTableAllocation = computed(() =>
+  canUseTableAllocation({
+    capability: tableAllocationCapability.value,
+    hasPermission: can('groups.manage'),
+  }),
+)
 
 const tournament = ref(null)
 const isLoading = ref(false)
@@ -298,8 +306,14 @@ const handleToggleTableActive = async (table) => {
       : 'Mesa marcada como activa.'
     await loadPlayingTables()
   } catch (error) {
-    tableActionError.value = extractApiErrorMessage(error, 'No se pudo actualizar el estado de la mesa.')
-    showTableAllocationHint.value = isAssignedTableDeactivationError(error, { deactivating: table.active })
+    const feedback = assignedTableCatalogFeedback(error, {
+      deactivating: table.active,
+      allocationEnabled: tableAllocationCapability.value === 'enabled',
+    })
+    tableActionError.value =
+      feedback.message ??
+      extractApiErrorMessage(error, 'No se pudo actualizar el estado de la mesa.')
+    showTableAllocationHint.value = feedback.showHint
   } finally {
     tableActionLoadingId.value = null
   }

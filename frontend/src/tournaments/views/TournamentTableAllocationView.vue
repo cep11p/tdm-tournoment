@@ -7,8 +7,11 @@ import {
   PlayCircleIcon,
   WrenchScrewdriverIcon,
 } from '@heroicons/vue/24/outline'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { computed, onBeforeMount, onBeforeUnmount, onMounted, ref } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+
+import { shouldStartTableAllocationPolling } from '../../auth/capabilities'
+import { useCapabilities } from '../../composables/useCapabilities'
 
 import AppBackButton from '../../components/AppBackButton.vue'
 import AppBreadcrumbs from '../../components/AppBreadcrumbs.vue'
@@ -41,8 +44,13 @@ import {
 } from '../utils/tableAllocation'
 
 const route = useRoute()
+const router = useRouter()
 const { can } = usePermissions()
+const { tableAllocationCapability } = useCapabilities()
 const tournamentId = computed(() => route.params.id)
+const allocationActive = computed(() =>
+  shouldStartTableAllocationPolling(tableAllocationCapability.value),
+)
 
 const tournament = ref(null)
 const tournamentError = ref('')
@@ -196,7 +204,17 @@ const loadTournament = async () => {
   }
 }
 
+onBeforeMount(() => {
+  if (!allocationActive.value) {
+    router.replace({ name: 'tournaments-detail', params: { id: tournamentId.value } })
+  }
+})
+
 onMounted(() => {
+  if (!allocationActive.value) {
+    return
+  }
+
   loadTournament()
   poller.start()
 })
@@ -207,7 +225,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="min-w-0 space-y-4">
+  <section v-if="allocationActive" class="min-w-0 space-y-4">
     <AppBreadcrumbs :context="{ tournamentName: tournament?.name }" />
 
     <div class="flex flex-wrap items-start justify-between gap-3">

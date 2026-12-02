@@ -63,7 +63,7 @@ const routes = [
     path: '/tournaments/:id/table-allocation',
     name: 'tournaments-table-allocation',
     component: TournamentTableAllocationView,
-    meta: { permission: 'groups.manage' },
+    meta: { permission: 'groups.manage', requiresTableAllocation: true },
   },
   {
     path: '/tournaments/:id/competitions',
