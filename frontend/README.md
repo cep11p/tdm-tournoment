@@ -99,14 +99,32 @@ cp e2e/.env.e2e.example e2e/.env.e2e
 | `E2E_BASE_URL` | URL del frontend (por defecto `http://localhost:5173`). |
 | `E2E_DEMO_TOURNAMENT` | Torneo que recorren las pruebas (por defecto `Torneo Demo TDM`). |
 | `E2E_REQUIRE_DATA` | Con `1`, un escenario sin datos demo **falla** en lugar de quedar omitido. |
+| `E2E_EXPECT_TABLE_ALLOCATION` | `true` o `false`. Exige que `GET /api/v1/me` devuelva ese `data.capabilities.table_allocation_enabled`. Si no coincide, la corrida **falla**. Vacío: cada escenario usa la capacidad real y **omite** el modo contrario (anotación `modo`). No simula `/me` ni usa variables `VITE_*`. |
 
 ### Ejecución
 
 ```bash
-npm run test:e2e                         # todas las pruebas
+npm run test:e2e                         # todas las pruebas, según la capacidad real
 npm run test:e2e -- --headed             # viendo el navegador
-E2E_REQUIRE_DATA=1 npm run test:e2e      # validación completa (antes de un commit)
+E2E_REQUIRE_DATA=1 npm run test:e2e      # un escenario sin datos demo falla
 ```
+
+El modo lo define el backend (`TABLE_ALLOCATION_ENABLED`), no el frontend. Para validar los dos hay que ejecutar la suite dos veces, con el flag efectivo en cada valor:
+
+```bash
+E2E_EXPECT_TABLE_ALLOCATION=false npm run test:e2e
+E2E_EXPECT_TABLE_ALLOCATION=true npm run test:e2e
+```
+
+Una corrida en la que los escenarios de ese modo quedaron omitidos no valida ese modo. El resumen distingue `passed`, `failed` y `skipped`. En el reporte, `modo` es omisión por el otro estado del flag y `sin-datos` es omisión por datos demo.
+
+### Flag del backend
+
+`TABLE_ALLOCATION_ENABLED` se lee en `backend/config/tdm.php` (por defecto `false`). Sin `php artisan config:cache`, PHP-FPM toma `backend/.env` en cada request. Si la variable no está en el entorno del contenedor, el archivo manda. Confirmar siempre con `GET /api/v1/me` → `data.capabilities.table_allocation_enabled`. Cambiar el archivo no alcanza si hay caché de configuración o si el proceso ya tiene la variable.
+
+No hay scheduler ni worker en Compose. El reconciliador corre después del commit de una escritura. Un GET no asigna mesas. Estas pruebas solo leen.
+
+Para habilitarlo en local, agregar `TABLE_ALLOCATION_ENABLED=true` en `backend/.env` y comprobar `/me`. Al terminar, volver al valor anterior (en este entorno, quitar la línea: el efectivo queda en `false`) y comprobar `/me` otra vez. No recrear volúmenes ni correr seeders. Si el valor no cambia, `docker compose restart app` (no toca la base).
 
 ### Resultados, capturas y trazas
 
@@ -123,8 +141,9 @@ Las pruebas no crean ni modifican datos. Si un escenario necesita un estado que 
 | Resultado | Significado |
 |-----------|-------------|
 | `passed` (✓) | Ejecutada y aprobada. |
-| `skipped` (-) | **No ejecutada** por falta de datos (anotación `sin-datos` en el reporte). No es una validación aprobada. |
-| `failed` (✘) | Ejecutada y fallida, o sin datos con `E2E_REQUIRE_DATA=1`. |
+| `skipped` (-) | **No ejecutada**. `sin-datos`: faltan datos demo. `modo`: el flag efectivo es el otro. Ninguna de las dos es una validación aprobada de ese escenario. |
+| `failed` (✘) | Ejecutada y fallida, sin datos con `E2E_REQUIRE_DATA=1`, o `/me` no coincide con `E2E_EXPECT_TABLE_ALLOCATION`. |
+| fallo esperado | AUTH-1 (`auth-route.spec.js`). No aprueba la conservación de la ruta. Si esa prueba empieza a pasar, la corrida falla: hay que quitar `test.fail()`. |
 
 Revisar siempre el resumen («N skipped»): una corrida con omisiones no valida esos escenarios.
 
@@ -132,7 +151,43 @@ Revisar siempre el resumen («N skipped»): una corrida con omisiones no valida 
 
 - Solo contra el entorno local de desarrollo. **No ejecutar contra producción ni con datos productivos**, ni con credenciales reales.
 - Las pruebas actuales son de solo lectura; un escenario que escriba datos necesita una base dedicada a pruebas.
-- Después del login, keycloak-js vuelve a la página de inicio: las pruebas navegan con clics dentro de la SPA en lugar de `page.goto()` a rutas internas.
+- El login de las pruebas entra por la raíz. Para conservar la ruta hace falta navegar con el router de la SPA. `page.reload()` y `page.goto()` a una ruta interna caen en AUTH-1 (abajo): no es el comportamiento esperado.
+
+### AUTH-1 — Pérdida de ruta al reiniciar Keycloak
+
+Hallazgo pendiente, independiente del standby de mesas. No está resuelto.
+
+**Reproducción**
+
+1. Levantar el stack y entrar con un usuario de desarrollo.
+2. Abrir el detalle de «Torneo Demo TDM» (o cualquier ruta interna).
+3. Recargar el navegador, o pegar esa misma URL en una pestaña nueva ya autenticada.
+
+**Comportamiento actual**
+
+La sesión vuelve («Cerrar sesión» sigue disponible) y la URL queda en `/`. El token de keycloak-js vive en memoria y la redirect URI es el origen, sin el path. Keycloak termina el ida y vuelta en la raíz.
+
+**Comportamiento esperado**
+
+`page.reload()` y `page.goto()` de una ruta deportiva dejan al usuario en esa ruta, con la sesión recuperada.
+
+**Evidencia de Playwright**
+
+`e2e/auth-route.spec.js` es la regresión, marcada con `test.fail()`. Solo afirma la ruta del torneo, en `page.reload()` y en `page.goto()`. Falla en los dos modos del motor. Cuando el path se conserve, la prueba pasa y la suite queda en rojo hasta quitar `test.fail()`.
+
+En la misma corrida, sin marcarlas como fallo esperado:
+
+- La sesión se recupera en las recargas del detalle del torneo, del grupo y de la ruta de asignación.
+- Con el módulo apagado, el guard de la SPA (`router.push` a «Mesas en juego») vuelve al detalle y no consulta el tablero.
+- Con el módulo habilitado, esa misma navegación abre el tablero.
+
+**Alcance**
+
+Cualquier ruta interna después de una carga completa. No es un defecto del motor de mesas ni depende de `TABLE_ALLOCATION_ENABLED`.
+
+**Resolución**
+
+Pendiente. STANDBY-4 no modifica Keycloak ni el flujo de autenticación.
 
 ## Estructura inicial
 

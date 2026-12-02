@@ -16,6 +16,7 @@ try {
 
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: '**/support/**',
   outputDir: './test-results',
   timeout: 60_000,
   expect: { timeout: 10_000 },

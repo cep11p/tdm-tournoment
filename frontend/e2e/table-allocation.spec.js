@@ -1,7 +1,7 @@
-import { loginAs } from './support/auth'
 import { requireData } from './support/data'
 import { expect, isApiGet, test } from './support/diagnostics'
-import { demoTournamentName, organizerCredentials } from './support/env'
+import { requireCapability } from './support/mode'
+import { openDemoTournament } from './support/navigation'
 
 /**
  * Mesas del torneo demo: catálogo, «Mesas en juego» y panel «Mesa del grupo».
@@ -19,25 +19,6 @@ const STATUS_LABELS = { occupied: 'Ocupada', free: 'Libre', inactive: 'Fuera de 
 
 const tableStatus = (table) => (table.group ? 'occupied' : table.active ? 'free' : 'inactive')
 
-/** Login y detalle del torneo demo; devuelve el catálogo leído por la vista. */
-async function openDemoTournament(page) {
-  await loginAs(page, organizerCredentials())
-
-  await page.getByRole('navigation').getByRole('link', { name: 'Torneos', exact: true }).click()
-
-  const catalogResponse = page.waitForResponse(isApiGet('/playing-tables'))
-  await page
-    .getByRole('row')
-    .filter({ has: page.getByText(demoTournamentName(), { exact: true }) })
-    .getByRole('link', { name: 'Ver detalle del torneo' })
-    .click()
-
-  const response = await catalogResponse
-  expect(response.status(), 'catálogo de mesas').toBe(200)
-
-  return (await response.json()).data
-}
-
 /** Abre «Mesas en juego» desde el detalle; devuelve la vista general de la API. */
 async function openTableAllocation(page) {
   const allocationResponse = page.waitForResponse(isApiGet('/table-allocation'))
@@ -52,7 +33,8 @@ async function openTableAllocation(page) {
 
 test('las mesas del catálogo aparecen en «Mesas en juego» con su estado y contadores', async ({ page, diagnostics }) => {
   // 1-4. Login, torneo demo y catálogo.
-  const catalog = await openDemoTournament(page)
+  const { catalog, profile } = await openDemoTournament(page)
+  requireCapability(profile, true)
   expect(catalog.length, 'el torneo demo debe tener mesas configuradas').toBeGreaterThan(0)
 
   const catalogNames = catalog.map((table) => table.display_name)
@@ -109,7 +91,8 @@ test('las mesas del catálogo aparecen en «Mesas en juego» con su estado y con
 })
 
 test('el panel «Mesa del grupo» muestra la mesa del grupo que está jugando', async ({ page, diagnostics }) => {
-  await openDemoTournament(page)
+  const { profile } = await openDemoTournament(page)
+  requireCapability(profile, true)
   const overview = await openTableAllocation(page)
 
   const occupied = overview.tables.find((table) => table.group)
