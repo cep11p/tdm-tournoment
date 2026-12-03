@@ -12,6 +12,7 @@ import {
   isTableAllocationEnabled,
   readTableAllocationCapability,
 } from '../auth/capabilities'
+import { confirmAuthenticatedLocation, consumeAuthReturn } from '../auth/redirect'
 import { KeycloakConfigError } from '../config/runtime'
 import AuthService from '../services/AuthService'
 
@@ -153,7 +154,7 @@ export const useAuthStore = defineStore('auth', {
       }
     },
 
-    async initialize() {
+    async initialize(router) {
       if (this.isReady) {
         return
       }
@@ -166,6 +167,14 @@ export const useAuthStore = defineStore('auth', {
         this.isAuthenticated = authenticated || keycloakIsAuthenticated()
 
         if (this.isAuthenticated) {
+          if (router && typeof window !== 'undefined') {
+            confirmAuthenticatedLocation(router, window.location.href, consumeAuthReturn(), () => {
+              if (!this.error && !this.configError) {
+                this.error = 'No se pudo confirmar la ruta después del inicio de sesión.'
+              }
+            })
+          }
+
           await this.loadProfile()
         }
       } catch (error) {

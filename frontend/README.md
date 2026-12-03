@@ -144,8 +144,7 @@ Las pruebas no crean ni modifican datos. Si un escenario necesita un estado que 
 |-----------|-------------|
 | `passed` (✓) | Ejecutada y aprobada. |
 | `skipped` (-) | **No ejecutada**. `sin-datos`: faltan datos demo. `modo`: el flag efectivo es el otro. Ninguna de las dos es una validación aprobada de ese escenario. |
-| `failed` (✘) | Ejecutada y fallida, sin datos con `E2E_REQUIRE_DATA=1`, o `/me` no coincide con `E2E_EXPECT_TABLE_ALLOCATION`. |
-| fallo esperado | AUTH-1 (`auth-route.spec.js`). No aprueba la conservación de la ruta. Si esa prueba empieza a pasar, la corrida falla: hay que quitar `test.fail()`. |
+| `failed` (✘) | Ejecutada y fallida, sin datos con `E2E_REQUIRE_DATA=1`, `/me` no coincide con `E2E_EXPECT_TABLE_ALLOCATION`, o `auth-route.spec.js` no conservó la ruta. |
 
 Revisar siempre el resumen («N skipped»): una corrida con omisiones no valida esos escenarios.
 
@@ -153,43 +152,13 @@ Revisar siempre el resumen («N skipped»): una corrida con omisiones no valida 
 
 - Solo contra el entorno local de desarrollo. **No ejecutar contra producción ni con datos productivos**, ni con credenciales reales.
 - Las pruebas actuales son de solo lectura; un escenario que escriba datos necesita una base dedicada a pruebas.
-- El login de las pruebas entra por la raíz. Para conservar la ruta hace falta navegar con el router de la SPA. `page.reload()` y `page.goto()` a una ruta interna caen en AUTH-1 (abajo): no es el comportamiento esperado.
+- El login de las pruebas entra por la raíz. `page.reload()` y `page.goto()` a una ruta interna vuelven a pasar por Keycloak y conservan path, query y hash.
 
-### AUTH-1 — Pérdida de ruta al reiniciar Keycloak
+### AUTH-1 — Ruta al reiniciar Keycloak
 
-Hallazgo pendiente, independiente del standby de mesas. No está resuelto.
+Cada carga completa pierde el token de memoria y Keycloak vuelve a autenticar. La redirect URI de ese intento es la URL actual, del mismo origen, con path y query. El fragmento viaja en `sessionStorage` asociado al `state` y se consume una vez. El logout vuelve al origen. Los tokens no se guardan.
 
-**Reproducción**
-
-1. Levantar el stack y entrar con un usuario de desarrollo.
-2. Abrir el detalle de «Torneo Demo TDM» (o cualquier ruta interna).
-3. Recargar el navegador, o pegar esa misma URL en una pestaña nueva ya autenticada.
-
-**Comportamiento actual**
-
-La sesión vuelve («Cerrar sesión» sigue disponible) y la URL queda en `/`. El token de keycloak-js vive en memoria y la redirect URI es el origen, sin el path. Keycloak termina el ida y vuelta en la raíz.
-
-**Comportamiento esperado**
-
-`page.reload()` y `page.goto()` de una ruta deportiva dejan al usuario en esa ruta, con la sesión recuperada.
-
-**Evidencia de Playwright**
-
-`e2e/auth-route.spec.js` es la regresión, marcada con `test.fail()`. Solo afirma la ruta del torneo, en `page.reload()` y en `page.goto()`. Falla en los dos modos del motor. Cuando el path se conserve, la prueba pasa y la suite queda en rojo hasta quitar `test.fail()`.
-
-En la misma corrida, sin marcarlas como fallo esperado:
-
-- La sesión se recupera en las recargas del detalle del torneo, del grupo y de la ruta de asignación.
-- Con el módulo apagado, el guard de la SPA (`router.push` a «Mesas en juego») vuelve al detalle y no consulta el tablero.
-- Con el módulo habilitado, esa misma navegación abre el tablero.
-
-**Alcance**
-
-Cualquier ruta interna después de una carga completa. No es un defecto del motor de mesas ni depende de `TABLE_ALLOCATION_ENABLED`.
-
-**Resolución**
-
-Pendiente. No depende del standby de mesas. El inventario de hallazgos y la hoja de ruta propuesta están en [docs/DOMAIN.md](../docs/DOMAIN.md#hallazgos-pendientes).
+`e2e/auth-route.spec.js` cubre la recarga, el acceso directo con y sin sesión, el permiso, la capacidad de mesas, el logout y que no haya tokens en el storage. No depende de `TABLE_ALLOCATION_ENABLED`. El contrato está en [docs/AUTH.md](../docs/AUTH.md).
 
 ## Estructura inicial
 

@@ -7,9 +7,8 @@ import { isApiGet } from './diagnostics'
  * password grant).
  *
  * keycloak-js guarda el token en memoria. El login de estas pruebas entra
- * por la raíz. page.reload() y page.goto() a una ruta interna vuelven a
- * reiniciar Keycloak: la ruta no se conserva (AUTH-1, pendiente). La
- * navegación que sí conserva la ruta es la del router de la SPA.
+ * por la raíz. Un reload o un goto reinician Keycloak y vuelven a la URL
+ * pedida: el redirect_uri lleva path y query, y el hash vuelve con ese intento.
  *
  * Devuelve el cuerpo `data` de GET /api/v1/me.
  */

@@ -101,7 +101,7 @@ export async function openAllocatableGroup(page, competitions, { waitForStatus =
 
 /** Vuelve al detalle del torneo demo con clics. La sesión ya está iniciada. */
 export async function openDemoTournamentFromApp(page) {
-  await page.getByRole('navigation').getByRole('link', { name: 'Torneos', exact: true }).click()
+  await page.getByRole('complementary').getByRole('link', { name: 'Torneos', exact: true }).click()
 
   await page
     .getByRole('row')

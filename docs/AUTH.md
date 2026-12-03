@@ -363,7 +363,7 @@ VITE_KEYCLOAK_ON_LOAD=login-required
 | `VITE_KEYCLOAK_URL` | Sí | URL base del servidor Keycloak. |
 | `VITE_KEYCLOAK_REALM` | Sí | Realm OIDC. |
 | `VITE_KEYCLOAK_CLIENT_ID` | Sí | Client ID público del frontend (`tdm-frontend`). |
-| `VITE_KEYCLOAK_REDIRECT_URI` | No | Default: `window.location.origin`. Permite localhost o IP LAN sin cambiar `.env`. |
+| `VITE_KEYCLOAK_REDIRECT_URI` | No | Origen permitido, no la ruta. Sin definir, cada `init` y cada `login` usan el origen de la página más su path y query. Si se define, tiene que ser ese mismo origen (`http://localhost:5173` o con barra final): la ruta sigue saliendo de la página. Otro origen, un path, una query o un fragmento hacen fallar el arranque y no se reescriben. El logout usa el origen, sin path. |
 | `VITE_KEYCLOAK_SILENT_CHECK_SSO_REDIRECT_URI` | No | Solo para SSO silencioso futuro. |
 | `VITE_KEYCLOAK_ON_LOAD` | No | `login-required` (default) o `check-sso`. |
 | `VITE_API_URL` | No | Si no se define, usa `http://<mismo-host-que-la-página>:8080/api/v1`. |
@@ -393,9 +393,12 @@ El access token emitido para `tdm-frontend` debe incluir `tdm-api` en el claim `
 ### Bootstrap de la aplicación
 
 1. Crear Pinia y montar la app con `AuthLoadingView` hasta completar auth.
-2. Inicializar Keycloak (`pkceMethod: 'S256'`, `checkLoginIframe: false`).
-3. Si hay sesión, cargar `GET /api/v1/me`.
-4. Solo entonces mostrar `AppLayout` y el router administrativo.
+2. Inicializar Keycloak (`pkceMethod: 'S256'`, `checkLoginIframe: false`). La redirect URI se calcula en ese momento y otra vez en cada `login`: origen + path + query de la página. El fragmento no entra en la redirect URI; si es un ancla de la aplicación, se guarda en `sessionStorage` asociado al `state` de ese intento y se consume una sola vez al volver. No es un token.
+3. Si hay sesión, `router.replace` con `force` confirma path, query y fragmento, sin esperar esa promesa: el guard espera `isReady` y esperarla dejaría el arranque trabado. `replace` actualiza la navegación pendiente en el acto, así la navegación inicial no reescribe el callback. Un rechazo que no sea un fallo de navegación (abortada, cancelada o duplicada) queda como error de sesión. Keycloak limpia el callback con `history.replaceState` y conserva `history.state`; sin este replace, Vue Router volvería a escribir esa URL al cerrar la navegación inicial.
+4. Cargar `GET /api/v1/me`.
+5. Solo entonces mostrar `AppLayout` y el router administrativo.
+
+Un callback OAuth en la query es `code` + `state` + `session_state`, o `error` + `state`. Esos parámetros se sacan de la redirect URI. `code`, `state` o `error` solos forman parte de la query de la página y se conservan. El logout redirige al origen (`window.location.origin`), sin la ruta interna. Los tokens siguen solo en memoria.
 
 Estados visuales: “Iniciando sesión…”, “Cargando perfil…”, error de configuración, error de conexión con botón reintentar.
 
@@ -422,7 +425,7 @@ Las vistas de lectura permanecen accesibles; solo se ocultan controles de escrit
 
 ### Logout
 
-`keycloak.logout({ redirectUri })` tras limpiar el store local. No basta con borrar estado en Pinia ni redirigir localmente.
+`keycloak.logout({ redirectUri })` tras limpiar el store local. `redirectUri` es el origen de la página, no la ruta en la que estaba el usuario. No basta con borrar estado en Pinia ni redirigir localmente.
 
 ### Comportamiento ante errores (manual)
 

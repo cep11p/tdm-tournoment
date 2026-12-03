@@ -1,6 +1,12 @@
 import Keycloak from 'keycloak-js'
 
-import { getKeycloakConfig } from '../config/runtime'
+import { prepareAuthReturn } from './redirect'
+import {
+  KeycloakConfigError,
+  getKeycloakConfig,
+  resolveKeycloakLogoutUri,
+  resolveKeycloakRedirectUri,
+} from '../config/runtime'
 
 /** @type {Keycloak | null} */
 let keycloakInstance = null
@@ -49,13 +55,16 @@ export function initKeycloak() {
 
   const keycloak = createKeycloakInstance()
   const config = resolvedConfig ?? getKeycloakConfig()
+  const redirectUri = resolveKeycloakRedirectUri()
+
+  prepareAuthReturn()
 
   initPromise = keycloak
     .init({
       onLoad: config.onLoad,
       pkceMethod: 'S256',
       checkLoginIframe: false,
-      redirectUri: config.redirectUri,
+      redirectUri,
       silentCheckSsoRedirectUri: config.silentCheckSsoRedirectUri,
     })
     .then((authenticated) => authenticated)
@@ -88,19 +97,33 @@ export function updateToken(minValidity = 30) {
 }
 
 export function login(options = {}) {
-  const config = resolvedConfig ?? getKeycloakConfig()
+  const { redirectUri: requested, ...rest } = options
+  const redirectUri = resolveKeycloakRedirectUri()
+
+  if (requested !== undefined && requested !== redirectUri) {
+    throw new KeycloakConfigError(
+      'La redirect URI de login tiene que ser la URL actual del mismo origen.',
+    )
+  }
+
+  prepareAuthReturn()
 
   return createKeycloakInstance().login({
-    redirectUri: config.redirectUri,
-    ...options,
+    ...rest,
+    redirectUri,
   })
 }
 
 export function logout(options = {}) {
-  const config = resolvedConfig ?? getKeycloakConfig()
+  const { redirectUri: requested, ...rest } = options
+  const redirectUri = resolveKeycloakLogoutUri()
+
+  if (requested !== undefined && requested !== redirectUri) {
+    throw new KeycloakConfigError('El cierre de sesión vuelve al origen de la aplicación.')
+  }
 
   return createKeycloakInstance().logout({
-    redirectUri: config.redirectUri,
-    ...options,
+    ...rest,
+    redirectUri,
   })
 }

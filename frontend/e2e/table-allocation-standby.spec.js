@@ -14,8 +14,8 @@ import { trackApiRequests } from './support/traffic'
  * Reloj virtual solo después del login: Keycloak programa el vencimiento
  * del token con setTimeout real y updateToken no espera timers si el token
  * sigue vigente. 32s cubren los ciclos de 25s y 30s sin llegar al segundo.
- * page.reload() no usa el reloj. La sesión sobrevive a la recarga; la ruta
- * no se afirma en estas pruebas (AUTH-1, fallo esperado en auth-route.spec.js).
+ * page.reload() no usa el reloj. La sesión sobrevive a la recarga. La ruta
+ * se afirma en auth-route.spec.js; acá se miran la sesión y el tráfico.
  */
 
 const POLL_WINDOW_MS = 32_000
@@ -30,6 +30,33 @@ const GROUP_STATE_LABELS = {
 
 const allocationGets = (traffic, fragment) =>
   traffic.allocation().filter((hit) => hit.method === 'GET' && hit.path.includes(fragment))
+
+// El resumen del grupo se pinta antes de que terminen sus GET. networkidle
+// no vuelve a esperar en una navegación del cliente.
+function trackPendingApi(page) {
+  let pending = 0
+  const isApi = (request) => request.url().includes('/api/v1/')
+
+  page.on('request', (request) => {
+    if (isApi(request)) pending += 1
+  })
+  page.on('requestfinished', (request) => {
+    if (isApi(request)) pending -= 1
+  })
+  page.on('requestfailed', (request) => {
+    if (isApi(request)) pending -= 1
+  })
+
+  return () => pending
+}
+
+async function waitForGroupSettled(page, pending) {
+  // El título con la competencia llega cuando su GET terminó. El texto
+  // "Cargando…" puede haber pasado antes de mirar.
+  await expect(page.getByRole('heading', { level: 1, name: / - / })).toBeVisible()
+  await expect(page.getByText(/Cargando (jugadores|parejas|equipos) del grupo/)).toBeHidden()
+  await expect.poll(pending).toBe(0)
+}
 
 async function elapsePollWindow(page) {
   await page.clock.fastForward(POLL_WINDOW_MS)
@@ -118,7 +145,7 @@ test('deshabilitado: una carga completa de la ruta de asignación no consulta el
   await page.goto(`/tournaments/${tournamentId}/table-allocation`)
   await expectSignedIn(page)
 
-  // La ruta resultante es AUTH-1. Acá solo se mira sesión, bucle y tráfico.
+  // La ruta la afirma auth-route.spec.js. Acá solo se mira sesión, bucle y tráfico.
   expect(hops.length, 'sin bucle de navegación').toBeLessThan(8)
   expect(traffic.allocation()).toEqual([])
   await expectNoVisibleFailure(page)
@@ -128,28 +155,37 @@ test('deshabilitado: una carga completa de la ruta de asignación no consulta el
 test('deshabilitado: recargar conserva la sesión y no consulta la asignación', async ({ page, diagnostics }) => {
   test.setTimeout(120_000)
   const traffic = trackApiRequests(page)
+  const pending = trackPendingApi(page)
   const opened = await openDemoTournament(page)
   requireCapability(opened.profile, false)
 
   expect(new URL(page.url()).pathname.startsWith('/tournaments/')).toBe(true)
-  await page.waitForLoadState('networkidle')
+  await expect(page.getByRole('heading', { name: 'Competencias' })).toBeVisible()
+  await expect.poll(pending).toBe(0)
   await page.reload()
   await expectSignedIn(page)
+  await expect(page.getByRole('heading', { name: 'Competencias' })).toBeVisible()
+  await expect.poll(pending).toBe(0)
 
-  // La ruta no se afirma (AUTH-1). Se vuelve a entrar con clics
+  // La ruta la afirma auth-route.spec.js. Se vuelve a entrar con clics
   // para comprobar la sesión del grupo.
   await openDemoTournamentFromApp(page)
   const group = await openAllocatableGroup(page, opened.competitions)
   requireData(group, 'el torneo demo no tiene un grupo de singles o dobles con participantes')
 
-  await page.waitForLoadState('networkidle')
+  await waitForGroupSettled(page, pending)
   await page.reload()
   await expectSignedIn(page)
+  await waitForGroupSettled(page, pending)
 
   await page.goto(`/tournaments/${opened.tournamentId}/table-allocation`)
   await expectSignedIn(page)
+  await expect(page.getByRole('heading', { name: 'Competencias' })).toBeVisible()
+  await expect.poll(pending).toBe(0)
   await page.reload()
   await expectSignedIn(page)
+  await expect(page.getByRole('heading', { name: 'Competencias' })).toBeVisible()
+  await expect.poll(pending).toBe(0)
   expect(traffic.allocation(), 'las recargas no consultan la asignación').toEqual([])
   await expectNoVisibleFailure(page)
   diagnostics.expectClean()

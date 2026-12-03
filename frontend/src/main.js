@@ -29,4 +29,4 @@ initializeTheme()
 
 app.mount('#app')
 
-void authStore.initialize()
+void authStore.initialize(router)

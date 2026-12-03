@@ -172,7 +172,7 @@ No se resuelven en este standby.
 
 | Id | Qué es | Cómo se conoce |
 |---|---|---|
-| AUTH-1 | Al reiniciar Keycloak la SPA pierde la ruta deportiva y queda en `/`. | Reproducido con Playwright. `frontend/e2e/auth-route.spec.js` usa `test.fail()`. Independiente de TABLES-3. Detalle en [frontend/README.md](../frontend/README.md). |
+| AUTH-1 | Resuelto fuera de este standby. Al reiniciar Keycloak la SPA conserva path, query y fragmento. El logout sigue yendo al origen. | `frontend/e2e/auth-route.spec.js`. Independiente de TABLES-3. Contrato en [AUTH.md](./AUTH.md). |
 | R1 | Una acreditación concurrente con la carga de un set puede chocar con la vista consistente de MariaDB (1020) dentro del guard de la habilitación. | Lectura del código. No hay una corrida que lo haya reproducido. Detalle en [backend/tests/Concurrency/README.md](../backend/tests/Concurrency/README.md). |
 | R2 | Regenerar grupos valida la estructura antes de los locks. Un partido que empieza después de esa validación puede quedar con `group_id` nulo. | Lectura del código. El riesgo sigue con el motor apagado. |
 | R3 | Reportar la falla de una mesa eliminada entre el binding y el lock puede acceder a una mesa nula. | Lectura del código. |
@@ -193,7 +193,7 @@ Estas suites no se volvieron a ejecutar al escribir esta sección. Los números 
 | Playwright, motor apagado | `E2E_EXPECT_TABLE_ALLOCATION=false npm run test:e2e` desde `frontend/` | STANDBY-4: 6 pruebas de standby aprobadas, 5 omitidas por modo, AUTH-1 fallo esperado, salida 0 (17,8 s). |
 | Playwright, motor encendido | `E2E_EXPECT_TABLE_ALLOCATION=true npm run test:e2e`, con el flag efectivo en `true` y `/me` comprobado | STANDBY-4: el mismo recuento, salida 0 (13,6 s). `GET /me` informó el módulo habilitado. Después el flag volvió a `false`. |
 
-`E2E_REQUIRE_DATA=1` hace fallar un escenario sin datos demo en lugar de omitirlo. Sin `E2E_EXPECT_TABLE_ALLOCATION`, cada escenario usa la capacidad real y omite el modo contrario: una corrida con omisiones no valida ese modo. El fallo esperado de AUTH-1 aparece como `✘` en la lista; Playwright lo cuenta dentro de «passed» mientras `unexpected` sea 0. Si la prueba empieza a pasar, la corrida falla hasta quitar `test.fail()`.
+`E2E_REQUIRE_DATA=1` hace fallar un escenario sin datos demo en lugar de omitirlo. Sin `E2E_EXPECT_TABLE_ALLOCATION`, cada escenario usa la capacidad real y omite el modo contrario: una corrida con omisiones no valida ese modo. AUTH-1 ya no usa `test.fail()`: si la ruta no se conserva, la prueba falla de verdad. El informe de la tabla de arriba es anterior a esa corrección.
 
 La suite habitual usa SQLite en memoria. La de concurrencia usa `tdm_concurrency` y la trunca. No ejecutar a la vez dos corridas de concurrencia —la de por defecto y `--group finding`, u otra repetición— sobre ese esquema: las dos lo reconstruyen. El procedimiento, la restauración del flag y la advertencia de no recrear volúmenes ni seeders para cambiar el modo están en [frontend/README.md](../frontend/README.md).
 
@@ -201,7 +201,7 @@ La suite habitual usa SQLite en memoria. La de concurrencia usa `tdm_concurrency
 
 Propuesta pendiente de aprobación funcional. No es una decisión de arquitectura aceptada.
 
-1. Resolver AUTH-1.
+1. AUTH-1, resuelto: la SPA conserva la ruta al reiniciar Keycloak.
 2. Resolver R2.
 3. Acreditación única por jugador y torneo.
 4. Planificación y habilitación de competencias.
