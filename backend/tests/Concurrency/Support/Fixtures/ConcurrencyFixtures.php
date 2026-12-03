@@ -17,6 +17,7 @@ use App\Enums\CompetitionCheckInBulkAction;
 use App\Enums\CompetitionFormat;
 use App\Enums\CompetitionType;
 use App\Enums\GameStatus;
+use App\Enums\TeamTieModality;
 use App\Models\Competition;
 use App\Models\CompetitionEntry;
 use App\Models\CompetitionEntryMember;
@@ -24,6 +25,10 @@ use App\Models\Game;
 use App\Models\Group;
 use App\Models\Player;
 use App\Models\PlayingTable;
+use App\Models\TeamTie;
+use App\Models\TeamTieFormat;
+use App\Models\TeamTieFormatSlot;
+use App\Models\TeamTieGame;
 use App\Models\Tournament;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Carbon;
@@ -63,6 +68,72 @@ final class ConcurrencyFixtures
     public function doublesCompetition(Tournament $tournament, string $name = 'Dobles'): Competition
     {
         return $this->competition($tournament, $name, CompetitionType::Doubles);
+    }
+
+    /**
+     * Dos equipos de un jugador y un enfrentamiento pendiente. El formato pide
+     * dos victorias en dos singles: un set deja el enfrentamiento en curso.
+     *
+     * @return array{competition: Competition, group: Group, teamTie: TeamTie, rubber: TeamTieGame, entry1PlayerId: int, entry2PlayerId: int}
+     */
+    public function pendingTeamTie(Tournament $tournament): array
+    {
+        $format = TeamTieFormat::query()->create([
+            'name' => "Copa {$this->runId}",
+            'description' => 'Formato de concurrencia',
+            'victories_required' => 2,
+            'active' => true,
+        ]);
+
+        foreach ([1, 2] as $slot) {
+            TeamTieFormatSlot::query()->create([
+                'team_tie_format_id' => $format->id,
+                'slot_order' => $slot,
+                'modality' => TeamTieModality::Singles,
+            ]);
+        }
+
+        $competition = $this->app->make(CreateCompetitionAction::class)([
+            'tournament_id' => $tournament->id,
+            'name' => 'Equipos',
+            'type' => CompetitionType::Team,
+            'format' => CompetitionFormat::GroupsKnockout,
+            'category' => 'primera',
+            'team_size' => 1,
+            'team_tie_format_id' => $format->id,
+            'points_per_set' => 11,
+            'group_stage_best_of' => 1,
+            'knockout_stage_best_of' => 1,
+            'semifinal_best_of' => 1,
+            'final_best_of' => 1,
+        ]);
+
+        $players = $this->players(2);
+        $entries = [];
+
+        foreach ($players as $index => $player) {
+            $entries[] = $this->app->make(PersistCompetitionEntryAction::class)([
+                'competition_id' => $competition->id,
+                'name' => 'Equipo '.($index + 1),
+                'player_ids' => [(int) $player->id],
+            ]);
+        }
+
+        $group = $this->groupWithEntries($competition, $entries, 'Grupo');
+        $teamTie = TeamTie::query()->where('group_id', $group->id)->firstOrFail();
+        $rubber = TeamTieGame::query()
+            ->where('team_tie_id', $teamTie->id)
+            ->orderBy('slot_order')
+            ->firstOrFail();
+
+        return [
+            'competition' => $competition,
+            'group' => $group,
+            'teamTie' => $teamTie,
+            'rubber' => $rubber,
+            'entry1PlayerId' => $this->playerIdOf($entries[0]),
+            'entry2PlayerId' => $this->playerIdOf($entries[1]),
+        ];
     }
 
     /**
@@ -234,6 +305,13 @@ final class ConcurrencyFixtures
             ->where('is_bye', false)
             ->orderBy('id')
             ->get();
+    }
+
+    private function playerIdOf(CompetitionEntry $entry): int
+    {
+        return (int) CompetitionEntryMember::query()
+            ->where('competition_entry_id', $entry->id)
+            ->value('player_id');
     }
 
     private function competition(Tournament $tournament, string $name, CompetitionType $type): Competition

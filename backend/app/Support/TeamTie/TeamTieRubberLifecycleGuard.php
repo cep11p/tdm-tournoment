@@ -11,6 +11,10 @@ use Illuminate\Validation\ValidationException;
 
 final class TeamTieRubberLifecycleGuard
 {
+    public const LINEUPS_MESSAGE = 'No se pueden regenerar los grupos porque ya hay lineups configurados en enfrentamientos.';
+
+    public const STARTED_RUBBERS_MESSAGE = 'No se pueden regenerar los grupos porque ya hay partidos internos iniciados o con resultado.';
+
     public static function ensureRegenerationAllowed(Competition $competition): void
     {
         $type = $competition->type instanceof CompetitionType
@@ -27,7 +31,7 @@ final class TeamTieRubberLifecycleGuard
 
         if ($hasLineup) {
             throw ValidationException::withMessages([
-                'competition' => ['No se pueden regenerar los grupos porque ya hay lineups configurados en enfrentamientos.'],
+                'competition' => [self::LINEUPS_MESSAGE],
             ]);
         }
 
@@ -43,7 +47,7 @@ final class TeamTieRubberLifecycleGuard
 
         if ($hasStartedRubbers) {
             throw ValidationException::withMessages([
-                'competition' => ['No se pueden regenerar los grupos porque ya hay partidos internos iniciados o con resultado.'],
+                'competition' => [self::STARTED_RUBBERS_MESSAGE],
             ]);
         }
     }

@@ -15,6 +15,8 @@ final class RecordGameSetTask implements ActorTask
 {
     public function __invoke(array $arguments, ActorContext $context): mixed
     {
+        $context->useTableAllocation($arguments);
+
         $game = $context->app->make(RecordGameSetAction::class)(
             Game::query()->findOrFail((int) $arguments['game_id']),
             [
@@ -28,6 +30,7 @@ final class RecordGameSetTask implements ActorTask
             'game_id' => (int) $game->id,
             'status' => $game->status->value,
             'winner_entry_id' => $game->winner_entry_id,
+            'table_allocation_enabled' => (bool) config('tdm.table_allocation_enabled'),
         ];
     }
 }

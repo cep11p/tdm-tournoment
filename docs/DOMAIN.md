@@ -149,7 +149,7 @@ Sigue disponible:
 
 - Catálogo de mesas: listar, crear, editar y eliminar, con las restricciones de asignación persistida.
 - Ciclo deportivo: inscripciones, acreditación, grupos, partidos, sets, bajas, llave y cierre.
-- Locks que esas operaciones ya tomaban. Apagar el motor no los saca. La regeneración de grupos sigue bloqueando torneo, grupos y mesas de la competencia y, con el motor apagado, vuelve sin liberar ni auditar mesas. La carga de un set sigue tomando el grupo en lock compartido y el partido en lock exclusivo.
+- Locks que esas operaciones ya tomaban. Apagar el motor no los saca. La regeneración de grupos sigue bloqueando torneo, grupos y mesas de la competencia y, con el motor apagado, vuelve sin liberar ni auditar mesas. Después de esos locks relee con `FOR UPDATE`, en ese orden, los partidos, sus sets, los enfrentamientos y los lineups. Si el resultado ya no admite regenerar, responde 422 con el mismo mensaje de siempre y revierte la transacción. La carga de un set sigue tomando el grupo en lock compartido y el partido en lock exclusivo.
 
 Queda inactivo:
 
@@ -174,7 +174,7 @@ No se resuelven en este standby.
 |---|---|---|
 | AUTH-1 | Resuelto fuera de este standby. Al reiniciar Keycloak la SPA conserva path, query y fragmento. El logout sigue yendo al origen. | `frontend/e2e/auth-route.spec.js`. Independiente de TABLES-3. Contrato en [AUTH.md](./AUTH.md). |
 | R1 | Una acreditación concurrente con la carga de un set puede chocar con la vista consistente de MariaDB (1020) dentro del guard de la habilitación. | Lectura del código. No hay una corrida que lo haya reproducido. Detalle en [backend/tests/Concurrency/README.md](../backend/tests/Concurrency/README.md). |
-| R2 | Regenerar grupos valida la estructura antes de los locks. Un partido que empieza después de esa validación puede quedar con `group_id` nulo. | Lectura del código. El riesgo sigue con el motor apagado. |
+| R2 | Regenerar grupos revalida, después de bloquear los grupos, con lecturas `FOR UPDATE`. Si un partido, un enfrentamiento o un lineup se confirmó en la ventana previa, la regeneración responde 422 y revierte. | Corregido. `RegenerateGroupsConcurrencyTest` corre en la suite de concurrencia, con el motor apagado y encendido. |
 | R3 | Reportar la falla de una mesa eliminada entre el binding y el lock puede acceder a una mesa nula. | Lectura del código. |
 | 8D-F1 | Dos grupos que entran a la cola en el mismo segundo no salen en orden FIFO real: gana el de `id` menor. | Reproducido en MariaDB. La prueba está en el grupo `finding` y no forma parte de la corrida por defecto. |
 
@@ -188,7 +188,7 @@ Estas suites no se volvieron a ejecutar al escribir esta sección. Los números 
 |---|---|---|
 | PHPUnit habitual | `docker compose exec app php artisan test` | STANDBY-2: 1830 pruebas, 19117 aserciones, pasaron (175,73 s). El flag de la suite queda en `true`. |
 | Concurrencia MariaDB | `docker compose exec app php vendor/bin/phpunit -c phpunit.concurrency.xml` | STANDBY-2: 57 pruebas, 418 aserciones, pasaron (22,6 s). Excluye el grupo `finding`. Preparación, salvaguarda y base `tdm_concurrency` en el README de esa suite. |
-| Hallazgo 8D-F1 | el mismo comando con `--group finding` | Sigue fallando mientras el hallazgo exista. No se hace pasar para dar por válida la suite. |
+| Hallazgos 8D-F1 | el mismo comando con `--group finding` | Sigue fallando mientras el hallazgo exista. R2 ya no está en ese grupo. |
 | Frontend, unitarias | `node --test` sobre `frontend/src/**/*.test.js` y `frontend/e2e/support/*.test.js` (scripts `test:*` de `frontend/package.json`) | STANDBY-4: 245 pruebas, 0 fallos. |
 | Playwright, motor apagado | `E2E_EXPECT_TABLE_ALLOCATION=false npm run test:e2e` desde `frontend/` | STANDBY-4: 6 pruebas de standby aprobadas, 5 omitidas por modo, AUTH-1 fallo esperado, salida 0 (17,8 s). |
 | Playwright, motor encendido | `E2E_EXPECT_TABLE_ALLOCATION=true npm run test:e2e`, con el flag efectivo en `true` y `/me` comprobado | STANDBY-4: el mismo recuento, salida 0 (13,6 s). `GET /me` informó el módulo habilitado. Después el flag volvió a `false`. |

@@ -19,4 +19,17 @@ final class ActorContext
         public readonly Connection $main,
         public readonly Connection $control,
     ) {}
+
+    /**
+     * La suite arranca con TABLES-3 encendido. Un actor lo apaga solo si
+     * el argumento viene informado, después del boot.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    public function useTableAllocation(array $arguments): void
+    {
+        if (array_key_exists('table_allocation_enabled', $arguments)) {
+            config(['tdm.table_allocation_enabled' => (bool) $arguments['table_allocation_enabled']]);
+        }
+    }
 }

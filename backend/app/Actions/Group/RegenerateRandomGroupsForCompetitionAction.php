@@ -14,9 +14,12 @@ use App\Enums\TeamTieStatus;
 use App\Models\Bracket;
 use App\Models\Competition;
 use App\Models\Game;
+use App\Models\GameSet;
 use App\Models\Group;
 use App\Models\PlayingTable;
 use App\Models\TeamTie;
+use App\Models\TeamTieGame;
+use App\Models\TeamTieGameMember;
 use App\Models\Tournament;
 use App\Support\Audit\AuditContextBuilder;
 use App\Support\Audit\AuditLogger;
@@ -36,6 +39,8 @@ use Illuminate\Validation\ValidationException;
 
 final class RegenerateRandomGroupsForCompetitionAction
 {
+    public const STARTED_TEAM_TIES_MESSAGE = 'No se pueden regenerar los grupos porque ya hay enfrentamientos iniciados o finalizados.';
+
     public function __construct(
         private readonly BuildRandomGroupsForCompetitionAction $buildRandomGroups,
         private readonly DeleteTeamTieWithRubbersAction $deleteTeamTieWithRubbers,
@@ -93,6 +98,7 @@ final class RegenerateRandomGroupsForCompetitionAction
 
         return DB::transaction(function () use ($competition, $groupsCount, $seededEntryIds): array {
             $this->releasePlayingTables($competition);
+            $this->ensureRegenerationStillAllowed($competition);
 
             $oldGroupsCount = $competition->groups()->count();
             $oldGamesCount = Game::query()
@@ -204,10 +210,8 @@ final class RegenerateRandomGroupsForCompetitionAction
             ->get()
             ->keyBy('id');
 
-        // ponytail: los locks de arriba se toman igual con el módulo apagado.
-        // El FOR UPDATE del grupo serializa con la carga de sets y acota R2;
-        // saltearlos agranda esa ventana. Acá solo se omiten la liberación y
-        // la auditoría de mesas.
+        // Los locks de arriba se toman igual con el módulo apagado.
+        // Acá solo se omiten la liberación y la auditoría de mesas.
         if (! TableAllocation::enabled()) {
             return;
         }
@@ -237,11 +241,7 @@ final class RegenerateRandomGroupsForCompetitionAction
 
     private function ensureNoNonPendingTeamTies(Competition $competition): void
     {
-        $type = $competition->type instanceof CompetitionType
-            ? $competition->type
-            : CompetitionType::from((string) $competition->type);
-
-        if ($type !== CompetitionType::Team) {
+        if (! $this->isTeamCompetition($competition)) {
             return;
         }
 
@@ -252,9 +252,139 @@ final class RegenerateRandomGroupsForCompetitionAction
 
         if ($hasNonPendingTeamTies) {
             throw ValidationException::withMessages([
-                'competition' => ['No se pueden regenerar los grupos porque ya hay enfrentamientos iniciados o finalizados.'],
+                'competition' => [self::STARTED_TEAM_TIES_MESSAGE],
             ]);
         }
+    }
+
+    /**
+     * Relectura actual, después de Torneo → Grupos → Mesas.
+     * Sigue con Partidos → sets de esos partidos → Enfrentamientos →
+     * partidos internos → lineups. Un exists previo no ve un commit
+     * posterior en REPEATABLE READ; estas filas sí.
+     * Cualquier rechazo revierte la transacción completa.
+     */
+    private function ensureRegenerationStillAllowed(Competition $competition): void
+    {
+        $games = Game::query()
+            ->where('competition_id', $competition->id)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        if ($this->hasRealStartedGames($games)) {
+            $this->rejectRegeneration(CompetitionStructureGuard::LOCK_MESSAGE);
+        }
+
+        if (! $this->isTeamCompetition($competition)) {
+            return;
+        }
+
+        $pendingGameIds = $games
+            ->filter(static fn (Game $game): bool => $game->status === GameStatus::Pending)
+            ->map(static fn (Game $game): int => (int) $game->id)
+            ->all();
+        $pendingGamesWithSets = $this->lockPendingGameSets($pendingGameIds);
+
+        $teamTies = TeamTie::query()
+            ->where('competition_id', $competition->id)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        if ($teamTies->contains(static fn (TeamTie $teamTie): bool => $teamTie->status !== TeamTieStatus::Pending)) {
+            $this->rejectRegeneration(self::STARTED_TEAM_TIES_MESSAGE);
+        }
+
+        if ($this->lockLineups($teamTies)) {
+            $this->rejectRegeneration(TeamTieRubberLifecycleGuard::LINEUPS_MESSAGE);
+        }
+
+        if ($pendingGamesWithSets) {
+            $this->rejectRegeneration(TeamTieRubberLifecycleGuard::STARTED_RUBBERS_MESSAGE);
+        }
+    }
+
+    /**
+     * @param  Collection<int, Game>  $games
+     */
+    private function hasRealStartedGames(Collection $games): bool
+    {
+        return $games->contains(static function (Game $game): bool {
+            if ($game->is_bye) {
+                return false;
+            }
+
+            return in_array($game->status, [GameStatus::InProgress, GameStatus::Finished], true);
+        });
+    }
+
+    /**
+     * @param  list<int>  $gameIds
+     */
+    private function lockPendingGameSets(array $gameIds): bool
+    {
+        if ($gameIds === []) {
+            return false;
+        }
+
+        sort($gameIds);
+
+        return GameSet::query()
+            ->whereIn('game_id', $gameIds)
+            ->orderBy('game_id')
+            ->orderBy('set_number')
+            ->lockForUpdate()
+            ->get(['id'])
+            ->isNotEmpty();
+    }
+
+    /**
+     * @param  Collection<int, TeamTie>  $teamTies
+     */
+    private function lockLineups(Collection $teamTies): bool
+    {
+        if ($teamTies->isEmpty()) {
+            return false;
+        }
+
+        $teamTieIds = $teamTies->modelKeys();
+        sort($teamTieIds);
+
+        $teamTieGameIds = TeamTieGame::query()
+            ->whereIn('team_tie_id', $teamTieIds)
+            ->orderBy('team_tie_id')
+            ->orderBy('slot_order')
+            ->lockForUpdate()
+            ->pluck('id');
+
+        if ($teamTieGameIds->isEmpty()) {
+            return false;
+        }
+
+        return TeamTieGameMember::query()
+            ->whereIn('team_tie_game_id', $teamTieGameIds->all())
+            ->orderBy('team_tie_game_id')
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get(['id'])
+            ->isNotEmpty();
+    }
+
+    private function isTeamCompetition(Competition $competition): bool
+    {
+        $type = $competition->type instanceof CompetitionType
+            ? $competition->type
+            : CompetitionType::from((string) $competition->type);
+
+        return $type === CompetitionType::Team;
+    }
+
+    private function rejectRegeneration(string $message): never
+    {
+        throw ValidationException::withMessages([
+            'competition' => [$message],
+        ]);
     }
 
     private function deleteBracketGames(Bracket $bracket): int

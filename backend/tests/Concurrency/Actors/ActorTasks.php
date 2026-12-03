@@ -17,6 +17,9 @@ final class ActorTasks
         'recalculate' => RecalculateAllocationTask::class,
         'check-in' => CheckInMemberTask::class,
         'record-set' => RecordGameSetTask::class,
+        'regenerate-groups' => RegenerateRandomGroupsTask::class,
+        'start-team-tie' => StartTeamTieTask::class,
+        'set-lineup' => SetTeamTieLineupTask::class,
         'pause' => PauseAllocationTask::class,
         'resume' => ResumeAllocationTask::class,
     ];
