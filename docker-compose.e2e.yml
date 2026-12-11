@@ -1,0 +1,66 @@
+# API E2E en el puerto 8081. Proyecto Docker distinto del de desarrollo:
+# `docker compose -f docker-compose.e2e.yml down` no detiene los servicios de
+# docker-compose.yml. Reutiliza la red y MariaDB ya levantados.
+name: tdm-e2e
+
+services:
+  app-e2e:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+      args:
+        TZ: ${APP_TIMEZONE:-America/Argentina/Buenos_Aires}
+    container_name: tdm-api-e2e
+    # Root solo para crear /run/tdm-e2e. El entrypoint baja a E2E_RUNTIME_UID.
+    user: "0:0"
+    working_dir: /var/www/html
+    entrypoint: ["sh", "tests/E2e/bin/entrypoint.sh"]
+    environment:
+      TZ: ${APP_TIMEZONE:-America/Argentina/Buenos_Aires}
+      E2E_STACK: "true"
+      E2E_RUNTIME_UID: ${UID:?}
+      E2E_RUNTIME_GID: ${GID:?}
+    env_file:
+      - backend/tests/E2e/.env.e2e
+    volumes:
+      - ./backend:/var/www/html
+      - ./docker/php/conf.d/99-timezone.ini:/usr/local/etc/php/conf.d/99-timezone.ini:ro
+      - ./docker/php/e2e-fpm.conf:/usr/local/etc/php-fpm.d/zz-e2e.conf:ro
+    networks:
+      - tdm-network
+
+  nginx-e2e:
+    image: nginx:alpine
+    container_name: tdm-nginx-e2e
+    ports:
+      - "8081:80"
+    volumes:
+      - ./backend:/var/www/html:ro
+      - ./docker/nginx/e2e.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - app-e2e
+    networks:
+      - tdm-network
+
+  # Mismo código y node_modules que el frontend de :5173. No corre npm install.
+  frontend-e2e:
+    image: node:22-alpine
+    container_name: tdm-front-e2e
+    working_dir: /app
+    command: ["sh", "e2e/dev-server.sh"]
+    ports:
+      - "5174:5174"
+    volumes:
+      - ./frontend:/app:ro
+    # Vite escribe ahí el bundle de la config. El volumen del código sigue en solo lectura.
+    tmpfs:
+      - /app/node_modules/.vite-temp
+    depends_on:
+      - nginx-e2e
+    networks:
+      - tdm-network
+
+networks:
+  tdm-network:
+    external: true
+    name: tdm-tournoment_tdm-network

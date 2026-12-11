@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Comprobaciones del entorno E2E (base tdm_e2e). No entra en php artisan test.
+
+    Preparación: tests/E2e/README.md
+    Ejecución:
+        php vendor/bin/phpunit -c phpunit.e2e.xml
+-->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/E2e/bootstrap.php"
+         cacheDirectory=".phpunit.cache/e2e"
+         colors="true"
+         executionOrder="default"
+         failOnWarning="true"
+>
+    <testsuites>
+        <testsuite name="E2e">
+            <directory>tests/E2e</directory>
+        </testsuite>
+    </testsuites>
+    <php>
+        <ini name="memory_limit" value="256M"/>
+    </php>
+</phpunit>

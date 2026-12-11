@@ -1,0 +1,155 @@
+{
+  "realm": "tdm-e2e",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": false,
+  "roles": {
+    "realm": [
+      {
+        "name": "admin",
+        "description": "Administrador del sistema (E2E)",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "organizer",
+        "description": "Organizador de torneos (E2E)",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "scorekeeper",
+        "description": "Anotador de resultados (E2E)",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "player",
+        "description": "Jugador consulta (E2E)",
+        "composite": false,
+        "clientRole": false
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "tdm-api",
+      "name": "TDM API",
+      "description": "Audiencia del access token para el backend Laravel",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "authorizationServicesEnabled": false,
+      "fullScopeAllowed": false
+    },
+    {
+      "clientId": "tdm-frontend",
+      "name": "TDM Frontend",
+      "description": "SPA administrativa Vue (E2E)",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "authorizationServicesEnabled": false,
+      "fullScopeAllowed": true,
+      "redirectUris": [
+        "http://localhost:5174/*",
+        "http://127.0.0.1:5174/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5174",
+        "http://127.0.0.1:5174"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5174/*##http://127.0.0.1:5174/*"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "admin",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Admin",
+      "lastName": "TDM",
+      "email": "admin@tdm.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "admin",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "admin"
+      ]
+    },
+    {
+      "username": "organizer",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Organizer",
+      "lastName": "TDM",
+      "email": "organizer@tdm.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "organizer",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "organizer"
+      ]
+    },
+    {
+      "username": "scorekeeper",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Scorekeeper",
+      "lastName": "TDM",
+      "email": "scorekeeper@tdm.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "scorekeeper",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "scorekeeper"
+      ]
+    },
+    {
+      "username": "player",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Player",
+      "lastName": "TDM",
+      "email": "player@tdm.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "player",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "player"
+      ]
+    }
+  ]
+}

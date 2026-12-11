@@ -51,6 +51,10 @@ KEYCLOAK_CLOCK_SKEW=60
 
 El navegador y el frontend usan `http://localhost:8180`. Keycloak emite tokens con ese issuer. El backend Laravel, dentro de Docker, resuelve discovery/JWKS por hostname de servicio `keycloak:8080`, pero **no** acepta tokens cuyo `iss` sea distinto de `KEYCLOAK_ISSUER`.
 
+La API E2E del puerto 8081 usa el mismo servidor Keycloak y otro realm, `tdm-e2e`. Su issuer es `http://localhost:8180/realms/tdm-e2e`. Un token de un realm no vale en la API del otro. La audiencia `tdm-api` de ese realm no va en el JSON: la aplica `docker/keycloak/ensure-tdm-e2e.sh`, porque un `clientScopes` en el import haría que Keycloak no cree los scopes de serie. El detalle operativo está en [backend/tests/E2e/README.md](../backend/tests/E2e/README.md).
+
+El frontend de ese stack escucha en `:5174` y no lee `frontend/.env`. Su contrato está en `frontend/e2e/env/.env.e2e` (realm `tdm-e2e`, API `:8081`). Vite y el cliente rechazan cualquier otro valor efectivo, incluida una variable de proceso que pise el archivo, y en ese caso no arman la URL de `:8080`. `VITE_KEYCLOAK_REDIRECT_URI` queda sin definir: el login sigue usando el origen, el path y la query de la página, y el logout el origen. El realm ya acepta `http://localhost:5174/*` y `http://127.0.0.1:5174/*`. CORS de `:8081` permite solo esos dos orígenes; es un complemento de la guarda, no el aislamiento.
+
 ## Audiencia esperada
 
 El backend valida que el access token incluya `KEYCLOAK_API_AUDIENCE` en el claim `aud` (string o array). No se usa `azp` como reemplazo de `aud`.

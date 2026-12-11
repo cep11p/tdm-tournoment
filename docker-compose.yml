@@ -76,6 +76,8 @@ services:
       - "8180:8080"
     volumes:
       - ./docker/keycloak/import:/opt/keycloak/data/import:ro
+      # Cualquier otro .json de data/import se importa como realm y Keycloak no arranca.
+      - ./docker/keycloak/tdm-e2e-api-audience.json:/opt/keycloak/tdm-e2e-api-audience.json:ro
       - keycloak_data:/opt/keycloak/data
     networks:
       - tdm-network

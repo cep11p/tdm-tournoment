@@ -33,6 +33,8 @@ docker compose exec app php artisan cache:clear
 |----------|-----|
 | Frontend | http://localhost:5173 |
 | API | http://localhost:8080 |
+| Frontend E2E | http://localhost:5174 |
+| API E2E | http://localhost:8081 |
 | Keycloak | http://localhost:8180 |
 | Keycloak Admin | http://localhost:8180/admin |
 
@@ -53,7 +55,8 @@ Consola admin Keycloak: `admin` / `admin` (bootstrap, solo dev).
 
 Keycloak se levanta con `docker compose` e importa el realm `tdm` desde `docker/keycloak/import/tdm-realm.json`.
 
-- Realm: `tdm`
+- Realm de desarrollo: `tdm`
+- Realm de la API E2E (`:8081`) y del frontend `:5174`: `tdm-e2e`, en el mismo Keycloak. No comparte redirects con `:5173`.
 - Client frontend: `tdm-frontend`
 - Client API (audiencia): `tdm-api`
 
@@ -78,6 +81,7 @@ docker compose up -d
 - [docs/AUDIT.md](docs/AUDIT.md) — auditoría
 - [frontend/README.md](frontend/README.md) — frontend Vue y Playwright en los dos modos del flag
 - [backend/tests/Concurrency/README.md](backend/tests/Concurrency/README.md) — suite de concurrencia en MariaDB (base aislada `tdm_concurrency`)
+- [backend/tests/E2e/README.md](backend/tests/E2e/README.md) — base aislada `tdm_e2e`, reset, API en el puerto 8081 y frontend en el puerto 5174
 
 `backend/README.md` es el texto de Laravel, no la guía del proyecto.
 

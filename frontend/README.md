@@ -130,7 +130,7 @@ Ese cambio solo prende el flag. No es la reactivación operativa del motor. El c
 
 ### Resultados, capturas y trazas
 
-- `test-results/`: ante un fallo, captura de pantalla (`test-failed-1.png`), traza (`trace.zip`) y contexto del error. Ver una traza: `npx playwright show-trace test-results/<prueba>/trace.zip`.
+- `test-results/`: ante un fallo, captura de pantalla (`test-failed-1.png`), traza (`trace.zip`) y contexto del error. Ver una traza: `npx playwright show-trace test-results/<prueba>/trace.zip`. La traza guarda el texto ingresado en el formulario de Keycloak, incluida la contraseña.
 - `playwright-report/`: reporte HTML (`npx playwright show-report`). Cada prueba adjunta `diagnostico-navegador.txt` con errores JavaScript y respuestas HTTP fallidas.
 - Ambas carpetas están excluidas de Git.
 
@@ -151,8 +151,20 @@ Revisar siempre el resumen («N skipped»): una corrida con omisiones no valida 
 ### Restricciones
 
 - Solo contra el entorno local de desarrollo. **No ejecutar contra producción ni con datos productivos**, ni con credenciales reales.
-- Las pruebas actuales son de solo lectura; un escenario que escriba datos necesita una base dedicada a pruebas.
+- Las pruebas de `e2e/` son de solo lectura sobre el stack de `:5173`. Las que escriben corren aparte, contra `tdm_e2e`.
 - El login de las pruebas entra por la raíz. `page.reload()` y `page.goto()` a una ruta interna vuelven a pasar por Keycloak y conservan path, query y hash.
+
+### Suite aislada
+
+`npm run test:e2e:isolated` recorre `:5174`, el realm `tdm-e2e` y la API `:8081`. El detalle del lock, el reset y el heartbeat está en [backend/tests/E2e/README.md](../backend/tests/E2e/README.md).
+
+```bash
+cp e2e-isolated/.env.e2e.example e2e-isolated/.env.e2e
+# usuario organizer del realm tdm-e2e
+npm run test:e2e:isolated
+```
+
+Ese comando no reemplaza a `npm run test:e2e`. Un escenario completo es un solo test con `test.step`. Entre tests distintos la base se vuelve a sembrar. No hay reset al cerrar: un escenario que falla puede dejar datos en `tdm_e2e` hasta el próximo reset. El reporte queda en `playwright-report-isolated/`. Una traza de fallo puede incluir la contraseña del login; `test-results-isolated/` y `playwright-report-isolated/` no se versionan.
 
 ### AUTH-1 — Ruta al reiniciar Keycloak
 

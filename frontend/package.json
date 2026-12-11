@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:e2e": "vite --mode e2e",
     "build": "vite build",
     "preview": "vite preview",
     "test:print": "node --test src/groups/utils/groupPrint.test.js src/competitions/utils/canPrintCompetitionGroups.test.js",
@@ -14,11 +15,14 @@
     "test:standings": "node --test src/standings/utils/buildGroupStandingRows.test.js src/competitions/utils/groupPhaseListColumns.test.js src/competitions/utils/buildGroupPhaseAlert.test.js src/groups/utils/buildGroupOperationalStatus.test.js src/groups/utils/buildGroupRoundSections.test.js",
     "test:playing-table": "node --test src/groups/utils/groupPlayingTable.test.js src/tournaments/utils/tableAllocation.test.js src/tournaments/utils/allocationPoller.test.js src/auth/capabilities.test.js",
     "test:auth-route": "node --test src/auth/redirect.test.js",
+    "test:e2e-isolation": "node --test src/config/e2eIsolation.test.js",
     "test:e2e-support": "node --test e2e/support/traffic.test.js",
     "test:feedback": "node --test src/composables/useTransientMessage.test.js",
     "test:bracket": "node --test src/brackets/utils/bracketPodium.test.js",
     "test:rating": "node --test src/ratings/utils/ratingDisplay.test.js src/ratings/utils/differenceTable.test.js src/audit/utils/buildAuditSummary.test.js src/shared/constants/navigation.test.js",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:isolated": "node e2e-isolated/run.mjs",
+    "test:e2e-targets": "node --test e2e-isolated/support/targets.test.js e2e-isolated/support/protocol.test.js"
   },
   "dependencies": {
     "@heroicons/vue": "^2.2.0",

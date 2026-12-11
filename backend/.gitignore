@@ -28,3 +28,7 @@ Thumbs.db
 
 # Credenciales locales de la suite de concurrencia (ver tests/Concurrency/README.md)
 /tests/Concurrency/.env.concurrency
+
+# Credenciales y archivos temporales del reset E2E (ver tests/E2e/README.md)
+/tests/E2e/.env.e2e
+/tests/E2e/.runtime
