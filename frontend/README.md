@@ -162,9 +162,10 @@ Revisar siempre el resumen («N skipped»): una corrida con omisiones no valida 
 cp e2e-isolated/.env.e2e.example e2e-isolated/.env.e2e
 # usuario organizer del realm tdm-e2e
 npm run test:e2e:isolated
+npm run test:e2e:isolated -- e2e-isolated/smoke/initial-demo.spec.js
 ```
 
-Ese comando no reemplaza a `npm run test:e2e`. Un escenario completo es un solo test con `test.step`. Entre tests distintos la base se vuelve a sembrar. No hay reset al cerrar: un escenario que falla puede dejar datos en `tdm_e2e` hasta el próximo reset. El reporte queda en `playwright-report-isolated/`. Una traza de fallo puede incluir la contraseña del login; `test-results-isolated/` y `playwright-report-isolated/` no se versionan.
+Ese comando no reemplaza a `npm run test:e2e`. Un escenario completo es un solo test con `test.step`. Los argumentos solo eligen pruebas dentro de `e2e-isolated`. Un `--config`, un `--workers` o una ruta de `e2e/` se rechaza antes del lock. Entre tests distintos la base se vuelve a sembrar. El reset del arranque cubre al primer escenario; los siguientes piden el suyo. No hay reset al cerrar: un escenario que falla puede dejar datos en `tdm_e2e` hasta el próximo reset. El reporte queda en `playwright-report-isolated/`. Una traza de fallo puede incluir la contraseña del login; `test-results-isolated/` y `playwright-report-isolated/` no se versionan.
 
 ### AUTH-1 — Ruta al reiniciar Keycloak
 

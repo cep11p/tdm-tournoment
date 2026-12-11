@@ -3,7 +3,7 @@ import { chromium } from '@playwright/test'
 import { loginAs } from '../e2e/support/auth.js'
 import { organizerCredentials } from './support/env.js'
 import { installTrafficGuard } from './support/guard.js'
-import { assertLockOwned, resetDatabase } from './support/reset.js'
+import { assertLockOwned, markBaselineFresh, resetDatabase } from './support/reset.js'
 
 const BASE_URLS = new Set(['http://localhost:5174', 'http://127.0.0.1:5174'])
 
@@ -39,6 +39,7 @@ export default async function globalSetup() {
     }
 
     guard.assertClean()
+    await markBaselineFresh()
   } finally {
     await browser.close()
   }

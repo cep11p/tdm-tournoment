@@ -137,7 +137,26 @@ async function waitResult(id, timeoutMs) {
   throw new Error('El supervisor no respondió. No hay reset.')
 }
 
+function baselinePath() {
+  return join(runDirectory(), 'baseline.json')
+}
+
+export async function markBaselineFresh() {
+  await atomicWrite(baselinePath(), JSON.stringify({ fresh: true }))
+}
+
+export async function prepareScenario() {
+  if (readJson(baselinePath())?.fresh === true) {
+    await atomicWrite(baselinePath(), JSON.stringify({ fresh: false }))
+    console.error('reset tdm_e2e: se reutiliza el del arranque')
+    return
+  }
+
+  await resetDatabase()
+}
+
 export async function resetDatabase() {
+  const started = Date.now()
   await assertLockOwned()
 
   const directory = runDirectory()
@@ -166,6 +185,9 @@ export async function resetDatabase() {
   }
 
   await assertLockOwned()
+
+  const seconds = ((Date.now() - started) / 1000).toFixed(1)
+  console.error(`reset tdm_e2e: ${seconds}s`)
 }
 
 export async function listTournaments() {

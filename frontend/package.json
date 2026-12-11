@@ -22,7 +22,7 @@
     "test:rating": "node --test src/ratings/utils/ratingDisplay.test.js src/ratings/utils/differenceTable.test.js src/audit/utils/buildAuditSummary.test.js src/shared/constants/navigation.test.js",
     "test:e2e": "playwright test",
     "test:e2e:isolated": "node e2e-isolated/run.mjs",
-    "test:e2e-targets": "node --test e2e-isolated/support/targets.test.js e2e-isolated/support/protocol.test.js"
+    "test:e2e-targets": "node --test e2e-isolated/support/targets.test.js e2e-isolated/support/protocol.test.js e2e-isolated/support/selection.test.js"
   },
   "dependencies": {
     "@heroicons/vue": "^2.2.0",
