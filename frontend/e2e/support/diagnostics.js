@@ -1,5 +1,11 @@
 import { test as base, expect } from '@playwright/test'
 
+import {
+  closePathForTournament,
+  isExpectedCloseConsole,
+  matchArmedCloseRejection,
+} from './expectedHttp.js'
+
 const API_PATH = '/api/v1/'
 
 /**
@@ -27,6 +33,8 @@ const expectedResponse = (status, url) =>
 export function collectDiagnostics(page) {
   const problems = []
   const expected = []
+  const expectedCloseRejections = []
+  let armedCloseRejection = null
 
   page.on('pageerror', (error) => {
     problems.push(`[pageerror] ${error.message}`)
@@ -41,6 +49,10 @@ export function collectDiagnostics(page) {
       const status = Number(text.match(/status of (\d{3})/)?.[1])
 
       if (status && sourceUrl && expectedResponse(status, sourceUrl)) {
+        return
+      }
+
+      if (status && sourceUrl && isExpectedCloseConsole(armedCloseRejection, status, sourceUrl)) {
         return
       }
 
@@ -62,6 +74,30 @@ export function collectDiagnostics(page) {
     }
 
     const line = `[http ${response.status()}] ${response.request().method()} ${response.url()}`
+    const path = new URL(response.url()).pathname
+    const method = response.request().method()
+
+    if (
+      matchArmedCloseRejection(armedCloseRejection, {
+        method,
+        status: response.status(),
+        path,
+      })
+    ) {
+      armedCloseRejection.consumed = true
+      expectedCloseRejections.push({
+        attempt: armedCloseRejection.attempt,
+        method,
+        status: response.status(),
+        path,
+        tournamentId: armedCloseRejection.tournamentId,
+      })
+      expected.push(
+        `${line} — esperado: cierre bloqueado del torneo ${armedCloseRejection.tournamentId}, intento ${armedCloseRejection.attempt}`,
+      )
+      return
+    }
+
     const rule = expectedResponse(response.status(), response.url())
 
     if (rule) {
@@ -74,6 +110,25 @@ export function collectDiagnostics(page) {
   return {
     problems,
     expected,
+    expectedCloseRejections,
+    allowExpectedCloseRejection({ tournamentId, attempt }) {
+      if (!Number.isInteger(Number(tournamentId)) || Number(tournamentId) < 1) {
+        throw new Error('El cierre esperado necesita el id del torneo.')
+      }
+
+      if (![1, 2, 3].includes(attempt)) {
+        throw new Error(`El intento de cierre esperado debe ser 1, 2 o 3. Llegó ${attempt}.`)
+      }
+
+      armedCloseRejection = {
+        method: 'POST',
+        status: 422,
+        path: closePathForTournament(tournamentId),
+        tournamentId: Number(tournamentId),
+        attempt,
+        consumed: false,
+      }
+    },
     expectClean() {
       expect(problems, 'sin errores JavaScript ni respuestas HTTP fallidas').toEqual([])
     },
