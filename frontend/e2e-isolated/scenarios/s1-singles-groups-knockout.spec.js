@@ -235,8 +235,6 @@ function expectClassification(rows, plan) {
 }
 
 test('S1: singles con grupos y eliminatoria', async ({ page, diagnostics }) => {
-  test.setTimeout(360_000)
-
   const allocation = watchAllocationTraffic(page)
   const timings = []
   const started = Date.now()

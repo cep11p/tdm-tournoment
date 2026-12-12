@@ -163,9 +163,12 @@ cp e2e-isolated/.env.e2e.example e2e-isolated/.env.e2e
 # usuario organizer del realm tdm-e2e
 npm run test:e2e:isolated
 npm run test:e2e:isolated -- e2e-isolated/smoke/initial-demo.spec.js
+npm run test:e2e:isolated -- --headed
+npm run test:e2e:isolated -- --headed --slow-mo=300
+npm run test:e2e:isolated -- e2e-isolated/scenarios/s1-singles-groups-knockout.spec.js --headed --slow-mo=300
 ```
 
-Ese comando no reemplaza a `npm run test:e2e`. Un escenario completo es un solo test con `test.step`. Los argumentos solo eligen pruebas dentro de `e2e-isolated`. Un `--config`, un `--workers` o una ruta de `e2e/` se rechaza antes del lock. Entre tests distintos la base se vuelve a sembrar. El reset del arranque cubre al primer escenario; los siguientes piden el suyo. No hay reset al cerrar: un escenario que falla puede dejar datos en `tdm_e2e` hasta el próximo reset. El reporte queda en `playwright-report-isolated/`. Una traza de fallo puede incluir la contraseña del login; `test-results-isolated/` y `playwright-report-isolated/` no se versionan.
+Ese comando no reemplaza a `npm run test:e2e`. Un escenario completo es un solo test con `test.step`. Los argumentos eligen pruebas dentro de `e2e-isolated` y, si hace falta observar la corrida, `--headed` y `--slow-mo`. El valor de `--slow-mo` es un entero entre 1 y 1000 milisegundos, y exige `--headed`. Sin esos flags la corrida sigue en headless. `--slow-mo` también se acepta como `--slow-mo 300`. El modo visible necesita una sesión gráfica. Un `--config`, un `--workers`, `--ui`, `--debug`, `--trace` o una ruta de `e2e/` se rechaza antes del lock. Entre tests distintos la base se vuelve a sembrar. El reset del arranque cubre al primer escenario; los siguientes piden el suyo. No hay reset al cerrar: un escenario que falla puede dejar datos en `tdm_e2e` hasta el próximo reset. El reporte queda en `playwright-report-isolated/`. Ante un fallo, la traza queda en `test-results-isolated/<prueba>/trace.zip` y se abre con `npx playwright show-trace test-results-isolated/<prueba>/trace.zip`. Una traza de fallo puede incluir la contraseña del login; `test-results-isolated/` y `playwright-report-isolated/` no se versionan. Las corridas exitosas no graban traza.
 
 ### AUTH-1 — Ruta al reiniciar Keycloak
 

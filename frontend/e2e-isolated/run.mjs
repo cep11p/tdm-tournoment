@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { heartbeatLive } from './support/protocol.js'
-import { selectPlaywrightArgs } from './support/selection.js'
+import { assertGraphicalSession, selectPlaywrightArgs } from './support/selection.js'
 import {
   atomicWrite,
   dockerPhp,
@@ -390,7 +390,8 @@ async function cleanup() {
 }
 
 async function main() {
-  const playwrightArgs = selectPlaywrightArgs(process.argv.slice(2), frontendDir)
+  const selection = selectPlaywrightArgs(process.argv.slice(2), frontendDir)
+  assertGraphicalSession(selection.headed)
   const fileEnv = loadFileEnv()
 
   await claimExclusiveRun()
@@ -402,16 +403,23 @@ async function main() {
   supervisor = startSupervisor()
   await waitUntilReady()
 
-  const code = await runPlaywright(
-    {
-      ...process.env,
-      ...fileEnv,
-      E2E_RUN_ID: runId,
-      E2E_RUN_TOKEN: token,
-      E2E_EXPECT_TABLE_ALLOCATION: '',
-    },
-    playwrightArgs,
-  )
+  const playwrightArgs = selection.headed
+    ? [...selection.playwrightArgs, '--headed']
+    : selection.playwrightArgs
+
+  const childEnv = {
+    ...process.env,
+    ...fileEnv,
+    E2E_RUN_ID: runId,
+    E2E_RUN_TOKEN: token,
+    E2E_EXPECT_TABLE_ALLOCATION: '',
+    E2E_SLOW_MO: selection.slowMo > 0 ? String(selection.slowMo) : '',
+  }
+
+  delete childEnv.PWDEBUG
+  delete childEnv.PWDEBUGIMPL
+
+  const code = await runPlaywright(childEnv, playwrightArgs)
 
   return code === 0 ? 0 : code || 1
 }

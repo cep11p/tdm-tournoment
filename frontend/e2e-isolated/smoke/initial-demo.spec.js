@@ -10,8 +10,6 @@ function sameNames(names) {
 }
 
 test('el demo arranca con los torneos sembrados', async ({ page, diagnostics }) => {
-  test.setTimeout(360_000)
-
   await test.step('tdm_e2e tiene solo los dos torneos del seed', async () => {
     const catalog = await listTournaments()
 

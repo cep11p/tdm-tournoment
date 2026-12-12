@@ -22,8 +22,6 @@ async function openTournaments(page) {
 }
 
 test('alta de un torneo y desaparición tras el reset', async ({ page, diagnostics }) => {
-  test.setTimeout(360_000)
-
   await test.step('login como organizer y /me sin asignación de mesas', async () => {
     const profile = await loginAs(page, organizerCredentials())
     expect(profile?.capabilities?.table_allocation_enabled).toBe(false)

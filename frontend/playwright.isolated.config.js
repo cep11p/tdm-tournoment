@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
+import { isolatedTimeouts, readSlowMo } from './e2e-isolated/support/timeouts.js'
+
 /**
  * Suite destructiva contra el stack aislado. No arranca servidores.
  * La corrida entra por `e2e-isolated/run.mjs`, que sostiene el lock.
@@ -18,13 +20,16 @@ if (baseURL !== 'http://localhost:5174' && baseURL !== 'http://127.0.0.1:5174') 
   )
 }
 
+const slowMo = readSlowMo(process.env.E2E_SLOW_MO)
+const timeouts = isolatedTimeouts(slowMo)
+
 export default defineConfig({
   testDir: './e2e-isolated',
   testIgnore: ['**/support/**'],
   globalSetup: './e2e-isolated/global-setup.js',
   outputDir: './test-results-isolated',
-  timeout: 360_000,
-  globalTimeout: 900_000,
+  timeout: timeouts.timeout,
+  globalTimeout: timeouts.globalTimeout,
   expect: { timeout: 15_000 },
   fullyParallel: false,
   workers: 1,
@@ -41,6 +46,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
     video: 'off',
+    launchOptions: slowMo > 0 ? { slowMo } : {},
   },
   projects: [
     {
