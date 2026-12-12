@@ -1,6 +1,4 @@
-import { loginAs } from '../../e2e/support/auth.js'
 import { watchAllocationTraffic } from '../support/allocationTraffic.js'
-import { organizerCredentials } from '../support/env.js'
 import { readFinalStandings } from '../support/finalStandings.js'
 import { expect, test } from '../support/fixture.js'
 import {
@@ -10,51 +8,63 @@ import {
   PLAYERS,
   rankGroup,
 } from '../support/groupRanking.js'
+import { lockedOpeningTally } from '../support/recordSet.js'
 import {
-  fillSets,
-  lockedOpeningTally,
-  SPLIT_DECIDER,
-  SPLIT_OPENING,
-  STRAIGHT_SETS,
-} from '../support/recordSet.js'
+  closeRecordedGroupResult,
+  openBracketResult,
+  openFirstGroupResult,
+  openScopedResult,
+  saveSplitDecider,
+  saveSplitOpening,
+  saveStraightSets,
+} from '../support/resultsUi.js'
+import {
+  backToCompetition,
+  backToCompetitionDetail,
+  backToTournament,
+  competitionRow,
+  loginAsOrganizer,
+  openCompetitionByName,
+  openTournamentByName,
+  tournamentRow,
+} from '../support/navigation.js'
 import { listTournaments } from '../support/reset.js'
+import { createPhaseTimer } from '../support/timing.js'
+import {
+  confirmGenerateGroups,
+  confirmCloseTournament,
+  confirmSinglesRegistration,
+  createTournament,
+  fillCompetitionForm,
+  findSinglesPlayerRow,
+  generateBracket,
+  expectTournamentClosed,
+  generateNextRound,
+  markAllPresent,
+  openBracketGeneration,
+  openCloseTournamentDialog,
+  openCreateCompetitionDialog,
+  openGenerateGroupsDialog,
+  openSinglesRegistration,
+  saveCompetition,
+} from '../support/tournamentFlow.js'
+import {
+  bracketArticle,
+  DEFAULT_LOCATION,
+  executionDate,
+  expectOrigins,
+  expectStanding,
+  matchupLabel,
+  openSection,
+  podiumCard,
+  resultDialog,
+  summaryValue,
+  thirdPlaceBlock,
+} from '../support/ui.js'
 
 const TOURNAMENT = 'S1 Singles'
 const COMPETITION = 'Singles S1'
-const LOCATION = 'Sede E2E'
-
-function executionDate() {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Argentina/Buenos_Aires',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date())
-}
-
-function summaryValue(page, label) {
-  return page
-    .locator('dt')
-    .filter({ hasText: new RegExp(`^${label}$`) })
-    .locator('xpath=following-sibling::dd[1]')
-}
-
-function resultDialog(page) {
-  return page.getByRole('dialog', { name: 'Cargar resultado' })
-}
-
-async function matchupLabel(dialog) {
-  return (await dialog.getByText(/ vs /).first().innerText()).trim()
-}
-
-async function openSection(page, name) {
-  const toggle = page.getByRole('button', { name })
-  const expanded = await toggle.getAttribute('aria-expanded')
-
-  if (expanded !== 'true') {
-    await toggle.click()
-  }
-}
+const LOCATION = DEFAULT_LOCATION
 
 async function readGroupNames(page) {
   const names = []
@@ -68,16 +78,6 @@ async function readGroupNames(page) {
   return names
 }
 
-async function expectStanding(page, name, { position, won, lost, status }) {
-  const row = page.getByRole('row').filter({ hasText: name })
-  const cells = row.getByRole('cell')
-
-  await expect(cells.nth(0)).toHaveText(`${position}°`)
-  await expect(cells.nth(3)).toHaveText(String(won))
-  await expect(cells.nth(4)).toHaveText(String(lost))
-  await expect(cells.nth(5)).toContainText(status)
-}
-
 async function playCurrentGroupMatch(page, ranked, { split }) {
   const dialog = resultDialog(page)
   const label = await matchupLabel(dialog)
@@ -88,8 +88,7 @@ async function playCurrentGroupMatch(page, ranked, { split }) {
   await expect(dialog.getByText('Mejor de 3 · gana con 2 sets')).toBeVisible()
 
   if (useSplit) {
-    await fillSets(dialog, SPLIT_OPENING.map((set) => ({ ...set, winner })))
-    await dialog.getByRole('button', { name: 'Guardar resultado' }).click()
+    await saveSplitOpening(dialog, winner)
     await expect(dialog.getByText(label, { exact: true })).toBeVisible()
     await expect(dialog.getByText('Este partido ya tiene resultado')).toHaveCount(0)
     await expect(dialog.locator('[data-score-input]').nth(0)).toBeDisabled()
@@ -99,13 +98,11 @@ async function playCurrentGroupMatch(page, ranked, { split }) {
     expect(tally.leftSets).toBe(1)
     expect(tally.rightSets).toBe(1)
 
-    await fillSets(dialog, SPLIT_DECIDER.map((set) => ({ ...set, winner })), { fromSet: 3 })
-    await dialog.getByRole('button', { name: 'Guardar resultado' }).click()
+    await saveSplitDecider(dialog, winner)
     return { label, split: true }
   }
 
-  await fillSets(dialog, STRAIGHT_SETS.map((set) => ({ ...set, winner })))
-  await dialog.getByRole('button', { name: 'Guardar resultado' }).click()
+  await saveStraightSets(dialog, winner)
   return { label, split: false }
 }
 
@@ -119,7 +116,7 @@ async function playGroup(page, { split }) {
   const ranked = rankGroup(names)
   let sawSplit = false
 
-  await page.locator('details[open]').getByRole('button', { name: 'Cargar resultado' }).first().click()
+  await openFirstGroupResult(page)
 
   for (let played = 0; played < 3; played += 1) {
     const dialog = resultDialog(page)
@@ -132,8 +129,7 @@ async function playGroup(page, { split }) {
     } else {
       await expect(dialog.getByText('Resultado registrado correctamente.')).toBeVisible()
       await expect(dialog.getByText('Este partido ya tiene resultado')).toBeVisible()
-      await dialog.getByRole('button', { name: 'Cancelar' }).click()
-      await expect(dialog).toBeHidden()
+      await closeRecordedGroupResult(dialog)
     }
   }
 
@@ -152,61 +148,30 @@ async function playGroup(page, { split }) {
   return ranked
 }
 
-function bracketArticle(page, left, right) {
-  return page.locator('article').filter({ hasText: left }).filter({ hasText: right })
-}
-
-async function expectOrigins(scope, origins) {
-  for (const [name, origin] of Object.entries(origins)) {
-    await expect(scope).toContainText(name)
-    await expect(scope).toContainText(origin)
-  }
-}
-
 async function playBracketMatch(page, match) {
   const article = bracketArticle(page, match.winner, match.loser)
   await expect(article).toHaveCount(1)
   await expectOrigins(article, match.origins)
-  await article.locator('..').getByRole('button', { name: 'Cargar resultado' }).click()
+  await openBracketResult(article)
 
   const dialog = resultDialog(page)
   await expect(dialog.getByText('Mejor de 3 · gana con 2 sets')).toBeVisible()
-  await fillSets(
-    dialog,
-    STRAIGHT_SETS.map((set) => ({ ...set, winner: match.winner })),
-  )
-  await dialog.getByRole('button', { name: 'Guardar resultado' }).click()
+  await saveStraightSets(dialog, match.winner)
   await expect(dialog).toBeHidden()
   await expect(article).toContainText(`Ganador: ${match.winner}`)
   await expectOrigins(article, match.origins)
 }
 
-function thirdPlaceBlock(page) {
-  return page
-    .locator('div')
-    .filter({ hasText: 'Partido por tercer puesto' })
-    .filter({ has: page.getByRole('button', { name: 'Cargar resultado' }) })
-    .last()
-}
-
 async function playThirdPlace(page, match) {
   const block = thirdPlaceBlock(page)
   await expectOrigins(block, match.origins)
-  await block.getByRole('button', { name: 'Cargar resultado' }).click()
+  await openScopedResult(block)
 
   const dialog = resultDialog(page)
   await expect(dialog.getByText('Mejor de 3 · gana con 2 sets')).toBeVisible()
-  await fillSets(
-    dialog,
-    STRAIGHT_SETS.map((set) => ({ ...set, winner: match.winner })),
-  )
-  await dialog.getByRole('button', { name: 'Guardar resultado' }).click()
+  await saveStraightSets(dialog, match.winner)
   await expect(dialog).toBeHidden()
   await expect(page.getByText(`Ganador: ${match.winner}`).first()).toBeVisible()
-}
-
-function podiumCard(page, title) {
-  return page.getByText(title, { exact: true }).locator('xpath=ancestor::article[1]')
 }
 
 function expectClassification(rows, plan) {
@@ -236,35 +201,19 @@ function expectClassification(rows, plan) {
 
 test('S1: singles con grupos y eliminatoria', async ({ page, diagnostics }) => {
   const allocation = watchAllocationTraffic(page)
-  const timings = []
-  const started = Date.now()
+  const { phase, finish } = createPhaseTimer('S1')
   const date = executionDate()
   let plan = null
 
-  async function phase(title, body) {
-    const phaseStarted = Date.now()
-    await test.step(title, body)
-    const seconds = ((Date.now() - phaseStarted) / 1000).toFixed(1)
-    timings.push(`${title}: ${seconds}s`)
-    console.error(`S1 fase ${title}: ${seconds}s`)
-  }
-
   await phase('sesión', async () => {
-    const profile = await loginAs(page, organizerCredentials())
+    const profile = await loginAsOrganizer(page)
     expect(profile?.capabilities?.table_allocation_enabled).toBe(false)
-    await page.getByRole('navigation').getByRole('link', { name: 'Torneos', exact: true }).click()
-    await expect(page.getByRole('heading', { name: 'Torneos', exact: true })).toBeVisible()
   })
 
   await phase('torneo', async () => {
-    await page.getByRole('button', { name: 'Nuevo torneo' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Nuevo torneo' })
-    await dialog.locator('#tournament-name').fill(TOURNAMENT)
-    await dialog.locator('#tournament-location').fill(LOCATION)
-    await dialog.locator('#tournament-start-date').fill(date)
-    await dialog.getByRole('button', { name: 'Guardar', exact: true }).click()
+    await createTournament(page, { name: TOURNAMENT, location: LOCATION, date })
 
-    const row = page.getByRole('row').filter({ hasText: TOURNAMENT })
+    const row = tournamentRow(page, TOURNAMENT)
     await expect(row).toContainText('Borrador')
     await expect(row).toContainText(date)
     await expect(row).toContainText(LOCATION)
@@ -275,64 +224,41 @@ test('S1: singles con grupos y eliminatoria', async ({ page, diagnostics }) => {
     expect(catalog.names).toContain(TOURNAMENT)
     expect(catalog.names).toContain('Torneo Demo TDM')
 
-    await row.getByRole('link', { name: 'Ver detalle del torneo' }).click()
-    await expect(page.getByRole('heading', { name: TOURNAMENT, exact: true })).toBeVisible()
+    await openTournamentByName(page, TOURNAMENT)
   })
 
   await phase('competencia', async () => {
-    await page.getByRole('button', { name: 'Nueva competencia' }).first().click()
-    const dialog = page.getByRole('dialog', { name: 'Nueva competencia' })
-    await dialog.locator('#competition-name').fill(COMPETITION)
-    await expect(dialog.locator('#competition-category option', { hasText: 'Libre' })).toHaveCount(1)
-    await dialog.locator('#competition-category').selectOption({ label: 'Libre' })
-    await dialog.locator('#competition-type').selectOption('singles')
-    await dialog.locator('#competition-format').selectOption('groups_knockout')
-    await dialog.locator('#competition-points-per-set').fill('11')
-    await dialog.locator('#competition-qualified-per-group').fill('2')
-    await dialog.getByRole('radio', { name: /Partido por tercer puesto/ }).check()
+    const dialog = await openCreateCompetitionDialog(page)
+    await fillCompetitionForm(dialog, {
+      name: COMPETITION,
+      category: 'Libre',
+      type: 'singles',
+      format: 'groups_knockout',
+      pointsPerSet: '11',
+      qualifiedPerGroup: '2',
+      thirdPlace: 'playoff',
+      bestOf: { groupStage: '3', knockoutStage: '3', semifinal: '3', final: '3' },
+    })
+    await saveCompetition(dialog)
 
-    for (const id of [
-      'competition-group-stage-best-of',
-      'competition-knockout-stage-best-of',
-      'competition-semifinal-best-of',
-      'competition-final-best-of',
-    ]) {
-      await dialog.locator(`#${id}`).selectOption('3')
-      await expect(dialog.locator(`#${id}`)).toHaveValue('3')
-    }
-
-    await dialog.getByRole('button', { name: 'Guardar', exact: true }).click()
-    await expect(dialog).toBeHidden()
-
-    const row = page.getByRole('row').filter({ hasText: COMPETITION })
+    const row = competitionRow(page, COMPETITION)
     await expect(row).toContainText('Sin grupos')
-    await row.getByRole('link', { name: 'Ver detalle de la competencia' }).click()
-    await expect(page.getByRole('heading', { name: COMPETITION, exact: true })).toBeVisible()
+    await openCompetitionByName(page, COMPETITION)
     await expect(page.getByText('Libre · Individual')).toBeVisible()
     await expect(page.getByText('Sin grupos', { exact: true })).toBeVisible()
   })
 
   await phase('inscripción', async () => {
-    await page.getByRole('button', { name: /Participantes/ }).click()
-    const listed = page.getByRole('dialog', { name: 'Jugadores inscriptos' })
-    await listed.getByRole('link', { name: 'Gestionar inscripciones' }).click()
-    await expect(page.getByRole('heading', { name: new RegExp(COMPETITION) })).toBeVisible()
-    await page.getByRole('button', { name: 'Inscripción', exact: true }).click()
-
-    const dialog = page.getByRole('dialog', { name: 'Inscribir jugadores' })
+    const dialog = await openSinglesRegistration(page, COMPETITION)
 
     for (const player of PLAYERS) {
-      await dialog.getByLabel('Buscar jugador').fill(player.split(' ').at(-1))
-      await dialog.getByRole('button', { name: 'Buscar', exact: true }).click()
-      const row = dialog.getByRole('row', { name: new RegExp(player) })
-      await expect(row).toBeVisible()
+      const row = await findSinglesPlayerRow(dialog, player)
       await expect(row).toContainText('Sin categoría')
       await row.getByRole('checkbox').check()
     }
 
     await expect(dialog.getByText('6 seleccionados')).toBeVisible()
-    await dialog.getByRole('button', { name: 'Confirmar inscripción' }).click()
-    await expect(dialog).toBeHidden()
+    await confirmSinglesRegistration(dialog)
 
     for (const player of PLAYERS) {
       await expect(page.getByText(player, { exact: true })).toBeVisible()
@@ -340,23 +266,20 @@ test('S1: singles con grupos y eliminatoria', async ({ page, diagnostics }) => {
   })
 
   await phase('check-in', async () => {
-    await page.getByRole('navigation', { name: 'breadcrumb' }).getByRole('link', { name: COMPETITION }).click()
+    await backToCompetition(page, COMPETITION)
     await openSection(page, /Check-in/)
-    await page.getByRole('button', { name: 'Marcar todos presentes' }).click()
+    await markAllPresent(page)
     await expect(page.getByText('Presente', { exact: true })).toHaveCount(6)
     await page.getByRole('button', { name: 'Pendientes', exact: true }).click()
     await expect(page.getByText('No hay resultados para ese filtro.')).toBeVisible()
   })
 
   await phase('grupos', async () => {
-    await openSection(page, /Fase de grupos/)
-    await page.getByRole('button', { name: 'Generar grupos', exact: true }).click()
-    const dialog = page.getByRole('dialog', { name: 'Generar grupos aleatorios' })
+    const dialog = await openGenerateGroupsDialog(page)
     await expect(dialog.getByRole('spinbutton', { name: 'Cantidad de grupos' })).toHaveValue('2')
     await expect(dialog.getByText('6 jugadores · 2 grupos')).toBeVisible()
     await expect(dialog.getByText('Distribución estimada: 3 y 3 jugadores')).toBeVisible()
-    await dialog.getByRole('button', { name: 'Confirmar generación' }).click()
-    await expect(dialog).toBeHidden()
+    await confirmGenerateGroups(dialog)
 
     for (const groupName of ['Grupo A', 'Grupo B']) {
       const row = page.getByRole('row').filter({ hasText: groupName })
@@ -375,11 +298,7 @@ test('S1: singles con grupos y eliminatoria', async ({ page, diagnostics }) => {
       await page.getByRole('row').filter({ hasText: groupName }).getByRole('link', { name: 'Ver partidos' }).click()
       await expect(page.getByRole('heading', { name: new RegExp(groupName) })).toBeVisible()
       groups[groupName] = await playGroup(page, { split })
-      await page
-        .getByRole('navigation', { name: 'breadcrumb' })
-        .getByRole('link', { name: COMPETITION })
-        .click()
-      await expect(page.getByRole('heading', { name: COMPETITION, exact: true })).toBeVisible()
+      await backToCompetition(page, COMPETITION)
     }
 
     console.error(`S1 composición: ${JSON.stringify(groups)}`)
@@ -397,9 +316,8 @@ test('S1: singles con grupos y eliminatoria', async ({ page, diagnostics }) => {
   plan = knockoutPlan(groups['Grupo A'], groups['Grupo B'])
 
   await phase('llave', async () => {
-    await page.getByRole('link', { name: 'Generar llave', exact: true }).click()
-    await expect(page.getByRole('heading', { name: new RegExp(`Llave eliminatoria - ${COMPETITION}`) })).toBeVisible()
-    await page.getByRole('button', { name: 'Generar llave eliminatoria' }).click()
+    await openBracketGeneration(page, COMPETITION)
+    await generateBracket(page)
     await expect(summaryValue(page, 'Tamaño')).toHaveText('4')
     await expect(summaryValue(page, 'Pases directos')).toHaveText('0')
     await expect(summaryValue(page, 'Ronda inicial')).toHaveText('Semifinal')
@@ -424,7 +342,7 @@ test('S1: singles con grupos y eliminatoria', async ({ page, diagnostics }) => {
   })
 
   await phase('final y tercer puesto', async () => {
-    await page.getByRole('button', { name: 'Generar siguiente ronda' }).click()
+    await generateNextRound(page)
     await expect(page.getByText('Partido por tercer puesto', { exact: true })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Final', exact: true }).first()).toBeVisible()
     await expectOrigins(thirdPlaceBlock(page), plan.third.origins)
@@ -445,7 +363,7 @@ test('S1: singles con grupos y eliminatoria', async ({ page, diagnostics }) => {
   })
 
   await phase('clasificación final', async () => {
-    await page.getByRole('link', { name: 'Volver al detalle de la competencia' }).click()
+    await backToCompetitionDetail(page, COMPETITION)
     await expect(page.getByText('Finalizada', { exact: true })).toBeVisible()
     await expect(page.locator('article').filter({ hasText: '🏆 Campeón' })).toContainText(plan.final.winner)
     await expect(page.locator('article').filter({ hasText: 'Subcampeón' })).toContainText(plan.final.loser)
@@ -458,22 +376,13 @@ test('S1: singles con grupos y eliminatoria', async ({ page, diagnostics }) => {
   })
 
   await phase('cierre', async () => {
-    await page.getByRole('link', { name: 'Volver al torneo' }).click()
-    await expect(page.getByRole('heading', { name: TOURNAMENT, exact: true })).toBeVisible()
-    await page.getByRole('button', { name: 'Finalizar torneo' }).click()
-
-    const dialog = page.getByRole('dialog', { name: 'Finalizar torneo' })
+    await backToTournament(page, TOURNAMENT)
+    const dialog = await openCloseTournamentDialog(page)
     await expect(dialog.getByText(`Campeón: ${plan.final.winner}`)).toBeVisible()
     await expect(dialog.getByText(`Subcampeón: ${plan.final.loser}`)).toBeVisible()
     await expect(dialog.getByText(`3.º puesto: ${plan.third.winner}`)).toBeVisible()
-    await dialog.getByRole('checkbox', { name: /modificaciones deportivas/ }).check()
-    await dialog.getByRole('button', { name: 'Finalizar torneo' }).click()
-    await expect(dialog).toBeHidden()
-
-    await expect(page.getByText('Finalizado', { exact: true })).toBeVisible()
-    await expect(page.getByText(/Cerrado el/)).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Finalizar torneo' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Nueva competencia' })).toHaveCount(0)
+    await confirmCloseTournament(dialog)
+    await expectTournamentClosed(page)
 
     const results = page.locator('article').filter({ hasText: COMPETITION })
     await expect(results).toContainText(`Campeón: ${plan.final.winner}`)
@@ -485,13 +394,7 @@ test('S1: singles con grupos y eliminatoria', async ({ page, diagnostics }) => {
     expectClassification(afterClose.standings, plan)
   })
 
-  const total = ((Date.now() - started) / 1000).toFixed(1)
-  timings.push(`total: ${total}s`)
-  console.error(`S1 total: ${total}s`)
-  await test.info().attach('tiempos.txt', {
-    body: timings.join('\n'),
-    contentType: 'text/plain',
-  })
+  await finish()
 
   expect(allocation.hits, 'sin peticiones al motor de mesas').toEqual([])
   diagnostics.expectClean()
