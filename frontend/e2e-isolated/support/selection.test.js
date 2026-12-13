@@ -93,6 +93,15 @@ test('rechaza config, workers y rutas fuera de la suite', () => {
     '--debug',
     '--trace',
     '--trace=on',
+    '--reporter',
+    '--reporter=html',
+    '--reporter=json',
+    '--add-reporter',
+    '--add-reporter=html',
+    '--output',
+    '--output=/tmp/tdm-e2e-artifacts',
+    '--ui-host',
+    '--ui-port=0',
     '--timeout=0',
     '--global-timeout=0',
     '--headed=true',
@@ -146,6 +155,8 @@ test('el wrapper fija el config y filtra antes de tomar el lock', () => {
   assert.ok(main.indexOf('assertGraphicalSession') < main.indexOf('claimExclusiveRun'))
   assert.match(source, /'--config', 'playwright\.isolated\.config\.js', \.\.\.playwrightArgs/)
   assert.match(source, /delete childEnv\.PWDEBUG/)
+  assert.match(source, /delete childEnv\.PW_TEST_REPORTER/)
+  assert.match(source, /delete childEnv\.PLAYWRIGHT_HTML_REPORT/)
   assert.match(source, /E2E_SLOW_MO:/)
 })
 
@@ -159,6 +170,11 @@ test('la fixture pide el reset y el humo conserva el suyo', () => {
   assert.match(smoke, /await resetDatabase\(\)/)
   assert.match(config, /isolatedTimeouts/)
   assert.match(config, /readSlowMo/)
+  assert.match(config, /reporter:\s*\[\['list'\]\]/)
+  assert.match(config, /screenshot:\s*'off'/)
+  assert.match(config, /trace:\s*'off'/)
+  assert.match(config, /video:\s*'off'/)
+  assert.doesNotMatch(config, /html/)
 })
 
 test('los escenarios no calculan el timeout del modo visual', () => {

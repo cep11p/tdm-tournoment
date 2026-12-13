@@ -418,6 +418,16 @@ async function main() {
 
   delete childEnv.PWDEBUG
   delete childEnv.PWDEBUGIMPL
+  delete childEnv.PW_TEST_REPORTER
+  delete childEnv.PLAYWRIGHT_HTML_REPORT
+  delete childEnv.PLAYWRIGHT_HTML_OUTPUT_DIR
+  delete childEnv.PLAYWRIGHT_HTML_OPEN
+  delete childEnv.PW_TEST_HTML_REPORT_OPEN
+  delete childEnv.PLAYWRIGHT_LIST_PRINT_STEPS
+
+  if (typeof childEnv.DEBUG === 'string' && /(^|[\s,])(pw:|\*)/.test(childEnv.DEBUG)) {
+    delete childEnv.DEBUG
+  }
 
   const code = await runPlaywright(childEnv, playwrightArgs)
 

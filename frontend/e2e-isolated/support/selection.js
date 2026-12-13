@@ -139,6 +139,17 @@ export function selectPlaywrightArgs(argv, frontendDir) {
       continue
     }
 
+    if (
+      arg === '--reporter' ||
+      arg.startsWith('--reporter=') ||
+      arg === '--add-reporter' ||
+      arg.startsWith('--add-reporter=') ||
+      arg === '--output' ||
+      arg.startsWith('--output=')
+    ) {
+      throw new Error(`Argumento no permitido en la suite aislada: ${arg}`)
+    }
+
     if (arg.startsWith('-')) {
       throw new Error(`Argumento no permitido en la suite aislada: ${arg}`)
     }

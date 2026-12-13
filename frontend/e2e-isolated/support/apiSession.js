@@ -17,6 +17,11 @@ function redact(text) {
   return String(text ?? '')
     .replace(/Bearer\s+\S+/gi, '[redacted]')
     .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[redacted]')
+    .replace(/((?:set-)?cookie|authorization)\s*[:=]\s*[^\s;]+/gi, '$1=[redacted]')
+    .replace(
+      /([?&](?:code|access_token|refresh_token|id_token|password|code_verifier|session_state)=)[^&\s]*/gi,
+      '$1[redacted]',
+    )
 }
 
 function fail(message) {

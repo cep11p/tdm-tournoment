@@ -10,6 +10,17 @@ import {
 
 const API_PATH = '/api/v1/'
 
+function redactDiagnostic(text) {
+  return String(text ?? '')
+    .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
+    .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[redacted]')
+    .replace(/((?:set-)?cookie|authorization)\s*[:=]\s*[^\s;]+/gi, '$1=[redacted]')
+    .replace(
+      /([?&](?:code|access_token|refresh_token|id_token|password|code_verifier|session_state)=)[^&\s]*/gi,
+      '$1[redacted]',
+    )
+}
+
 /**
  * Respuestas >= 400 que la aplicación usa como parte de su contrato y maneja
  * sin error. Se registran como esperadas, pero no hacen fallar la prueba.
@@ -40,7 +51,7 @@ export function collectDiagnostics(page) {
   let armedHttpRejection = null
 
   page.on('pageerror', (error) => {
-    problems.push(`[pageerror] ${error.message}`)
+    problems.push(redactDiagnostic(`[pageerror] ${error.message}`))
   })
 
   page.on('console', (message) => {
@@ -63,15 +74,19 @@ export function collectDiagnostics(page) {
         return
       }
 
-      problems.push(`[console.error] ${text}`)
+      problems.push(redactDiagnostic(`[console.error] ${text}`))
     } else if (message.type() === 'warning' && text.includes('[Vue warn]: Unhandled error')) {
-      problems.push(`[vue] ${text.split('\n')[0]}`)
+      problems.push(redactDiagnostic(`[vue] ${text.split('\n')[0]}`))
     }
   })
 
   page.on('requestfailed', (request) => {
     if (request.url().includes(API_PATH)) {
-      problems.push(`[requestfailed] ${request.method()} ${request.url()} ${request.failure()?.errorText ?? ''}`.trim())
+      problems.push(
+        redactDiagnostic(
+          `[requestfailed] ${request.method()} ${request.url()} ${request.failure()?.errorText ?? ''}`.trim(),
+        ),
+      )
     }
   })
 
@@ -80,7 +95,7 @@ export function collectDiagnostics(page) {
       return
     }
 
-    const line = `[http ${response.status()}] ${response.request().method()} ${response.url()}`
+    const line = redactDiagnostic(`[http ${response.status()}] ${response.request().method()} ${response.url()}`)
     const path = new URL(response.url()).pathname
     const method = response.request().method()
 
