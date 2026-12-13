@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AppBackButton from '../../components/AppBackButton.vue'
 import PlayerForm from '../components/PlayerForm.vue'
 import PlayerService from '../services/PlayerService'
+import { playerFormInitialValues } from '../utils/playerFormInitialValues'
 
 const route = useRoute()
 const router = useRouter()
@@ -17,12 +18,7 @@ const isSubmitting = ref(false)
 const errors = ref({})
 const errorMessage = ref('')
 
-const initialValues = computed(() => ({
-  first_name: player.value?.first_name ?? '',
-  last_name: player.value?.last_name ?? '',
-  nickname: player.value?.nickname ?? '',
-  active: player.value?.active ?? true,
-}))
+const initialValues = computed(() => playerFormInitialValues(player.value))
 
 const loadPlayer = async () => {
   isLoading.value = true
