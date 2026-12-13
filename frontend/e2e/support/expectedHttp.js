@@ -47,3 +47,23 @@ export function isExpectedCloseConsole(rule, status, url) {
     return false
   }
 }
+
+export function matchArmedHttpRejection(rule, { method, status, path }) {
+  if (!rule || rule.consumed) {
+    return false
+  }
+
+  return rule.method === method && Number(rule.status) === Number(status) && rule.path === path
+}
+
+export function isExpectedArmedHttpConsole(rule, status, url) {
+  if (!rule || Number(status) !== Number(rule.status) || !url) {
+    return false
+  }
+
+  try {
+    return new URL(url).pathname === rule.path
+  } catch {
+    return false
+  }
+}

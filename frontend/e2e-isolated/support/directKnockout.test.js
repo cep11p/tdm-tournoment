@@ -3,9 +3,13 @@ import test from 'node:test'
 
 import {
   betterByName,
+  BYE_PLAYERS,
+  expectedByeClassification,
   expectedClassification,
   planFromSemifinals,
+  planFromThreePlayerBracket,
   PLAYERS,
+  seedOrderFromEntries,
 } from './directKnockout.js'
 
 test('el ganador es el nombre que queda primero, sin importar el lado', () => {
@@ -67,4 +71,76 @@ test('rechaza semifinales incompletas o con jugadores repetidos', () => {
       ['Carlos Perez', 'Pedro Ruiz'],
     ]),
   )
+})
+
+test('el orden de seeds sigue el id persistido, no el nombre', () => {
+  const seeds = seedOrderFromEntries([
+    { id: 30, display_name: 'Carlos Perez' },
+    { id: 10, display_name: 'Pedro Ruiz' },
+    { id: 20, display_name: 'Juan Gomez' },
+  ])
+
+  assert.deepEqual(seeds, ['Pedro Ruiz', 'Juan Gomez', 'Carlos Perez'])
+  assert.deepEqual(
+    seedOrderFromEntries([
+      { id: 1, display_name: 'Carlos Perez' },
+      { id: 2, display_name: 'Juan Gomez' },
+      { id: 3, display_name: 'Pedro Ruiz' },
+    ]),
+    BYE_PLAYERS,
+  )
+})
+
+test('el seed 1 recibe el BYE y la final enfrenta al beneficiario con el ganador restante', () => {
+  const plan = planFromThreePlayerBracket(['Carlos Perez', 'Juan Gomez', 'Pedro Ruiz'])
+
+  assert.equal(plan.byeBeneficiary, 'Carlos Perez')
+  assert.deepEqual(plan.opponents, ['Juan Gomez', 'Pedro Ruiz'])
+  assert.equal(plan.semifinal.winner, 'Juan Gomez')
+  assert.equal(plan.semifinal.loser, 'Pedro Ruiz')
+  assert.equal(plan.final.winner, 'Carlos Perez')
+  assert.equal(plan.final.loser, 'Juan Gomez')
+  assert.equal(plan.third, 'Pedro Ruiz')
+  assert.deepEqual(expectedByeClassification(plan), [
+    { display_name: 'Carlos Perez', position: 1, source: 'final' },
+    { display_name: 'Juan Gomez', position: 2, source: 'final' },
+    { display_name: 'Pedro Ruiz', position: 3 },
+  ])
+})
+
+test('el beneficiario del BYE depende del orden de inscripción, no de un nombre fijo', () => {
+  const plan = planFromThreePlayerBracket(['Pedro Ruiz', 'Carlos Perez', 'Juan Gomez'])
+
+  assert.equal(plan.byeBeneficiary, 'Pedro Ruiz')
+  assert.equal(plan.semifinal.winner, 'Carlos Perez')
+  assert.equal(plan.semifinal.loser, 'Juan Gomez')
+  assert.equal(plan.final.winner, 'Carlos Perez')
+  assert.equal(plan.final.loser, 'Pedro Ruiz')
+  assert.equal(plan.third, 'Juan Gomez')
+  assert.equal(expectedByeClassification(plan)[2].position, 3)
+})
+
+test('el plan de tres jugadores no depende del lado de la semifinal', () => {
+  const left = planFromThreePlayerBracket(['Juan Gomez', 'Pedro Ruiz', 'Carlos Perez'])
+  const right = planFromThreePlayerBracket(['Juan Gomez', 'Carlos Perez', 'Pedro Ruiz'])
+
+  assert.equal(left.byeBeneficiary, 'Juan Gomez')
+  assert.equal(right.byeBeneficiary, 'Juan Gomez')
+  assert.equal(left.semifinal.winner, right.semifinal.winner)
+  assert.equal(left.final.winner, right.final.winner)
+  assert.equal(left.final.loser, right.final.loser)
+  assert.equal(left.third, right.third)
+})
+
+test('rechaza seeds o inscripciones incompletas o repetidas', () => {
+  assert.throws(() => seedOrderFromEntries([{ id: 1, display_name: 'Carlos Perez' }]))
+  assert.throws(() =>
+    seedOrderFromEntries([
+      { id: 1, display_name: 'Carlos Perez' },
+      { id: 2, display_name: 'Carlos Perez' },
+      { id: 3, display_name: 'Pedro Ruiz' },
+    ]),
+  )
+  assert.throws(() => planFromThreePlayerBracket(['Carlos Perez', 'Juan Gomez']))
+  assert.throws(() => planFromThreePlayerBracket(['Carlos Perez', 'Juan Gomez', 'Carlos Perez']))
 })

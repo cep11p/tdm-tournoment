@@ -3,8 +3,10 @@ import test from 'node:test'
 
 import {
   closePathForTournament,
+  isExpectedArmedHttpConsole,
   isExpectedCloseConsole,
   matchArmedCloseRejection,
+  matchArmedHttpRejection,
   matchScopedExpectedHttp,
   tournamentIdFromClosePath,
 } from './expectedHttp.js'
@@ -109,6 +111,36 @@ test('un 422 de otro torneo o ya consumido no queda silenciado', () => {
       status: 422,
       path: '/api/v1/tournaments/17/close',
     }),
+    false,
+  )
+})
+
+test('el rechazo HTTP armado exige método, código y ruta', () => {
+  const armed = {
+    method: 'POST',
+    status: 422,
+    path: '/api/v1/players',
+    consumed: false,
+  }
+
+  assert.equal(
+    matchArmedHttpRejection(armed, { method: 'POST', status: 422, path: '/api/v1/players' }),
+    true,
+  )
+  assert.equal(
+    matchArmedHttpRejection(armed, { method: 'PATCH', status: 422, path: '/api/v1/players' }),
+    false,
+  )
+  assert.equal(
+    matchArmedHttpRejection({ ...armed, consumed: true }, { method: 'POST', status: 422, path: '/api/v1/players' }),
+    false,
+  )
+  assert.equal(
+    isExpectedArmedHttpConsole(armed, 422, 'http://localhost:8081/api/v1/players'),
+    true,
+  )
+  assert.equal(
+    isExpectedArmedHttpConsole(armed, 422, 'http://localhost:8081/api/v1/players/1'),
     false,
   )
 })

@@ -69,3 +69,60 @@ export function expectedClassification(plan) {
     },
   ]
 }
+
+/** Tres jugadores del seed demo para eliminación directa con un BYE. */
+export const BYE_PLAYERS = ['Carlos Perez', 'Juan Gomez', 'Pedro Ruiz']
+
+/**
+ * Orden de inscripción persistido: las entradas se siembran por id creciente.
+ */
+export function seedOrderFromEntries(entries) {
+  if (!Array.isArray(entries) || entries.length !== 3) {
+    throw new Error(`C2 espera 3 inscripciones. Llegaron ${entries?.length ?? 0}.`)
+  }
+
+  const ordered = [...entries].sort((left, right) => Number(left.id) - Number(right.id))
+  const names = ordered.map((entry) => entry.display_name)
+
+  if (names.some((name) => !name) || new Set(names).size !== 3) {
+    throw new Error('Las inscripciones de C2 tienen que ser 3 jugadores distintos.')
+  }
+
+  return names
+}
+
+/**
+ * Plan de una llave de 4 con tres jugadores.
+ * El seed 1 recibe el BYE; seeds 2 y 3 disputan la semifinal restante.
+ * En cada partido gana el nombre que queda primero en orden español.
+ */
+export function planFromThreePlayerBracket(seeds) {
+  if (!Array.isArray(seeds) || seeds.length !== 3) {
+    throw new Error(`C2 espera 3 seeds. Llegaron ${seeds?.length ?? 0}.`)
+  }
+
+  if (seeds.some((name) => !name) || new Set(seeds).size !== 3) {
+    throw new Error('Los seeds de C2 tienen que ser 3 jugadores distintos.')
+  }
+
+  const byeBeneficiary = seeds[0]
+  const opponents = [seeds[1], seeds[2]]
+  const semifinal = matchPlan(opponents[0], opponents[1])
+
+  return {
+    seeds: [...seeds],
+    byeBeneficiary,
+    opponents,
+    semifinal,
+    final: matchPlan(byeBeneficiary, semifinal.winner),
+    third: semifinal.loser,
+  }
+}
+
+export function expectedByeClassification(plan) {
+  return [
+    { display_name: plan.final.winner, position: 1, source: 'final' },
+    { display_name: plan.final.loser, position: 2, source: 'final' },
+    { display_name: plan.third, position: 3 },
+  ]
+}

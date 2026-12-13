@@ -2,8 +2,10 @@ import { test as base, expect } from '@playwright/test'
 
 import {
   closePathForTournament,
+  isExpectedArmedHttpConsole,
   isExpectedCloseConsole,
   matchArmedCloseRejection,
+  matchArmedHttpRejection,
 } from './expectedHttp.js'
 
 const API_PATH = '/api/v1/'
@@ -35,6 +37,7 @@ export function collectDiagnostics(page) {
   const expected = []
   const expectedCloseRejections = []
   let armedCloseRejection = null
+  let armedHttpRejection = null
 
   page.on('pageerror', (error) => {
     problems.push(`[pageerror] ${error.message}`)
@@ -53,6 +56,10 @@ export function collectDiagnostics(page) {
       }
 
       if (status && sourceUrl && isExpectedCloseConsole(armedCloseRejection, status, sourceUrl)) {
+        return
+      }
+
+      if (status && sourceUrl && isExpectedArmedHttpConsole(armedHttpRejection, status, sourceUrl)) {
         return
       }
 
@@ -98,6 +105,18 @@ export function collectDiagnostics(page) {
       return
     }
 
+    if (
+      matchArmedHttpRejection(armedHttpRejection, {
+        method,
+        status: response.status(),
+        path,
+      })
+    ) {
+      armedHttpRejection.consumed = true
+      expected.push(`${line} — esperado: ${armedHttpRejection.reason}`)
+      return
+    }
+
     const rule = expectedResponse(response.status(), response.url())
 
     if (rule) {
@@ -126,6 +145,27 @@ export function collectDiagnostics(page) {
         path: closePathForTournament(tournamentId),
         tournamentId: Number(tournamentId),
         attempt,
+        consumed: false,
+      }
+    },
+    allowExpectedHttpRejection({ method, status, path, reason }) {
+      if (typeof method !== 'string' || method === '') {
+        throw new Error('El rechazo HTTP esperado necesita un método.')
+      }
+
+      if (!Number.isInteger(Number(status)) || Number(status) < 400) {
+        throw new Error('El rechazo HTTP esperado necesita un código de error.')
+      }
+
+      if (typeof path !== 'string' || !path.startsWith('/')) {
+        throw new Error('El rechazo HTTP esperado necesita la ruta.')
+      }
+
+      armedHttpRejection = {
+        method,
+        status: Number(status),
+        path,
+        reason: reason ?? 'respuesta HTTP esperada',
         consumed: false,
       }
     },
