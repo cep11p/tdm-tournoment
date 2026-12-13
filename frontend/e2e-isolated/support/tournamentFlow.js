@@ -137,8 +137,41 @@ export async function confirmSinglesRegistration(dialog) {
   await expect(dialog).toBeHidden()
 }
 
+function competitionIdFromPage(page) {
+  const match = new URL(page.url()).pathname.match(/^\/competitions\/(\d+)\/?$/)
+
+  if (!match) {
+    throw new Error('La acreditación masiva necesita el detalle de la competencia.')
+  }
+
+  return match[1]
+}
+
+function isMarkAllPresentResponse(response, competitionId) {
+  if (response.request().method() !== 'POST') {
+    return false
+  }
+
+  try {
+    if (new URL(response.url()).pathname !== `/api/v1/competitions/${competitionId}/check-in/bulk`) {
+      return false
+    }
+
+    return response.request().postDataJSON()?.action === 'mark_all_present'
+  } catch {
+    return false
+  }
+}
+
 export async function markAllPresent(page) {
-  await page.getByRole('button', { name: 'Marcar todos presentes' }).click()
+  const competitionId = competitionIdFromPage(page)
+  const button = page.getByRole('button', { name: 'Marcar todos presentes' })
+  const completed = page.waitForResponse((response) => isMarkAllPresentResponse(response, competitionId))
+
+  await button.click()
+  expect((await completed).status()).toBe(200)
+  await expect(button).toBeEnabled()
+  await expect(page.getByText('Presente', { exact: true }).first()).toBeVisible()
 }
 
 export async function openGenerateGroupsDialog(page) {
