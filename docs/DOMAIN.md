@@ -224,7 +224,8 @@ Dejó de existir, también con el motor encendido: `games.playing_table_id`, `ga
 
 - El único camino válido para finalizar es `POST /api/v1/tournaments/{tournament}/close`.
 - El PATCH genérico **no** puede establecer `finished`.
-- Tras el cierre se bloquean mutaciones deportivas/estructurales; los datos descriptivos del torneo siguen editables.
+- Tras el cierre se bloquean mutaciones deportivas/estructurales; los datos descriptivos del torneo siguen editables (nombre, sede y fechas), sin enviar ni modificar el estado ni `closed_at`.
+- Tras el cierre no se puede editar una competencia, incluidos sus atributos descriptivos. La API expone `tournament_status` en la competencia para que la interfaz oculte esas acciones.
 - No hay reapertura en el MVP.
 
 Requisitos de cierre:

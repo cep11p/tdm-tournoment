@@ -10,6 +10,7 @@ import {
   DEFAULT_COMPETITION_FORM_VALUES,
 } from '../utils/buildCompetitionPayload'
 import {
+  canEditCompetition,
   isStructureEditable,
   structureLockReason,
 } from '../utils/competitionStructure'
@@ -45,6 +46,12 @@ const loadCompetition = async () => {
 
   try {
     const data = await CompetitionService.show(competitionId.value)
+
+    if (!canEditCompetition(data)) {
+      await router.replace(`/competitions/${competitionId.value}`)
+      return
+    }
+
     competition.value = data
   } catch (error) {
     loadError.value = extractApiErrorMessage(error, 'No se pudo cargar la competencia.')

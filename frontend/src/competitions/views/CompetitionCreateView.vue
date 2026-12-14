@@ -1,7 +1,8 @@
 <script setup>
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import TournamentService from '../../tournaments/services/TournamentService'
 import CompetitionForm from '../components/CompetitionForm.vue'
 import CompetitionService from '../services/CompetitionService'
 import { DEFAULT_COMPETITION_FORM_VALUES } from '../utils/buildCompetitionPayload'
@@ -13,6 +14,8 @@ const tournamentId = route.params.id
 const isSubmitting = ref(false)
 const errors = ref({})
 const errorMessage = ref('')
+const canCreate = ref(false)
+const isCheckingTournament = ref(true)
 
 const handleSubmit = async (payload) => {
   isSubmitting.value = true
@@ -34,6 +37,23 @@ const handleSubmit = async (payload) => {
 const handleCancel = () => {
   router.push(`/tournaments/${tournamentId}`)
 }
+
+onMounted(async () => {
+  try {
+    const tournament = await TournamentService.show(tournamentId)
+
+    if (tournament?.status === 'finished') {
+      await router.replace(`/tournaments/${tournamentId}`)
+      return
+    }
+
+    canCreate.value = true
+  } catch {
+    canCreate.value = true
+  } finally {
+    isCheckingTournament.value = false
+  }
+})
 </script>
 
 <template>
@@ -44,8 +64,10 @@ const handleCancel = () => {
 
     <p class="text-sm text-slate-600 dark:text-slate-300">Formulario inicial para crear una competencia.</p>
     <p v-if="errorMessage" class="text-sm text-red-600 dark:text-red-400">{{ errorMessage }}</p>
+    <p v-if="isCheckingTournament" class="text-sm text-slate-600 dark:text-slate-300">Cargando torneo...</p>
 
     <CompetitionForm
+      v-else-if="canCreate"
       mode="create"
       :initial-values="DEFAULT_COMPETITION_FORM_VALUES"
       :is-submitting="isSubmitting"

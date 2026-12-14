@@ -4,11 +4,11 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Competition\CreateCompetitionAction;
 use App\Actions\Competition\UpdateCompetitionAction;
+use App\Enums\TeamTieStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Competition\StoreCompetitionRequest;
 use App\Http\Requests\Competition\UpdateCompetitionRequest;
 use App\Http\Resources\Competition\CompetitionResource;
-use App\Enums\TeamTieStatus;
 use App\Models\Competition;
 use App\Models\Tournament;
 use Illuminate\Http\JsonResponse;
@@ -23,14 +23,15 @@ class CompetitionController extends Controller
             ->with('categoryModel:id,name,slug')
             ->withCount(['entries as registrations_count', 'games'])
             ->latest('id')
-            ->get();
+            ->get()
+            ->each(fn (Competition $competition) => $competition->setRelation('tournament', $tournament));
 
         return CompetitionResource::collection($competitions);
     }
 
     public function show(Competition $competition): CompetitionResource
     {
-        $competition->load('categoryModel:id,name,slug');
+        $competition->load(['categoryModel:id,name,slug', 'tournament:id,status']);
         $competition->load(['teamTieFormat.slots' => fn ($query) => $query->orderBy('slot_order')]);
         $competition->loadCount([
             'entries as registrations_count',
@@ -54,6 +55,7 @@ class CompetitionController extends Controller
 
         return (new CompetitionResource($competition->load([
             'categoryModel:id,name,slug',
+            'tournament:id,status',
             'teamTieFormat.slots' => fn ($query) => $query->orderBy('slot_order'),
         ])))
             ->response()
@@ -69,6 +71,7 @@ class CompetitionController extends Controller
             $updateCompetition($competition, $request->validated())
                 ->load([
                     'categoryModel:id,name,slug',
+                    'tournament:id,status',
                     'teamTieFormat.slots' => fn ($query) => $query->orderBy('slot_order'),
                 ])
         );

@@ -5,11 +5,12 @@ namespace App\Http\Resources\Competition;
 use App\Enums\CompetitionFormat;
 use App\Enums\CompetitionType;
 use App\Enums\ThirdPlaceMode;
+use App\Enums\TournamentStatus;
 use App\Http\Resources\TeamTie\TeamTieFormatResource;
+use App\Support\Competition\CompetitionEntryGuard;
 use App\Support\Competition\CompetitionResultResolver;
 use App\Support\Competition\CompetitionStatusResolver;
 use App\Support\Competition\CompetitionStructureGuard;
-use App\Support\Competition\CompetitionEntryGuard;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -36,6 +37,7 @@ class CompetitionResource extends JsonResource
         return [
             'id' => $this->id,
             'tournament_id' => $this->tournament_id,
+            'tournament_status' => $this->tournamentStatus(),
             'name' => $this->name,
             'category' => $this->category,
             'category_id' => $this->category_id,
@@ -86,5 +88,18 @@ class CompetitionResource extends JsonResource
             'created_at' => optional($this->created_at)->toISOString(),
             'updated_at' => optional($this->updated_at)->toISOString(),
         ];
+    }
+
+    private function tournamentStatus(): ?string
+    {
+        $this->resource->loadMissing('tournament:id,status');
+
+        $status = $this->tournament?->status;
+
+        if ($status instanceof TournamentStatus) {
+            return $status->value;
+        }
+
+        return $status !== null ? (string) $status : null;
     }
 }

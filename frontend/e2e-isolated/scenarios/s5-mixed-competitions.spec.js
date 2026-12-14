@@ -1211,11 +1211,13 @@ test('S5: convivencia operativa de múltiples competencias', async ({ page, diag
   await phase('persistencia', async () => {
     await openCompetition(page, tournamentId, SINGLES)
     await expectCompetitionStatus(page, 'Finalizada')
+    await expect(page.getByRole('button', { name: 'Editar competencia' })).toHaveCount(0)
     await expect(page.locator('article').filter({ hasText: '🏆 Campeón' })).toContainText('Carlos Perez')
     postCloseActions.push(...(await collectWriteActions(page, 'detalle singles')))
 
     await openCompetition(page, tournamentId, DOUBLES)
     await expectCompetitionStatus(page, 'Finalizada')
+    await expect(page.getByRole('button', { name: 'Editar competencia' })).toHaveCount(0)
     await expect(page.locator('article').filter({ hasText: '🏆 Campeón' })).toContainText(DOUBLES_CHAMPION)
     postCloseActions.push(...(await collectWriteActions(page, 'detalle dobles')))
     await openSection(page, /Fase de grupos/)
@@ -1225,6 +1227,7 @@ test('S5: convivencia operativa de múltiples competencias', async ({ page, diag
 
     await openCompetition(page, tournamentId, TEAMS_COMPETITION)
     await expectCompetitionStatus(page, 'Finalizada')
+    await expect(page.getByRole('button', { name: 'Editar competencia' })).toHaveCount(0)
     await expect(page.locator('article').filter({ hasText: '🏆 Campeón' })).toContainText('Andes')
     postCloseActions.push(...(await collectWriteActions(page, 'detalle equipos')))
     await openTeamsFinal(page)
@@ -1234,10 +1237,13 @@ test('S5: convivencia operativa de múltiples competencias', async ({ page, diag
 
     await openCompetition(page, tournamentId, EMPTY)
     await expectCompetitionStatus(page, 'Sin grupos')
+    await expect(page.getByRole('button', { name: 'Editar competencia' })).toHaveCount(0)
     await expect(page.getByText('No hay partidos generados')).toBeVisible()
     postCloseActions.push(...(await collectWriteActions(page, 'detalle sin actividad')))
 
     await goToTournament(page, tournamentId)
+    await expect(page.getByRole('button', { name: 'Editar competencia' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Editar', exact: true })).toHaveCount(0)
     postCloseActions.push(...(await collectWriteActions(page, 'detalle del torneo')))
     await expect(competitionRow(page, EMPTY)).toContainText('Sin actividad')
     await expect(competitionRow(page, EMPTY)).toContainText('Sin grupos')

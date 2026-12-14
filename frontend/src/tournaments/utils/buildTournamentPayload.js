@@ -1,9 +1,9 @@
-export function buildTournamentPayload(form) {
+export function buildTournamentPayload(form, { includeStatus = true } = {}) {
   return {
     name: form.name,
     location: form.location,
     start_date: form.start_date,
     ...(form.end_date ? { end_date: form.end_date } : {}),
-    ...(form.status ? { status: form.status } : {}),
+    ...(includeStatus && form.status ? { status: form.status } : {}),
   }
 }

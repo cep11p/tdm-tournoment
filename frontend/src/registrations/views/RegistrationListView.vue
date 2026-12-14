@@ -8,6 +8,7 @@ import { usePermissions } from '../../composables/usePermissions'
 import CompetitionService from '../../competitions/services/CompetitionService'
 import {
   isRegistrationsEditable,
+  isTournamentFinished,
   registrationsLockReason,
 } from '../../competitions/utils/competitionStructure'
 import {
@@ -42,9 +43,17 @@ const registeredMemberIds = computed(() => collectRegisteredMemberIds(registrati
 
 const competitionCategorySlug = computed(() => resolveCompetitionCategorySlug(competition.value))
 
-const registrationsEditable = computed(() => isRegistrationsEditable(competition.value))
+const registrationsEditable = computed(
+  () => isRegistrationsEditable(competition.value) && !isTournamentFinished(competition.value),
+)
 
-const registrationsLockMessage = computed(() => registrationsLockReason(competition.value))
+const registrationsLockMessage = computed(() => {
+  if (isTournamentFinished(competition.value)) {
+    return 'No se pueden modificar las inscripciones porque el torneo está finalizado.'
+  }
+
+  return registrationsLockReason(competition.value)
+})
 
 const pageTitle = computed(() => {
   const name = competition.value?.name || `Competencia #${competitionId.value}`

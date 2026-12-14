@@ -72,6 +72,7 @@ const COMPETITION_DESCRIPTIVE = 'Singles C4 descriptiva'
 const LOCATION_CREATED = DEFAULT_LOCATION
 const LOCATION_EDITED = 'Sede C4'
 const LOCATION_CLOSED = 'Sede C4 cerrada'
+const END_DATE_CLOSED = '2026-12-20'
 const STRUCTURE_LOCK_MESSAGE =
   'No se puede modificar la estructura de la competencia porque ya tiene partidos iniciados o finalizados.'
 const TOURNAMENT_LOCK_MESSAGE =
@@ -618,25 +619,38 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     )
 
     const beforeDescriptive = await tournamentSnapshot(tournamentId)
-    const updated = await apiRequest(page, {
-      method: 'PATCH',
-      path: `/tournaments/${tournamentId}`,
-      data: { name: TOURNAMENT_CLOSED, location: LOCATION_CLOSED },
-      expectedStatus: 200,
-    })
-    const body = updated.body?.data ?? updated.body
-    expect(body.name).toBe(TOURNAMENT_CLOSED)
-    expect(body.location).toBe(LOCATION_CLOSED)
-    expect(body.status).toBe('finished')
-    expect(body.closed_at).toBe(beforeDescriptive.closed_at)
-    expect(body.closed_at).toBe(closedAt)
+    const dialog = await openEditTournament(page, tournamentName)
+    await expect(dialog.locator('#tournament-status')).toHaveCount(0)
+    await dialog.locator('#tournament-name').fill(TOURNAMENT_CLOSED)
+    await dialog.locator('#tournament-location').fill(LOCATION_CLOSED)
+    await dialog.locator('#tournament-end-date').fill(END_DATE_CLOSED)
+    await saveTournamentEdit(dialog)
+    await expect(page.getByText('Torneo actualizado correctamente.')).toBeVisible()
 
     tournamentName = TOURNAMENT_CLOSED
+    await expect(page.getByRole('heading', { name: tournamentName, exact: true })).toBeVisible()
+    await expect(page.getByText(LOCATION_CLOSED, { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Editar competencia' })).toHaveCount(0)
+    await expect(competitionRow(page, competitionName).getByRole('button', { name: 'Editar competencia' })).toHaveCount(0)
+    await expect(competitionRow(page, competitionName).getByRole('button', { name: 'Editar', exact: true })).toHaveCount(0)
+
     const persisted = await tournamentSnapshot(tournamentId)
     expect(persisted.name).toBe(TOURNAMENT_CLOSED)
     expect(persisted.location).toBe(LOCATION_CLOSED)
+    expect(persisted.end_date).toBe(END_DATE_CLOSED)
     expect(persisted.status).toBe('finished')
+    expect(persisted.closed_at).toBe(beforeDescriptive.closed_at)
     expect(persisted.closed_at).toBe(closedAt)
+
+    const rejectedStatus = await apiRequest(page, {
+      method: 'PATCH',
+      path: `/tournaments/${tournamentId}`,
+      data: { status: 'in_progress' },
+      expectedStatus: 422,
+    })
+    expect(rejectedStatus.body?.errors?.status?.[0]).toBeTruthy()
+    expect((await tournamentSnapshot(tournamentId)).status).toBe('finished')
+    expect((await tournamentSnapshot(tournamentId)).closed_at).toBe(closedAt)
 
     const resolved = await tournamentByName(tournamentName)
     expect(resolved.id).toBe(tournamentId)
@@ -661,6 +675,7 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     await openCompetitionByName(page, competitionName)
     await expect(page.getByRole('heading', { name: competitionName, exact: true })).toBeVisible()
     await expect(page.getByText('Finalizada', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Editar competencia' })).toHaveCount(0)
     await openCompetitionConfig(page)
     await expect(summaryValue(page, 'Nombre')).toHaveText(COMPETITION_DESCRIPTIVE)
     await expect(summaryValue(page, 'Puntos por set')).toHaveText('11')
@@ -685,6 +700,7 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     const persistedTournament = await tournamentSnapshot(tournamentId)
     expect(persistedTournament.name).toBe(TOURNAMENT_CLOSED)
     expect(persistedTournament.location).toBe(LOCATION_CLOSED)
+    expect(persistedTournament.end_date).toBe(END_DATE_CLOSED)
     expect(persistedTournament.status).toBe('finished')
     expect(persistedTournament.closed_at).toBe(closedAt)
 

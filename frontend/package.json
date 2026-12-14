@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test:print": "node --test src/groups/utils/groupPrint.test.js src/competitions/utils/canPrintCompetitionGroups.test.js",
     "test:players": "node --test src/players/utils/playerFormInitialValues.test.js",
+    "test:tournament-edit": "node --test src/tournaments/utils/buildTournamentPayload.test.js src/competitions/utils/competitionStructure.test.js",
     "test:group-nav": "node --test src/groups/utils/groupResultNavigation.test.js",
     "test:pair-selection": "node --test src/registrations/utils/pairSelection.test.js",
     "test:late-group-mutation": "node --test src/groups/utils/lateGroupMutation.test.js src/groups/utils/canChangeGroupEntryStatus.test.js src/groups/utils/missingTeamTies.test.js",

@@ -9,6 +9,7 @@ import {
   DEFAULT_COMPETITION_FORM_VALUES,
 } from '../utils/buildCompetitionPayload'
 import {
+  canEditCompetition,
   isStructureEditable,
   structureLockReason,
 } from '../utils/competitionStructure'
@@ -65,6 +66,10 @@ const initialValues = computed(() => {
 
 const structureEditable = computed(() =>
   props.mode === 'create' ? true : isStructureEditable(resolvedCompetition.value),
+)
+
+const tournamentFinished = computed(
+  () => props.mode === 'edit' && !canEditCompetition(resolvedCompetition.value),
 )
 
 const lockReason = computed(() => {
@@ -185,6 +190,13 @@ watch(
   >
     <p v-if="isLoading" class="text-slate-600 dark:text-slate-300">Cargando competencia...</p>
     <p v-else-if="loadError" class="text-red-600 dark:text-red-400">{{ loadError }}</p>
+
+    <p
+      v-else-if="tournamentFinished"
+      class="text-sm text-slate-600 dark:text-slate-300"
+    >
+      Esta competencia no se puede editar porque el torneo está finalizado.
+    </p>
 
     <template v-else>
       <p v-if="errorMessage" class="text-red-600 dark:text-red-400">{{ errorMessage }}</p>

@@ -722,6 +722,7 @@ test('S4: equipos con grupos y eliminación directa posterior', async ({ page, d
   await phase('persistencia', async () => {
     await openCompetitionByName(page, COMPETITION)
     await expect(page.getByText('Finalizada', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Editar competencia' })).toHaveCount(0)
     await expect(page.locator('article').filter({ hasText: '🏆 Campeón' })).toContainText(plan.final.winner)
     await expect(page.locator('article').filter({ hasText: 'Subcampeón' })).toContainText(plan.final.loser)
     postCloseActions.push(...(await collectWriteActions(page, 'detalle de competencia')))

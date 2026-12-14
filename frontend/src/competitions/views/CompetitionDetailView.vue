@@ -60,8 +60,10 @@ import CompetitionParticipantsModal from '../components/CompetitionParticipantsM
 import CompetitionPodiumSummary from '../components/CompetitionPodiumSummary.vue'
 import CompetitionService from '../services/CompetitionService'
 import {
+  canEditCompetition,
   isRegistrationsEditable,
   isStructureEditable,
+  isTournamentFinished,
   registrationsLockReason,
   structureLockReason,
 } from '../utils/competitionStructure'
@@ -74,6 +76,12 @@ const route = useRoute()
 const router = useRouter()
 const { can } = usePermissions()
 const canManageCompetitions = computed(() => can('competitions.manage'))
+const canEditCurrentCompetition = computed(
+  () =>
+    Boolean(competition.value) &&
+    canManageCompetitions.value &&
+    canEditCompetition(competition.value),
+)
 const canManageGroups = computed(() => can('groups.manage'))
 const canRegenerateGroups = computed(() => can('groups.regenerate'))
 const canManageRegistrations = computed(() => can('registrations.manage'))
@@ -149,9 +157,17 @@ const competitionStructureEditable = computed(() => isStructureEditable(competit
 
 const competitionStructureLockReason = computed(() => structureLockReason(competition.value))
 
-const registrationsEditable = computed(() => isRegistrationsEditable(competition.value))
+const registrationsEditable = computed(
+  () => isRegistrationsEditable(competition.value) && !isTournamentFinished(competition.value),
+)
 
-const registrationsLockMessage = computed(() => registrationsLockReason(competition.value))
+const registrationsLockMessage = computed(() => {
+  if (isTournamentFinished(competition.value)) {
+    return 'No se pueden modificar las inscripciones porque el torneo está finalizado.'
+  }
+
+  return registrationsLockReason(competition.value)
+})
 
 const canGenerateRandomGroups = computed(
   () =>
@@ -985,7 +1001,7 @@ const handleEditCompetitionSaved = async () => {
       </h1>
       <div class="flex items-center gap-3">
         <button
-          v-if="canManageCompetitions"
+          v-if="canEditCurrentCompetition"
           type="button"
           class="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
           @click="openEditCompetitionModal"
