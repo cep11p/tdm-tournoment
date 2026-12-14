@@ -39,7 +39,7 @@ import {
   openTournamentByName,
   tournamentRow,
 } from '../support/navigation.js'
-import { fillSets, lockedOpeningTally } from '../support/recordSet.js'
+import { lockedOpeningTally } from '../support/recordSet.js'
 import {
   closeRecordedGroupResult,
   openBracketResult,
@@ -445,42 +445,21 @@ async function playTeamRubber(page, { slot, winner, split }) {
 
   const dialog = resultDialog(page)
   await expect(dialog).toBeVisible()
+  await expect(dialog.getByText('Mejor de 3 · gana con 2 sets')).toBeVisible()
 
-  if ((await dialog.getByText('Mejor de 3 · gana con 2 sets').count()) > 0) {
-    if (split) {
-      await saveSplitOpening(dialog, winner)
-      await expect(dialog).toBeHidden()
-      await expect(card).toContainText('En juego')
-      await openScopedResult(card)
-      await expect(dialog).toBeVisible()
-      await saveSplitDecider(dialog, winner)
-    } else {
-      await saveStraightSets(dialog, winner)
-    }
-
+  if (split) {
+    await saveSplitOpening(dialog, winner)
     await expect(dialog).toBeHidden()
-    await expect(card).toContainText('Finalizado')
-    return 3
+    await expect(card).toContainText('En juego')
+    await openScopedResult(card)
+    await expect(dialog).toBeVisible()
+    await saveSplitDecider(dialog, winner)
+  } else {
+    await saveStraightSets(dialog, winner)
   }
 
-  await expect(dialog.getByText('Mejor de 5 · gana con 3 sets')).toBeVisible()
-  const sets = split
-    ? [
-        { winnerPoints: 11, loserPoints: 5, winner },
-        { winnerPoints: 5, loserPoints: 11, winner },
-        { winnerPoints: 11, loserPoints: 5, winner },
-        { winnerPoints: 11, loserPoints: 5, winner },
-      ]
-    : [
-        { winnerPoints: 11, loserPoints: 5, winner },
-        { winnerPoints: 11, loserPoints: 5, winner },
-        { winnerPoints: 11, loserPoints: 5, winner },
-      ]
-  await fillSets(dialog, sets)
-  await dialog.getByRole('button', { name: 'Guardar resultado' }).click()
   await expect(dialog).toBeHidden()
   await expect(card).toContainText('Finalizado')
-  return 5
 }
 
 test('S5: convivencia operativa de múltiples competencias', async ({ page, diagnostics }) => {
@@ -490,7 +469,6 @@ test('S5: convivencia operativa de múltiples competencias', async ({ page, diag
   let tournamentId = null
   let singlesPlan = null
   let doublesPlan = null
-  let teamRubberBestOf = null
   let doublesGroups = {}
   let beforeCloseStandings = {}
   const postCloseActions = []
@@ -969,20 +947,20 @@ test('S5: convivencia operativa de múltiples competencias', async ({ page, diag
 
     const teamState = await readTeamCompetitionState(TOURNAMENT, TEAMS_COMPETITION)
     expect(teamState.competition.format_name).toBe('Copa 5')
+    expect(teamState.competition.final_best_of).toBe(3)
     expect(teamState.entries).toHaveLength(2)
     expect(teamState.team_ties).toHaveLength(1)
+    for (const rubber of teamState.team_ties[0].rubbers) {
+      expect(rubber.best_of).toBe(3)
+      expect(rubber.sets_to_win).toBe(2)
+    }
   })
 
   await phase('primer partido de equipos', async () => {
     const before = await readAllStates()
     await openCompetition(page, tournamentId, TEAMS_COMPETITION)
     await openTeamsFinal(page)
-    teamRubberBestOf = await playTeamRubber(page, { slot: 1, winner: 'Andes', split: false })
-    if (teamRubberBestOf === 5) {
-      console.error(
-        'S5 hallazgo: los partidos de equipos en eliminación directa se materializan a mejor de 5 porque el formulario envía group_stage_best_of 5.',
-      )
-    }
+    await playTeamRubber(page, { slot: 1, winner: 'Andes', split: false })
     await expect(page.locator('main header').getByText('En curso', { exact: true })).toBeVisible()
     await expectTieScore(page, 'Andes', 'Norte', 1, 0)
     await expect(rubberCard(page, 1)).toContainText('Finalizado')
@@ -993,7 +971,9 @@ test('S5: convivencia operativa de múltiples competencias', async ({ page, diag
     expect(tie.status).toBe('in_progress')
     expect(tie.winner).toBeNull()
     expect(tie.rubbers.find((rubber) => rubber.slot_order === 1).status).toBe('finished')
-    expect(tie.rubbers.find((rubber) => rubber.slot_order === 1).sets_count).toBe(teamRubberBestOf === 5 ? 3 : 2)
+    expect(tie.rubbers.find((rubber) => rubber.slot_order === 1).sets_count).toBe(2)
+    expect(tie.rubbers.find((rubber) => rubber.slot_order === 1).best_of).toBe(3)
+    expect(tie.rubbers.find((rubber) => rubber.slot_order === 1).sets_to_win).toBe(2)
     expect(sortedNames(lineupOf(tie, 'Andes', 1))).toEqual(sortedNames(lineupFor('Andes', 1)))
     expect(sortedNames(lineupOf(tie, 'Norte', 1))).toEqual(sortedNames(lineupFor('Norte', 1)))
     expect(tie.rubbers.find((rubber) => rubber.slot_order === 2).status).toBe('pending')
@@ -1104,9 +1084,9 @@ test('S5: convivencia operativa de múltiples competencias', async ({ page, diag
     await expectTieScore(page, 'Andes', 'Norte', 1, 0)
     await expect(rubberCard(page, 1)).toContainText('Finalizado')
 
-    expect(await playTeamRubber(page, { slot: 2, winner: 'Andes', split: true })).toBe(teamRubberBestOf)
+    await playTeamRubber(page, { slot: 2, winner: 'Andes', split: true })
     await expectTieScore(page, 'Andes', 'Norte', 2, 0)
-    expect(await playTeamRubber(page, { slot: 3, winner: 'Andes', split: false })).toBe(teamRubberBestOf)
+    await playTeamRubber(page, { slot: 3, winner: 'Andes', split: false })
 
     await expect(page.locator('main header').getByText('Finalizado', { exact: true })).toBeVisible()
     await expect(page.getByText('Ganador: Andes')).toBeVisible()
@@ -1139,9 +1119,15 @@ test('S5: convivencia operativa de múltiples competencias', async ({ page, diag
     expect(tie.status).toBe('finished')
     expect(tie.winner).toBe('Andes')
     expect(tie.score.entry1 + tie.score.entry2).toBe(3)
-    expect(tie.rubbers.find((rubber) => rubber.slot_order === 1).sets_count).toBe(teamRubberBestOf === 5 ? 3 : 2)
-    expect(tie.rubbers.find((rubber) => rubber.slot_order === 2).sets_count).toBe(teamRubberBestOf === 5 ? 4 : 3)
-    expect(tie.rubbers.find((rubber) => rubber.slot_order === 3).sets_count).toBe(teamRubberBestOf === 5 ? 3 : 2)
+    expect(tie.rubbers.find((rubber) => rubber.slot_order === 1).sets_count).toBe(2)
+    expect(tie.rubbers.find((rubber) => rubber.slot_order === 2).sets_count).toBe(3)
+    expect(tie.rubbers.find((rubber) => rubber.slot_order === 3).sets_count).toBe(2)
+    expect(tie.rubbers.find((rubber) => rubber.slot_order === 1).best_of).toBe(3)
+    expect(tie.rubbers.find((rubber) => rubber.slot_order === 1).sets_to_win).toBe(2)
+    expect(tie.rubbers.find((rubber) => rubber.slot_order === 2).best_of).toBe(3)
+    expect(tie.rubbers.find((rubber) => rubber.slot_order === 2).sets_to_win).toBe(2)
+    expect(tie.rubbers.find((rubber) => rubber.slot_order === 3).best_of).toBe(3)
+    expect(tie.rubbers.find((rubber) => rubber.slot_order === 3).sets_to_win).toBe(2)
     expect(tie.rubbers.find((rubber) => rubber.slot_order === 4).status).toBe('not_needed')
     expect(tie.rubbers.find((rubber) => rubber.slot_order === 4).sets).toEqual([])
     expect(tie.rubbers.find((rubber) => rubber.slot_order === 5).status).toBe('not_needed')

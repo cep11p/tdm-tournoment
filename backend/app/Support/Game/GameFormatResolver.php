@@ -4,6 +4,7 @@ namespace App\Support\Game;
 
 use App\Enums\BracketGamePurpose;
 use App\Models\Competition;
+use App\Models\TeamTie;
 use Illuminate\Validation\ValidationException;
 
 final class GameFormatResolver
@@ -29,6 +30,29 @@ final class GameFormatResolver
         };
 
         return self::fromBestOf($bestOf);
+    }
+
+    /**
+     * @return array{best_of: int, sets_to_win: int}
+     */
+    public static function resolveForTeamTie(TeamTie $teamTie): array
+    {
+        $teamTie->loadMissing('competition');
+        $competition = $teamTie->competition;
+
+        if ($teamTie->group_id !== null) {
+            return self::resolveForGroup($competition);
+        }
+
+        $purpose = $teamTie->bracket_purpose instanceof BracketGamePurpose
+            ? $teamTie->bracket_purpose
+            : BracketGamePurpose::from((string) ($teamTie->bracket_purpose ?? BracketGamePurpose::Main->value));
+
+        if ($purpose === BracketGamePurpose::ThirdPlace) {
+            return self::resolveForBracketPurpose($competition, BracketGamePurpose::ThirdPlace);
+        }
+
+        return self::resolveForBracketRound($competition, (string) $teamTie->round);
     }
 
     /**

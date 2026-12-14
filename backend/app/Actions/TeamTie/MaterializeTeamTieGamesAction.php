@@ -6,6 +6,7 @@ use App\Actions\Game\CreateGameAction;
 use App\Models\TeamTie;
 use App\Models\TeamTieFormat;
 use App\Models\TeamTieGame;
+use App\Support\Game\GameFormatResolver;
 use Illuminate\Support\Collection;
 
 final class MaterializeTeamTieGamesAction
@@ -30,6 +31,7 @@ final class MaterializeTeamTieGamesAction
         }
 
         $created = collect();
+        $matchFormat = GameFormatResolver::resolveForTeamTie($teamTie);
 
         foreach ($format->slots->sortBy('slot_order')->values() as $slot) {
             $game = ($this->createGame)([
@@ -44,6 +46,8 @@ final class MaterializeTeamTieGamesAction
                 'group_match' => null,
                 'bracket_round' => null,
                 'bracket_match' => null,
+                'best_of' => $matchFormat['best_of'],
+                'sets_to_win' => $matchFormat['sets_to_win'],
             ]);
 
             $created->push(TeamTieGame::query()->create([

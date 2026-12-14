@@ -301,6 +301,8 @@ Mapeo de ronda eliminatoria → campo de competencia:
 | Final | `final_best_of` |
 | Tercer puesto (`playoff`) | `semifinal_best_of` |
 
+En competencias por equipos, cada partido interno congela `best_of` y `sets_to_win` según la fase deportiva del `TeamTie` padre (grupos, ronda eliminatoria, semifinal, final o tercer puesto). Ese formato de sets es independiente de `TeamTieFormat` y de `victories_required`, que solo definen cuántos partidos internos hay y cuántos debe ganar un equipo para llevarse el enfrentamiento.
+
 `sets_to_win` a nivel competencia es **legacy**: la columna permanece en base de datos (NOT NULL) pero no forma parte de la API ni del formulario. Al crear una competencia, el sistema la rellena internamente como `intdiv(group_stage_best_of, 2) + 1`. La regla efectiva del partido vive en el snapshot de `Game` (`best_of`, `sets_to_win`). Solo `RecordGameSetAction` consulta `Competition.sets_to_win` como fallback para partidos legacy sin snapshot.
 
 No se puede cambiar el formato por fase si la competencia ya tiene partidos generados.
@@ -724,7 +726,7 @@ Representa un enfrentamiento entre dos equipos (`CompetitionEntry` de una compet
 | bracket_round / bracket_match / bracket_purpose / round | | Posición en la llave (mismo esquema que `Game`). |
 | finished_at        | timestamp | Nullable. |
 
-Al crearse, el enfrentamiento genera un `TeamTieGame` (con su `Game`) por cada slot del formato.
+Al crearse, el enfrentamiento genera un `TeamTieGame` (con su `Game`) por cada slot del formato. Cada partido interno congela el formato de sets de la fase del enfrentamiento: `group_stage_best_of` en grupos, `knockout_stage_best_of` en rondas eliminatorias tempranas y play-in, `semifinal_best_of` en semifinal y tercer puesto, y `final_best_of` en la final. La rematerialización posterior (por ejemplo, al corregir un resultado y recrear los partidos del enfrentamiento destino) vuelve a resolver ese formato según la fase vigente del `TeamTie`.
 
 Resultado:
 
@@ -746,7 +748,7 @@ Representa un partido dentro de un enfrentamiento por equipos (un slot del forma
 |-------------|--------|-------------|
 | id          | bigint | Identificador único. |
 | team_tie_id | bigint | FK a TeamTie. |
-| game_id     | bigint | FK única a `Game`: cada partido interno es un `Game` (con `entry1_id`/`entry2_id` del enfrentamiento) y se juega y registra con las mismas reglas de sets. |
+| game_id     | bigint | FK única a `Game`: cada partido interno es un `Game` (con `entry1_id`/`entry2_id` del enfrentamiento) y se juega y registra con las mismas reglas de sets. Al materializarse, congela `best_of` y `sets_to_win` según la fase deportiva del `TeamTie` padre. |
 | slot_order  | int    | Orden dentro del enfrentamiento. Único por enfrentamiento. |
 | modality    | enum   | `singles` o `doubles`. |
 
