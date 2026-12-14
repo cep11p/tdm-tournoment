@@ -2,7 +2,13 @@ import { loginAs } from './support/auth'
 import { requireData } from './support/data'
 import { expect, isApiGet, test } from './support/diagnostics'
 import { expectedTableAllocation, requireCapability } from './support/mode'
-import { openAllocatableGroup, openDemoTournament, openDemoTournamentFromApp, spaGo } from './support/navigation'
+import {
+  openAllocatableGroup,
+  openDemoTournament,
+  openDemoTournamentFromApp,
+  openTournamentTablesCatalog,
+  spaGo,
+} from './support/navigation'
 import { organizerCredentials } from './support/env'
 import { trackApiRequests } from './support/traffic'
 
@@ -100,6 +106,7 @@ test('deshabilitado: el detalle del torneo no ofrece ni consulta la asignación'
   expect(catalog.length, 'el torneo demo debe tener mesas configuradas').toBeGreaterThan(0)
   await expect(page.getByRole('heading', { name: 'Competencias' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Mesas del torneo' })).toBeVisible()
+  await openTournamentTablesCatalog(page)
   await expect(page.getByTestId('catalog-table-name').first()).toBeVisible()
   await expect(page.getByRole('link', { name: 'Ver mesas en juego' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Ir a Mesas en juego' })).toHaveCount(0)

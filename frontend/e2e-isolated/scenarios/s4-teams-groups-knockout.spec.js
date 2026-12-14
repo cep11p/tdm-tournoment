@@ -408,6 +408,10 @@ async function collectWriteActions(page, surface) {
 
     const label = ((await button.innerText()) || (await button.getAttribute('aria-label')) || '').trim()
 
+    if ((await button.getAttribute('aria-expanded')) !== null) {
+      continue
+    }
+
     if (
       !label ||
       ignored.has(label) ||

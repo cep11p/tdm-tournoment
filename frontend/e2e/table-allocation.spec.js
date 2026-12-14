@@ -1,7 +1,7 @@
 import { requireData } from './support/data'
 import { expect, isApiGet, test } from './support/diagnostics'
 import { requireCapability } from './support/mode'
-import { openDemoTournament } from './support/navigation'
+import { openDemoTournament, openTournamentTablesCatalog } from './support/navigation'
 
 /**
  * Mesas del torneo demo: catálogo, «Mesas en juego» y panel «Mesa del grupo».
@@ -38,6 +38,7 @@ test('las mesas del catálogo aparecen en «Mesas en juego» con su estado y con
   expect(catalog.length, 'el torneo demo debe tener mesas configuradas').toBeGreaterThan(0)
 
   const catalogNames = catalog.map((table) => table.display_name)
+  await openTournamentTablesCatalog(page)
   await expect(page.getByTestId('catalog-table-name')).toHaveText(catalogNames)
 
   // 5-6. «Mesas en juego»: las mismas mesas, en el mismo orden.

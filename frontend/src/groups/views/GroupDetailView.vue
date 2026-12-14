@@ -1,10 +1,16 @@
 <script setup>
-import { ChartBarIcon, ChevronDownIcon, PlusIcon, PrinterIcon } from '@heroicons/vue/24/outline'
+import { ChartBarIcon, ChevronDownIcon, PlusIcon, PrinterIcon, UserGroupIcon } from '@heroicons/vue/24/outline'
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 import AppBackButton from '../../components/AppBackButton.vue'
 import AppBreadcrumbs from '../../components/AppBreadcrumbs.vue'
+import CollapsibleSection from '../../shared/components/CollapsibleSection.vue'
+import {
+  readSectionPreference,
+  resolveSectionOpen,
+  writeSectionPreference,
+} from '../../shared/utils/sectionOpenState'
 import { canUseTableAllocation } from '../../auth/capabilities'
 import { useCapabilities } from '../../composables/useCapabilities'
 import { usePermissions } from '../../composables/usePermissions'
@@ -33,6 +39,12 @@ import {
 import StandingService from '../../standings/services/StandingService'
 import GroupStandingsTable from '../../standings/components/GroupStandingsTable.vue'
 import { buildGroupStandingRows } from '../../standings/utils/buildGroupStandingRows'
+import {
+  countQualifiedStandings,
+  defaultGroupMembersOpen,
+  groupMembersContext,
+  groupMembersSummary,
+} from '../utils/groupMembersSection'
 import GroupPlayerStatusModal from '../components/GroupPlayerStatusModal.vue'
 import GroupTableStatusPanel from '../components/GroupTableStatusPanel.vue'
 import AssignGroupEntryModal from '../components/AssignGroupEntryModal.vue'
@@ -351,6 +363,65 @@ const groupPlayersCountLabel = computed(() => {
   return `${count} ${label}`
 })
 
+const membersSectionOpen = ref(true)
+const membersSectionContext = ref(null)
+
+const membersHaveCriticalTiebreak = computed(
+  () =>
+    !standingsMeta.value?.standings_are_provisional &&
+    (Boolean(standingsMeta.value?.requires_manual_tiebreak) ||
+      (standingsMeta.value?.stale_manual_tiebreaks?.length ?? 0) > 0),
+)
+
+const membersHaveStaleTiebreaks = computed(
+  () =>
+    !standingsMeta.value?.standings_are_provisional &&
+    (standingsMeta.value?.stale_manual_tiebreaks?.length ?? 0) > 0,
+)
+
+const membersSummary = computed(() =>
+  groupMembersSummary({
+    countLabel: groupPlayersCountLabel.value,
+    qualifiedCount: countQualifiedStandings(standingRows.value),
+    showQualified: standingRows.value.length > 0 && !isTeam.value,
+  }),
+)
+
+const currentMembersContext = () =>
+  groupMembersContext({
+    hasStandings: standings.value.length > 0,
+    requiresManualTiebreak: Boolean(standingsMeta.value?.requires_manual_tiebreak) &&
+      !standingsMeta.value?.standings_are_provisional,
+    hasStaleManualTiebreaks: membersHaveStaleTiebreaks.value,
+  })
+
+const applyMembersSectionState = ({ preserveIfSameContext = false } = {}) => {
+  const context = currentMembersContext()
+
+  if (preserveIfSameContext && membersSectionContext.value === context) {
+    return
+  }
+
+  membersSectionOpen.value = resolveSectionOpen({
+    stored: readSectionPreference('group', groupId.value, 'members'),
+    context,
+    defaultOpen: defaultGroupMembersOpen(),
+    forceOpen: membersHaveCriticalTiebreak.value,
+  })
+  membersSectionContext.value = context
+}
+
+const toggleMembersSection = () => {
+  membersSectionOpen.value = !membersSectionOpen.value
+  writeSectionPreference(
+    'group',
+    groupId.value,
+    'members',
+    membersSectionOpen.value,
+    currentMembersContext(),
+  )
+}
+
 const groupEntryDisplayName = (groupPlayer) =>
   groupPlayer?.display_name ||
   (groupPlayer?.player?.id
@@ -389,6 +460,7 @@ const loadStandings = async ({ silent = false } = {}) => {
     if (!silent) {
       isLoadingStandings.value = false
     }
+    applyMembersSectionState({ preserveIfSameContext: true })
   }
 }
 
@@ -1260,6 +1332,21 @@ onMounted(async () => {
     loadCompetitionGroups(),
     loadRegistrations(),
   ])
+  applyMembersSectionState()
+})
+
+watch(groupId, async () => {
+  membersSectionContext.value = null
+  membersSectionOpen.value = defaultGroupMembersOpen()
+  await loadCompetition()
+  await Promise.all([
+    loadGroupPlayers(),
+    loadStandings(),
+    loadGroupSchedule(),
+    loadCompetitionGroups(),
+    loadRegistrations(),
+  ])
+  applyMembersSectionState()
 })
 </script>
 
@@ -1337,23 +1424,28 @@ onMounted(async () => {
       {{ compositionLockMessage }}
     </p>
 
-    <div class="overflow-hidden rounded-md border border-slate-200 bg-white text-sm dark:border-slate-700 dark:bg-slate-900">
-      <div class="flex items-start justify-between gap-3 px-4 py-3">
-        <div class="min-w-0">
-          <p class="font-medium text-slate-900 dark:text-slate-100">{{ groupPlayersTitle }}</p>
-          <p
-            v-if="!isLoadingGroupPlayers && !isLoadingStandings"
-            class="mt-0.5 text-xs text-slate-500 dark:text-slate-400"
-          >
-            {{ groupPlayersCountLabel }}
-            <template v-if="standings.length > 0">
-              · clasifican los primeros {{ qualifiedPerGroup }}
-            </template>
-          </p>
-        </div>
+    <CollapsibleSection
+      :title="groupPlayersTitle"
+      :summary="membersSummary"
+      :expanded="membersSectionOpen"
+      panel-id="group-members-panel"
+      @toggle="toggleMembersSection"
+    >
+      <template #icon>
+        <UserGroupIcon class="h-5 w-5 text-slate-600 dark:text-slate-300" aria-hidden="true" />
+      </template>
 
+      <template #badges>
+        <span
+          v-if="membersHaveCriticalTiebreak"
+          class="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/60 dark:text-amber-200"
+        >
+          Desempate pendiente
+        </span>
+      </template>
+
+      <template v-if="canAddGroupEntry" #actions>
         <button
-          v-if="canAddGroupEntry"
           type="button"
           class="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"
           @click="openAssignEntryModal"
@@ -1361,9 +1453,15 @@ onMounted(async () => {
           <PlusIcon class="h-4 w-4" aria-hidden="true" />
           {{ addGroupEntryLabel }}
         </button>
-      </div>
+      </template>
 
-      <div class="border-t border-slate-200 dark:border-slate-700">
+      <div>
+        <p
+          v-if="!isLoadingGroupPlayers && !isLoadingStandings && standings.length > 0"
+          class="px-4 pt-3 text-xs text-slate-500 dark:text-slate-400"
+        >
+          clasifican los primeros {{ qualifiedPerGroup }}
+        </p>
         <div
           v-if="assignEntryNotice.message || playerStatusNotice.message"
           class="space-y-3 px-4 py-3"
@@ -1535,7 +1633,7 @@ onMounted(async () => {
           </div>
         </div>
       </div>
-    </div>
+    </CollapsibleSection>
 
     <GroupTableStatusPanel
       v-if="canViewTableStatus"

@@ -1,7 +1,8 @@
 <script setup>
-import { CheckCircleIcon, ChevronDownIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
+import { CheckCircleIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
 import { computed, ref, watch } from 'vue'
 
+import CollapsibleSection from '../../shared/components/CollapsibleSection.vue'
 import CompetitionContextHint from './CompetitionContextHint.vue'
 import CompetitionCheckInService from '../services/CompetitionCheckInService'
 import {
@@ -195,6 +196,18 @@ const runBulk = async (action) => {
   }
 }
 
+const headerSummary = computed(() => {
+  if (summary.value) {
+    return summaryLabel.value
+  }
+
+  if (isLoading.value) {
+    return 'Cargando check-in...'
+  }
+
+  return ''
+})
+
 const availabilityBadgeClasses = (kind) => {
   if (kind === 'ready') {
     return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200'
@@ -209,45 +222,27 @@ const availabilityBadgeClasses = (kind) => {
 </script>
 
 <template>
-  <section class="overflow-hidden rounded-md border border-slate-200 bg-white text-sm dark:border-slate-700 dark:bg-slate-900">
-    <button
-      type="button"
-      class="flex w-full cursor-pointer items-start gap-3 p-4 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/50"
-      :aria-expanded="expanded"
-      @click="emit('toggle')"
-    >
+  <CollapsibleSection
+    title="Check-in"
+    :summary="headerSummary"
+    :expanded="expanded"
+    panel-id="competition-check-in-panel"
+    @toggle="emit('toggle')"
+  >
+    <template #icon>
+      <CheckCircleIcon class="h-5 w-5 text-slate-600 dark:text-slate-300" />
+    </template>
+
+    <template #badges>
       <span
-        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-slate-100 ring-1 ring-slate-200 dark:bg-slate-800/80 dark:ring-slate-600"
+        v-if="pendingBadgeLabel"
+        class="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/60 dark:text-amber-200"
       >
-        <CheckCircleIcon class="h-5 w-5 text-slate-600 dark:text-slate-300" />
+        {{ pendingBadgeLabel }}
       </span>
+    </template>
 
-      <span class="min-w-0 flex-1">
-        <span class="flex flex-wrap items-center gap-2">
-          <span class="font-medium text-slate-900 dark:text-slate-100">Check-in</span>
-          <span
-            v-if="pendingBadgeLabel"
-            class="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/60 dark:text-amber-200"
-          >
-            {{ pendingBadgeLabel }}
-          </span>
-        </span>
-        <span v-if="summary" class="mt-0.5 block text-xs font-medium text-slate-700 dark:text-slate-300">
-          {{ summaryLabel }}
-        </span>
-        <span v-else-if="isLoading" class="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">
-          Cargando check-in...
-        </span>
-      </span>
-
-      <ChevronDownIcon
-        class="h-5 w-5 shrink-0 text-slate-400 transition-transform duration-200"
-        :class="expanded ? 'rotate-180' : ''"
-        aria-hidden="true"
-      />
-    </button>
-
-    <div v-show="expanded" class="space-y-3 border-t border-slate-200 px-4 py-4 dark:border-slate-700">
+    <div class="space-y-3 px-4 py-4">
       <CompetitionContextHint
         v-if="tournamentFinished"
         message="El check-in no se puede modificar porque el torneo está finalizado."
@@ -377,5 +372,5 @@ const availabilityBadgeClasses = (kind) => {
         </template>
       </template>
     </div>
-  </section>
+  </CollapsibleSection>
 </template>

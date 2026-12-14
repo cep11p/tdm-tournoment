@@ -135,11 +135,10 @@ async function integritySnapshot(tournamentName, competitionName, competitionId)
 }
 
 async function openCompetitionConfig(page) {
-  const summary = page.locator('summary').filter({ hasText: 'Reglas y configuración' })
-  const details = summary.locator('xpath=ancestor::details[1]')
+  const toggle = page.getByRole('button', { name: /Reglas y configuración/ })
 
-  if ((await details.getAttribute('open')) === null) {
-    await summary.click()
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+    await toggle.click()
   }
 }
 

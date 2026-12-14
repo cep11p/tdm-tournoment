@@ -1,7 +1,7 @@
 <script setup>
 import {
   ChartBarIcon,
-  ChevronDownIcon,
+  ChevronRightIcon,
   Cog6ToothIcon,
   EyeIcon,
   PlusIcon,
@@ -10,12 +10,19 @@ import {
   TrophyIcon,
   UserGroupIcon,
 } from '@heroicons/vue/24/outline'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import AppBackButton from '../../components/AppBackButton.vue'
 import AppBreadcrumbs from '../../components/AppBreadcrumbs.vue'
 import AppTooltip from '../../components/AppTooltip.vue'
+import CollapsibleSection from '../../shared/components/CollapsibleSection.vue'
+import {
+  readSectionPreference,
+  resolveSectionOpen,
+  writeSectionPreference,
+} from '../../shared/utils/sectionOpenState'
+import { defaultCompetitionSections } from '../utils/competitionSectionDefaults'
 import { usePermissions } from '../../composables/usePermissions'
 import { useTransientMessage } from '../../composables/useTransientMessage'
 import BracketService from '../../brackets/services/BracketService'
@@ -112,7 +119,10 @@ const openSections = ref({
   groups: false,
   bracket: false,
 })
+const configSectionOpen = ref(false)
 const didApplyDefaultSection = ref(false)
+const lastCompetitionSectionContext = ref(null)
+const checkInUserToggled = ref(false)
 
 const competitionId = computed(() => route.params.id)
 
@@ -486,48 +496,90 @@ const extraGroupAlerts = (summary) => {
   return (summary.alerts ?? []).filter((alert) => alert.label !== statusLabel && alert.label !== summary.primaryLabel)
 }
 
-const resolveDefaultOpenSection = (code, registered) => {
-  switch (code) {
-    case 'awaiting_registrations':
-      return 'participants'
-    case 'no_groups':
-      return registered > 0 ? 'check-in' : 'participants'
-    case 'group_stage_pending':
-    case 'group_stage_in_progress':
-    case 'group_stage_attention_required':
-      return 'groups'
-    case 'ready_for_bracket':
-    case 'knockout_in_progress':
-    case 'completed':
-      return 'bracket'
-    default:
-      return null
-  }
-}
+const competitionSectionDefaults = () =>
+  defaultCompetitionSections({
+    code: statusSummary.value?.code,
+    registered: registrations.value?.length ?? 0,
+    hasGroupStage: hasGroupStage.value,
+    pendingCheckInMembers: checkInMeta.value.pendingMembers,
+    tournamentFinished:
+      checkInMeta.value.tournamentFinished || isTournamentFinished(competition.value),
+  })
 
 const applyDefaultOpenSection = () => {
-  if (didApplyDefaultSection.value || !statusSummary.value?.code) {
+  const code = statusSummary.value?.code
+
+  if (!code) {
     return
   }
 
-  const section = resolveDefaultOpenSection(
-    statusSummary.value.code,
-    registrations.value?.length ?? 0,
-  )
+  const defaults = competitionSectionDefaults()
+  const phaseChanged =
+    lastCompetitionSectionContext.value !== null && lastCompetitionSectionContext.value !== code
+
+  if (didApplyDefaultSection.value && !phaseChanged) {
+    return
+  }
+
+  const next = {}
+
+  for (const key of ['checkIn', 'groups', 'bracket']) {
+    next[key] = phaseChanged
+      ? defaults[key]
+      : resolveSectionOpen({
+          stored: readSectionPreference('competition', competitionId.value, key),
+          context: code,
+          defaultOpen: defaults[key],
+          forceOpen: key === 'groups' && code === 'group_stage_attention_required',
+        })
+  }
+
+  if (phaseChanged) {
+    checkInUserToggled.value = false
+  }
 
   didApplyDefaultSection.value = true
-  openSections.value = {
-    checkIn: section === 'check-in',
-    groups: section === 'groups',
-    bracket: section === 'bracket',
+  lastCompetitionSectionContext.value = code
+  openSections.value = next
+}
+
+const maybeOpenDirectKnockoutCheckIn = () => {
+  if (!didApplyDefaultSection.value || checkInUserToggled.value || hasGroupStage.value) {
+    return
+  }
+
+  const code = statusSummary.value?.code ?? ''
+  const stored = readSectionPreference('competition', competitionId.value, 'checkIn')
+
+  if (stored && stored.context === code) {
+    return
+  }
+
+  if (competitionSectionDefaults().checkIn && !openSections.value.checkIn) {
+    openSections.value = {
+      ...openSections.value,
+      checkIn: true,
+    }
   }
 }
 
 const toggleSection = (key) => {
+  if (key === 'checkIn') {
+    checkInUserToggled.value = true
+  }
+
   openSections.value = {
     ...openSections.value,
     [key]: !openSections.value[key],
   }
+
+  writeSectionPreference(
+    'competition',
+    competitionId.value,
+    key,
+    openSections.value[key],
+    statusSummary.value?.code ?? '',
+  )
 }
 
 const handleCheckInSummaryChange = (meta) => {
@@ -536,7 +588,16 @@ const handleCheckInSummaryChange = (meta) => {
     checkedInMembers: meta?.checkedInMembers ?? 0,
     tournamentFinished: Boolean(meta?.tournamentFinished),
   }
+  maybeOpenDirectKnockoutCheckIn()
 }
+
+watch(competitionId, () => {
+  didApplyDefaultSection.value = false
+  lastCompetitionSectionContext.value = null
+  checkInUserToggled.value = false
+  configSectionOpen.value = false
+  loadCompetitionSummary()
+})
 
 const groupDetailRoute = (group) => ({
   path: `/groups/${group.id}`,
@@ -850,15 +911,6 @@ const bracketHeaderAction = computed(() => {
   return null
 })
 
-const sectionCardClasses =
-  'overflow-hidden rounded-md border border-slate-200 bg-white text-sm dark:border-slate-700 dark:bg-slate-900'
-
-const sectionInteractiveClasses =
-  'w-full cursor-pointer text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/50'
-
-const groupPhaseAccordionSummaryClasses =
-  'flex cursor-pointer list-none items-center gap-3 rounded-md p-4 text-sm transition hover:bg-slate-50 dark:hover:bg-slate-800/50 [&::-webkit-details-marker]:hidden'
-
 const groupPhaseAccordionIconContainerClasses =
   'flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-slate-100 ring-1 ring-slate-200 dark:bg-slate-800/80 dark:ring-slate-600'
 
@@ -1082,10 +1134,11 @@ const handleEditCompetitionSaved = async () => {
       <button
         v-if="registrations !== null"
         type="button"
-        :class="[sectionCardClasses, sectionInteractiveClasses]"
+        class="w-full overflow-hidden rounded-md border border-slate-200 bg-white text-left text-sm transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-2 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800/50 dark:focus-visible:ring-slate-500 dark:focus-visible:ring-offset-slate-900"
+        aria-haspopup="dialog"
         @click="openParticipantsModal"
       >
-        <span :class="[groupPhaseAccordionSummaryClasses, 'pointer-events-none']">
+        <span class="flex items-center gap-3 p-4">
           <span :class="groupPhaseAccordionIconContainerClasses">
             <UserGroupIcon :class="groupPhaseAccordionIconClasses" />
           </span>
@@ -1097,8 +1150,8 @@ const handleEditCompetitionSaved = async () => {
             </span>
           </span>
 
-          <ChevronDownIcon
-            class="h-5 w-5 shrink-0 -rotate-90 text-slate-400"
+          <ChevronRightIcon
+            class="h-5 w-5 shrink-0 text-slate-400"
             aria-hidden="true"
           />
         </span>
@@ -1112,38 +1165,19 @@ const handleEditCompetitionSaved = async () => {
         @summary-change="handleCheckInSummaryChange"
       />
 
-      <div
+      <CollapsibleSection
         v-if="hasGroupStage"
-        :class="sectionCardClasses"
+        title="Fase de grupos"
+        :summary="groupsCollapsedSummary"
+        :expanded="openSections.groups"
+        panel-id="competition-groups-panel"
+        @toggle="toggleSection('groups')"
       >
-        <button
-          type="button"
-          :class="[groupPhaseAccordionSummaryClasses, 'w-full']"
-          :aria-expanded="openSections.groups"
-          @click="toggleSection('groups')"
-        >
-          <span :class="groupPhaseAccordionIconContainerClasses">
-            <Squares2X2Icon :class="groupPhaseAccordionIconClasses" />
-          </span>
+        <template #icon>
+          <Squares2X2Icon :class="groupPhaseAccordionIconClasses" />
+        </template>
 
-          <span class="min-w-0 flex-1 text-left">
-            <span class="block font-medium text-slate-900 dark:text-slate-100">Fase de grupos</span>
-            <span class="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">
-              {{ groupsCollapsedSummary }}
-            </span>
-          </span>
-
-          <ChevronDownIcon
-            class="h-5 w-5 shrink-0 text-slate-400 transition-transform duration-200"
-            :class="openSections.groups ? 'rotate-180' : ''"
-            aria-hidden="true"
-          />
-        </button>
-
-        <div
-          v-show="openSections.groups"
-          class="space-y-3 border-t border-slate-200 px-4 pb-4 pt-3 dark:border-slate-700"
-        >
+        <div class="space-y-3 px-4 pb-4 pt-3">
           <p
             v-if="randomGroupsNotice.message"
             class="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-100"
@@ -1343,48 +1377,30 @@ const handleEditCompetitionSaved = async () => {
             </table>
           </div>
         </div>
-      </div>
+      </CollapsibleSection>
 
-      <div :class="sectionCardClasses">
-        <div class="flex items-start gap-2 p-2 pr-3 sm:p-0">
-          <button
-            type="button"
-            :class="[groupPhaseAccordionSummaryClasses, 'min-w-0 flex-1']"
-            :aria-expanded="openSections.bracket"
-            @click="toggleSection('bracket')"
-          >
-            <span :class="groupPhaseAccordionIconContainerClasses">
-              <TrophyIcon :class="groupPhaseAccordionIconClasses" />
-            </span>
+      <CollapsibleSection
+        title="Llave eliminatoria"
+        :summary="bracketCollapsedSummary"
+        :expanded="openSections.bracket"
+        panel-id="competition-bracket-panel"
+        @toggle="toggleSection('bracket')"
+      >
+        <template #icon>
+          <TrophyIcon :class="groupPhaseAccordionIconClasses" />
+        </template>
 
-            <span class="min-w-0 flex-1 text-left">
-              <span class="block font-medium text-slate-900 dark:text-slate-100">Llave eliminatoria</span>
-              <span class="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">
-                {{ bracketCollapsedSummary }}
-              </span>
-            </span>
-
-            <ChevronDownIcon
-              class="h-5 w-5 shrink-0 text-slate-400 transition-transform duration-200"
-              :class="openSections.bracket ? 'rotate-180' : ''"
-              aria-hidden="true"
-            />
-          </button>
-
+        <template v-if="bracketHeaderAction" #actions>
           <RouterLink
-            v-if="bracketHeaderAction"
             :to="bracketHeaderAction.to"
-            class="mt-3 inline-flex shrink-0 items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
+            class="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
           >
             <TrophyIcon class="h-4 w-4" aria-hidden="true" />
             {{ bracketHeaderAction.label }}
           </RouterLink>
-        </div>
+        </template>
 
-        <div
-          v-show="openSections.bracket"
-          class="space-y-3 border-t border-slate-200 px-4 pb-4 pt-3 dark:border-slate-700"
-        >
+        <div class="space-y-3 px-4 pb-4 pt-3">
           <template v-if="resultSummary">
             <p class="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
               Resultado final
@@ -1487,32 +1503,20 @@ const handleEditCompetitionSaved = async () => {
             </div>
           </details>
         </div>
-      </div>
+      </CollapsibleSection>
 
-      <details
-        class="group/config overflow-hidden rounded-md border border-slate-200 bg-white text-sm dark:border-slate-700 dark:bg-slate-900"
+      <CollapsibleSection
+        title="Reglas y configuración"
+        summary="Formato, categoría y reglas de partidos"
+        :expanded="configSectionOpen"
+        panel-id="competition-config-panel"
+        @toggle="configSectionOpen = !configSectionOpen"
       >
-        <summary :class="groupPhaseAccordionSummaryClasses">
-          <span :class="groupPhaseAccordionIconContainerClasses">
-            <Cog6ToothIcon :class="groupPhaseAccordionIconClasses" />
-          </span>
+        <template #icon>
+          <Cog6ToothIcon :class="groupPhaseAccordionIconClasses" />
+        </template>
 
-          <div class="min-w-0 flex-1">
-            <p class="font-medium text-slate-900 dark:text-slate-100">
-              Reglas y configuración
-            </p>
-            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Formato, categoría y reglas de partidos
-            </p>
-          </div>
-
-          <ChevronDownIcon
-            class="h-5 w-5 shrink-0 text-slate-400 transition-transform duration-200 group-open/config:rotate-180"
-            aria-hidden="true"
-          />
-        </summary>
-
-        <div class="border-t border-slate-200 px-4 pb-4 pt-3 dark:border-slate-700">
+        <div class="px-4 pb-4 pt-3">
           <CompetitionContextHint
             v-if="!competitionStructureEditable && competitionStructureLockReason"
             :message="competitionStructureLockReason"
@@ -1583,7 +1587,7 @@ const handleEditCompetitionSaved = async () => {
             </ul>
           </div>
         </div>
-      </details>
+      </CollapsibleSection>
 
       <CompetitionParticipantsModal
         v-if="registrations !== null"

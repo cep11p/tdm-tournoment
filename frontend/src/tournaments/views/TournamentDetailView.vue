@@ -4,13 +4,20 @@ import {
   EyeIcon,
   PencilSquareIcon,
   PlusIcon,
+  TableCellsIcon,
   TrashIcon,
 } from '@heroicons/vue/24/outline'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 import AppBreadcrumbs from '../../components/AppBreadcrumbs.vue'
 import AppTooltip from '../../components/AppTooltip.vue'
+import CollapsibleSection from '../../shared/components/CollapsibleSection.vue'
+import {
+  readSectionPreference,
+  resolveSectionOpen,
+  writeSectionPreference,
+} from '../../shared/utils/sectionOpenState'
 import { canUseTableAllocation } from '../../auth/capabilities'
 import { useCapabilities } from '../../composables/useCapabilities'
 import { usePermissions } from '../../composables/usePermissions'
@@ -29,6 +36,11 @@ import PlayingTableFormModal from '../components/PlayingTableFormModal.vue'
 import TournamentFormModal from '../components/TournamentFormModal.vue'
 import PlayingTableService from '../services/PlayingTableService'
 import { assignedTableCatalogFeedback } from '../utils/tableAllocation'
+import {
+  defaultTournamentTablesOpen,
+  tournamentTablesContext,
+  tournamentTablesSummary,
+} from '../utils/tournamentTablesSection'
 import TournamentService from '../services/TournamentService'
 import {
   getTournamentStatusBadgeClasses,
@@ -131,6 +143,49 @@ const tableActionLoadingId = ref(null)
 const showTableModal = ref(false)
 const tableModalMode = ref('create')
 const editingTable = ref(null)
+const tablesSectionOpen = ref(true)
+const tablesSectionContext = ref(null)
+
+const tablesSummary = computed(() => tournamentTablesSummary(playingTables.value))
+
+const currentTablesContext = () =>
+  tournamentTablesContext({
+    status: tournament.value?.status,
+    tableCount: playingTables.value.length,
+  })
+
+const applyTablesSectionState = ({ preserveIfSameContext = false } = {}) => {
+  if (!tournament.value) {
+    return
+  }
+
+  const context = currentTablesContext()
+
+  if (preserveIfSameContext && tablesSectionContext.value === context) {
+    return
+  }
+
+  tablesSectionOpen.value = resolveSectionOpen({
+    stored: readSectionPreference('tournament', route.params.id, 'tables'),
+    context,
+    defaultOpen: defaultTournamentTablesOpen({
+      status: tournament.value.status,
+      tableCount: playingTables.value.length,
+    }),
+  })
+  tablesSectionContext.value = context
+}
+
+const toggleTablesSection = () => {
+  tablesSectionOpen.value = !tablesSectionOpen.value
+  writeSectionPreference(
+    'tournament',
+    route.params.id,
+    'tables',
+    tablesSectionOpen.value,
+    currentTablesContext(),
+  )
+}
 
 const suggestedTableNumber = computed(() => {
   const numbers = playingTables.value.map((table) => Number(table.number) || 0)
@@ -203,7 +258,17 @@ const loadPlayingTables = async () => {
 
 onMounted(async () => {
   await Promise.all([loadTournament(), loadCompetitions(), loadPlayingTables()])
+  applyTablesSectionState()
 })
+
+watch(
+  () => route.params.id,
+  async () => {
+    tablesSectionContext.value = null
+    await Promise.all([loadTournament(), loadCompetitions(), loadPlayingTables()])
+    applyTablesSectionState()
+  },
+)
 
 const openEditModal = () => {
   editSuccessMessage.value = ''
@@ -260,6 +325,7 @@ const handleFinalizeSaved = async () => {
   showFinalizeModal.value = false
   closeSuccessMessage.value = 'Torneo finalizado correctamente.'
   await Promise.all([loadTournament(), loadCompetitions(), loadPlayingTables()])
+  applyTablesSectionState()
 }
 
 const openCreateTableModal = () => {
@@ -291,6 +357,7 @@ const handleTableSaved = async () => {
   tableActionError.value = ''
   showTableAllocationHint.value = false
   await loadPlayingTables()
+  applyTablesSectionState({ preserveIfSameContext: true })
 }
 
 const handleToggleTableActive = async (table) => {
@@ -305,6 +372,7 @@ const handleToggleTableActive = async (table) => {
       ? 'Mesa marcada como inactiva.'
       : 'Mesa marcada como activa.'
     await loadPlayingTables()
+    applyTablesSectionState({ preserveIfSameContext: true })
   } catch (error) {
     const feedback = assignedTableCatalogFeedback(error, {
       deactivating: table.active,
@@ -335,6 +403,7 @@ const handleDeleteTable = async (table) => {
     await PlayingTableService.remove(route.params.id, table.id)
     tableSuccessMessage.value = 'Mesa eliminada correctamente.'
     await loadPlayingTables()
+    applyTablesSectionState({ preserveIfSameContext: true })
   } catch (error) {
     tableActionError.value = extractApiErrorMessage(error, 'No se pudo eliminar la mesa.')
   } finally {
@@ -684,26 +753,60 @@ const handleDeleteTable = async (table) => {
         </div>
       </div>
 
-      <div class="space-y-3">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 class="text-lg font-semibold text-slate-900 dark:text-slate-100">Mesas del torneo</h2>
-            <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Catálogo de mesas físicas de este torneo.
-            </p>
-          </div>
-          <div class="flex items-center gap-2">
-            <RouterLink
-              v-if="canViewTableAllocation && playingTables.length > 0"
-              :to="`/tournaments/${route.params.id}/table-allocation`"
-              class="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+      <CollapsibleSection
+        title="Mesas del torneo"
+        :summary="tablesSummary"
+        :expanded="tablesSectionOpen"
+        panel-id="tournament-tables-panel"
+        @toggle="toggleTablesSection"
+      >
+        <template #icon>
+          <TableCellsIcon class="h-5 w-5 text-slate-600 dark:text-slate-300" aria-hidden="true" />
+        </template>
+
+        <template #actions>
+          <RouterLink
+            v-if="canViewTableAllocation && playingTables.length > 0"
+            :to="`/tournaments/${route.params.id}/table-allocation`"
+            class="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            Ver mesas en juego
+          </RouterLink>
+          <AppTooltip v-if="canManageTables" label="Agregar mesa">
+            <button
+              type="button"
+              :class="addButtonClasses"
+              aria-label="Agregar mesa"
+              @click="openCreateTableModal"
             >
-              Ver mesas en juego
-            </RouterLink>
+              <PlusIcon class="h-4 w-4" aria-hidden="true" />
+            </button>
+          </AppTooltip>
+        </template>
+
+        <div class="space-y-3 px-4 py-4">
+          <p class="text-sm text-slate-600 dark:text-slate-400">
+            Catálogo de mesas físicas de este torneo.
+          </p>
+
+          <p v-if="isLoadingTables" class="text-sm text-slate-600 dark:text-slate-400">
+            Cargando mesas...
+          </p>
+          <p v-else-if="tablesErrorMessage" class="text-sm text-red-600 dark:text-red-400">
+            {{ tablesErrorMessage }}
+          </p>
+
+          <div
+            v-else-if="playingTables.length === 0"
+            class="rounded-md border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-900"
+          >
+            <p class="text-slate-600 dark:text-slate-300">
+              Este torneo todavía no tiene mesas cargadas.
+            </p>
             <AppTooltip v-if="canManageTables" label="Agregar mesa">
               <button
                 type="button"
-                :class="addButtonClasses"
+                :class="['mt-3', addButtonClasses]"
                 aria-label="Agregar mesa"
                 @click="openCreateTableModal"
               >
@@ -711,132 +814,106 @@ const handleDeleteTable = async (table) => {
               </button>
             </AppTooltip>
           </div>
-        </div>
 
-        <p v-if="isLoadingTables" class="text-sm text-slate-600 dark:text-slate-400">
-          Cargando mesas...
-        </p>
-        <p v-else-if="tablesErrorMessage" class="text-sm text-red-600 dark:text-red-400">
-          {{ tablesErrorMessage }}
-        </p>
-
-        <div
-          v-else-if="playingTables.length === 0"
-          class="rounded-md border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-900"
-        >
-          <p class="text-slate-600 dark:text-slate-300">
-            Este torneo todavía no tiene mesas cargadas.
-          </p>
-          <AppTooltip v-if="canManageTables" label="Agregar mesa">
-            <button
-              type="button"
-              :class="['mt-3', addButtonClasses]"
-              aria-label="Agregar mesa"
-              @click="openCreateTableModal"
-            >
-              <PlusIcon class="h-4 w-4" aria-hidden="true" />
-            </button>
-          </AppTooltip>
-        </div>
-
-        <div
-          v-else
-          class="w-full overflow-hidden rounded-md border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"
-        >
-          <table class="w-full divide-y divide-slate-200 dark:divide-slate-700">
-            <thead class="bg-slate-50 dark:bg-slate-800">
-              <tr>
-                <th
-                  class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300"
-                >
-                  Mesa
-                </th>
-                <th
-                  class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300"
-                >
-                  Estado
-                </th>
-                <th
-                  v-if="canManageTables"
-                  class="w-56 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300"
-                >
-                  Acciones
-                </th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-200 bg-white dark:divide-slate-700 dark:bg-slate-900">
-              <tr
-                v-for="table in playingTables"
-                :key="table.id"
-                class="hover:bg-slate-50 dark:hover:bg-slate-800"
-                data-testid="catalog-table-row"
-              >
-                <td class="px-4 py-3 text-sm">
-                  <p class="font-medium text-slate-900 dark:text-slate-100" data-testid="catalog-table-name">
-                    {{ table.display_name }}
-                  </p>
-                  <p
-                    v-if="table.name"
-                    class="mt-0.5 text-xs text-slate-500 dark:text-slate-400"
+          <div
+            v-else
+            class="w-full overflow-x-auto rounded-md border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"
+          >
+            <table class="w-full divide-y divide-slate-200 dark:divide-slate-700">
+              <thead class="bg-slate-50 dark:bg-slate-800">
+                <tr>
+                  <th
+                    class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300"
                   >
-                    Mesa {{ table.number }}
-                  </p>
-                </td>
-                <td class="px-4 py-3 text-sm">
-                  <span
-                    v-if="table.active"
-                    class="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+                    Mesa
+                  </th>
+                  <th
+                    class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300"
                   >
-                    Activa
-                  </span>
-                  <span
-                    v-else
-                    class="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                    Estado
+                  </th>
+                  <th
+                    v-if="canManageTables"
+                    class="w-56 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300"
                   >
-                    Inactiva
-                  </span>
-                </td>
-                <td v-if="canManageTables" class="w-56 px-4 py-3 text-sm">
-                  <div class="flex flex-wrap items-center justify-end gap-1.5">
-                    <AppTooltip label="Editar">
-                      <button
-                        type="button"
-                        :class="editButtonClasses"
-                        aria-label="Editar mesa"
-                        :disabled="tableActionLoadingId === table.id"
-                        @click="openEditTableModal(table)"
-                      >
-                        <PencilSquareIcon class="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </AppTooltip>
-
-                    <button
-                      type="button"
-                      class="rounded-md border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-70 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
-                      :disabled="tableActionLoadingId === table.id"
-                      @click="handleToggleTableActive(table)"
+                    Acciones
+                  </th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200 bg-white dark:divide-slate-700 dark:bg-slate-900">
+                <tr
+                  v-for="table in playingTables"
+                  :key="table.id"
+                  class="hover:bg-slate-50 dark:hover:bg-slate-800"
+                  data-testid="catalog-table-row"
+                >
+                  <td class="px-4 py-3 text-sm">
+                    <p class="font-medium text-slate-900 dark:text-slate-100" data-testid="catalog-table-name">
+                      {{ table.display_name }}
+                    </p>
+                    <p
+                      v-if="table.name"
+                      class="mt-0.5 text-xs text-slate-500 dark:text-slate-400"
                     >
-                      {{ table.active ? 'Desactivar' : 'Activar' }}
-                    </button>
+                      Mesa {{ table.number }}
+                    </p>
+                  </td>
+                  <td class="px-4 py-3 text-sm">
+                    <span
+                      v-if="table.active"
+                      class="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+                    >
+                      Activa
+                    </span>
+                    <span
+                      v-else
+                      class="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                    >
+                      Inactiva
+                    </span>
+                  </td>
+                  <td v-if="canManageTables" class="w-56 px-4 py-3 text-sm">
+                    <div class="flex flex-wrap items-center justify-end gap-1.5">
+                      <AppTooltip label="Editar">
+                        <button
+                          type="button"
+                          :class="editButtonClasses"
+                          aria-label="Editar mesa"
+                          :disabled="tableActionLoadingId === table.id"
+                          @click="openEditTableModal(table)"
+                        >
+                          <PencilSquareIcon class="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </AppTooltip>
 
-                    <AppTooltip label="Eliminar">
                       <button
                         type="button"
-                        class="inline-flex rounded-md border border-red-300 bg-red-50 p-1.5 text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300 dark:hover:bg-red-950/50"
-                        aria-label="Eliminar mesa"
+                        class="rounded-md border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-70 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
                         :disabled="tableActionLoadingId === table.id"
-                        @click="handleDeleteTable(table)"
+                        @click="handleToggleTableActive(table)"
                       >
-                        <TrashIcon class="h-4 w-4" aria-hidden="true" />
+                        {{ table.active ? 'Desactivar' : 'Activar' }}
                       </button>
-                    </AppTooltip>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+
+                      <AppTooltip label="Eliminar">
+                        <button
+                          type="button"
+                          class="inline-flex rounded-md border border-red-300 bg-red-50 p-1.5 text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300 dark:hover:bg-red-950/50"
+                          aria-label="Eliminar mesa"
+                          :disabled="tableActionLoadingId === table.id"
+                          @click="handleDeleteTable(table)"
+                        >
+                          <TrashIcon class="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </AppTooltip>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      </CollapsibleSection>
     </template>
 
     <TournamentFormModal

@@ -48,6 +48,15 @@ export async function openDemoTournament(page, { clock = false } = {}) {
   }
 }
 
+/** Despliega el catálogo si el detalle lo dejó plegado. */
+export async function openTournamentTablesCatalog(page) {
+  const toggle = page.getByRole('button', { name: /Mesas del torneo/ })
+
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+    await toggle.click()
+  }
+}
+
 /**
  * Primer grupo de singles o dobles. null si el demo no tiene ninguno.
  * `waitForStatus` solo con el módulo habilitado: si no, table-status no se llama.

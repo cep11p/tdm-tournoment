@@ -8,6 +8,7 @@
     "dev:e2e": "vite --mode e2e",
     "build": "vite build",
     "preview": "vite preview",
+    "test:sections": "node --test src/shared/utils/sectionOpenState.test.js src/shared/components/collapsibleSection.contract.test.js src/competitions/utils/competitionSectionDefaults.test.js src/tournaments/utils/tournamentTablesSection.test.js src/groups/utils/groupMembersSection.test.js",
     "test:print": "node --test src/groups/utils/groupPrint.test.js src/competitions/utils/canPrintCompetitionGroups.test.js",
     "test:players": "node --test src/players/utils/playerFormInitialValues.test.js",
     "test:tournament-edit": "node --test src/tournaments/utils/buildTournamentPayload.test.js src/competitions/utils/competitionStructure.test.js",
