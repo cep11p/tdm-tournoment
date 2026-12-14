@@ -393,7 +393,7 @@ class GroupPrintTest extends TestCase
         $setup = $this->createSinglesGroup($context, playerCount: 5, setsToWin: 2);
 
         $entryIds = $setup['group']->groupEntries()->pluck('competition_entry_id')->map(fn ($id): int => (int) $id)->all();
-        $sheetNumberByEntryId = GroupSheetNumbering::forCompetitionEntryIds($entryIds);
+        $sheetNumberByEntryId = GroupSheetNumbering::forGroup($setup['group']);
         $entryIdBySheetNumber = array_flip($sheetNumberByEntryId);
         $entryTwoId = (int) $entryIdBySheetNumber[2];
         $entryFourId = (int) $entryIdBySheetNumber[4];
@@ -436,7 +436,7 @@ class GroupPrintTest extends TestCase
         $this->assertSame($entryFourId, (int) $game->entry2_id);
     }
 
-    public function test_sheet_numbers_follow_non_contiguous_competition_entry_ids(): void
+    public function test_sheet_numbers_follow_assignment_order_not_competition_entry_ids(): void
     {
         $context = $this->tournamentContext();
         $competition = $context->createCompetition(2);
@@ -462,10 +462,10 @@ class GroupPrintTest extends TestCase
 
         $this->assertSame(
             [
-                12 => 1,
-                28 => 2,
+                90 => 1,
+                12 => 2,
                 35 => 3,
-                90 => 4,
+                28 => 4,
             ],
             collect($payload['participants'])->mapWithKeys(
                 fn (array $participant): array => [

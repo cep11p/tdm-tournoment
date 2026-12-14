@@ -2,6 +2,7 @@
 
 namespace App\Actions\GroupPlayer;
 
+use App\Actions\Group\PersistGroupEntryAction;
 use App\Actions\Group\ReconcileGroupRoundRobinGamesAction;
 use App\Data\Audit\AuditEntry;
 use App\Enums\AuditAction;
@@ -28,6 +29,7 @@ final class MoveCompetitionEntryBetweenGroupsAction
     public function __construct(
         private readonly AuditLogger $auditLogger,
         private readonly ReconcileGroupRoundRobinGamesAction $reconcileRoundRobin,
+        private readonly PersistGroupEntryAction $persistGroupEntry,
     ) {}
 
     public function __invoke(Group $sourceGroup, int $competitionEntryId, int $targetGroupId): GroupEntry
@@ -75,6 +77,8 @@ final class MoveCompetitionEntryBetweenGroupsAction
             $sourceContext = AuditContextBuilder::fromGroup($lockedSource);
 
             $groupEntry->group_id = $lockedTarget->id;
+            $groupEntry->sheet_position = $this->persistGroupEntry->nextSheetPosition((int) $lockedTarget->id);
+            $groupEntry->is_seeded = false;
             $groupEntry->save();
 
             ($this->reconcileRoundRobin)->reconcileLocked($lockedSource);

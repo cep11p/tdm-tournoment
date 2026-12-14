@@ -529,12 +529,22 @@ Representa la participación de una inscripción (`CompetitionEntry`) dentro de 
 | group_id             | bigint     | FK a Group.                                              |
 | competition_id       | bigint     | Competencia (desnormalizada; debe coincidir con la de la inscripción). |
 | competition_entry_id | bigint     | FK a CompetitionEntry.                                   |
+| is_seeded            | boolean    | Condición de cabeza de serie. Default `false`. Como máximo un `true` por grupo. |
+| sheet_position       | smallint   | Orden persistido dentro del grupo. Entero ≥ 1, único por `group_id`. Puede tener huecos. |
 | status               | enum       | `active`, `withdrawn`, `disqualified` (default: `active`). |
 | status_reason        | enum       | Nullable. Motivo de la baja (ver abajo).                 |
 | status_notes         | text       | Nullable. Notas libres sobre la baja.                  |
 | status_changed_at    | timestamp  | Nullable. Momento del último cambio de estado.           |
 
-Restricciones únicas: `(group_id, competition_entry_id)` y `(competition_id, competition_entry_id)`.
+Restricciones únicas: `(group_id, competition_entry_id)`, `(competition_id, competition_entry_id)` y `(group_id, sheet_position)`.
+
+`sheet_position` es la fuente de verdad del orden del grupo. `sheet_number` es el número visible de planilla: se deriva ordenando por `sheet_position` el conjunto que la planilla numera y asignando 1..N consecutivos. No se persiste. El fixture y la impresión usan ese mismo criterio.
+
+En la generación aleatoria, el cabeza de serie queda con `is_seeded = true` y `sheet_position = 1`; el resto recibe posiciones consecutivas según el orden de asignación. Sin siembra, las posiciones siguen el orden de asignación. En grupos manuales, `is_seeded` es `false` y la posición sigue el orden de incorporación. Una regeneración crea filas nuevas con posiciones y siembra nuevas.
+
+Una alta posterior, manual o tardía, recibe `max(sheet_position) + 1` del grupo, incluidos los integrantes inactivos, y `is_seeded = false`. Quitar un participante deja un hueco y no compacta las posiciones ni promueve otro cabeza de serie. Al mover, el participante se incorpora al final del destino, pierde la condición de cabeza de serie y no altera las posiciones de los demás; el origen conserva sus huecos y no hay promoción. Retirar o descalificar conserva `sheet_position` e `is_seeded`.
+
+Cuando la planilla numera solo a los activos, los ordena por `sheet_position` y calcula números consecutivos. Los huecos de `sheet_position` no generan filas vacías.
 
 Reglas adicionales implementadas:
 
@@ -1410,7 +1420,7 @@ POST /api/v1/groups/{group}/player-status
   - la baja no libera `groups.playing_table_id`. Con el motor encendido, una reconciliación posterior puede liberar la mesa si el grupo ya no tiene partidos abiertos. Con el motor apagado la asignación queda.
 - El participante permanece visible en standings, al final, con `eligible_for_qualification = false`.
 - El bracket lo excluye al tomar clasificados.
-- La planilla imprimible (`GET /groups/{group}/print`) informa `status` en cada participante. Si el fixture incluye al participante (baja posterior), se usa la planilla G3/G4/G5 de todos los integrantes y se lo marca como retirado o descalificado. Si la baja fue previa al fixture, la planilla G3/G4/G5 se arma con los activos y el participante se lista sin número ni partidos. Si el fixture no coincide con ninguno de esos formatos (por ejemplo, baja seguida de una asignación tardía), se usa la planilla genérica con todos los partidos, incluidos los históricos.
+- La planilla imprimible (`GET /groups/{group}/print`) informa `status` en cada participante. Si el fixture incluye al participante (baja posterior), se usa la planilla G3/G4/G5 de todos los integrantes y se lo marca como retirado o descalificado. Si la baja fue previa al fixture, la planilla G3/G4/G5 se arma con los activos, ordenados por `sheet_position` y numerados de forma consecutiva, y el participante se lista sin número ni partidos. Si el fixture no coincide con ninguno de esos formatos (por ejemplo, baja seguida de una asignación tardía), se usa la planilla genérica con todos los partidos, incluidos los históricos. La baja conserva `sheet_position` e `is_seeded`.
 
 ### Lo que esto no es
 

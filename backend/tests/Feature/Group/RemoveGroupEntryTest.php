@@ -611,7 +611,7 @@ class RemoveGroupEntryTest extends TestCase
         int $sheetLeft,
         int $sheetRight,
     ): Game {
-        $numbers = GroupSheetNumbering::forCompetitionEntryIds($entryIds);
+        $numbers = GroupSheetNumbering::forGroup($group, $entryIds);
         $idByNumber = array_flip($numbers);
 
         return $this->tournamentContext()->findGameBetweenEntries(

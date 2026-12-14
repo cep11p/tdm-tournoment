@@ -8,52 +8,74 @@ use PHPUnit\Framework\TestCase;
 
 class GroupSheetNumberingTest extends TestCase
 {
-    public function test_assigns_stable_sheet_numbers_by_competition_entry_id_asc(): void
+    public function test_assigns_consecutive_sheet_numbers_by_sheet_position_asc(): void
     {
         $this->assertSame(
             [
-                12 => 1,
-                28 => 2,
+                90 => 1,
+                12 => 2,
                 35 => 3,
-                90 => 4,
+                28 => 4,
             ],
-            GroupSheetNumbering::forCompetitionEntryIds([90, 12, 35, 28]),
+            GroupSheetNumbering::forPositions([
+                90 => 1,
+                12 => 2,
+                35 => 3,
+                28 => 4,
+            ]),
         );
     }
 
-    public function test_numbering_is_independent_of_input_order(): void
+    public function test_numbering_is_independent_of_input_order_and_compacts_holes(): void
     {
         $expected = [
             12 => 1,
-            28 => 2,
-            35 => 3,
-            90 => 4,
+            35 => 2,
+            28 => 3,
         ];
 
         $this->assertSame(
             $expected,
-            GroupSheetNumbering::forCompetitionEntryIds([12, 28, 35, 90]),
+            GroupSheetNumbering::forPositions([
+                28 => 5,
+                12 => 2,
+                35 => 4,
+            ]),
         );
         $this->assertSame(
             $expected,
-            GroupSheetNumbering::forCompetitionEntryIds([90, 35, 28, 12]),
-        );
-        $this->assertSame(
-            $expected,
-            GroupSheetNumbering::forCompetitionEntryIds([28, 90, 12, 35]),
+            GroupSheetNumbering::forPositions([
+                12 => 2,
+                35 => 4,
+                28 => 5,
+            ]),
         );
     }
 
-    public function test_empty_ids_return_empty_map(): void
+    public function test_empty_positions_return_empty_map(): void
     {
-        $this->assertSame([], GroupSheetNumbering::forCompetitionEntryIds([]));
+        $this->assertSame([], GroupSheetNumbering::forPositions([]));
     }
 
-    public function test_rejects_duplicate_competition_entry_ids(): void
+    public function test_rejects_duplicate_sheet_positions(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Los competition_entry_id de planilla no pueden repetirse.');
+        $this->expectExceptionMessage('Las posiciones de planilla no pueden repetirse dentro del grupo.');
 
-        GroupSheetNumbering::forCompetitionEntryIds([12, 28, 12]);
+        GroupSheetNumbering::forPositions([
+            12 => 1,
+            28 => 1,
+        ]);
+    }
+
+    public function test_rejects_non_positive_sheet_positions(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('La posición de planilla debe ser un entero mayor o igual a 1.');
+
+        GroupSheetNumbering::forPositions([
+            12 => 0,
+            28 => 2,
+        ]);
     }
 }

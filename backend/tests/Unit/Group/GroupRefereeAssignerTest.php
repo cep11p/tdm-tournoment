@@ -5,6 +5,7 @@ namespace Tests\Unit\Group;
 use App\Enums\GameStatus;
 use App\Models\CompetitionEntry;
 use App\Models\Game;
+use App\Models\Group;
 use App\Support\Group\GroupFixtureOrder;
 use App\Support\Group\GroupRefereeAssigner;
 use App\Support\Group\GroupSheetNumbering;
@@ -56,7 +57,8 @@ class GroupRefereeAssignerTest extends TestCase
             ->unique()
             ->values()
             ->all();
-        $numbering = GroupSheetNumbering::forCompetitionEntryIds($entryIds);
+        $group = Group::query()->findOrFail((int) $games->first()->group_id);
+        $numbering = GroupSheetNumbering::forGroup($group);
 
         $this->assertSame(
             [

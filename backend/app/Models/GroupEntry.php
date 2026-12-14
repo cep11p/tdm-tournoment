@@ -17,6 +17,8 @@ class GroupEntry extends Model
             'status' => GroupPlayerStatus::class,
             'status_reason' => GroupPlayerStatusReason::class,
             'status_changed_at' => 'datetime',
+            'is_seeded' => 'boolean',
+            'sheet_position' => 'integer',
         ];
     }
 

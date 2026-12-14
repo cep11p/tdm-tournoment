@@ -35,7 +35,7 @@ final class BuildGroupRoundRobinGamesAction
         $round = sprintf('Round Robin - %s', $group->name);
         $competitionId = (int) $group->competition_id;
         $matchFormat = GameFormatResolver::resolveForGroup($group->competition);
-        $scheduleSlots = $this->scheduleSlots($entryIds);
+        $scheduleSlots = $this->scheduleSlots($entryIds, $group);
         $existingGames = $group->games()->get();
         $existingPairs = GroupRoundRobinSlotAllocator::pairKeysFromGames($existingGames);
         $occupiedSlots = GroupRoundRobinSlotAllocator::occupiedFromGames($existingGames);
@@ -81,10 +81,10 @@ final class BuildGroupRoundRobinGamesAction
      * @param  list<int>  $entryIds
      * @return list<array{entry1_id: int, entry2_id: int, group_round: int, group_match: int}>
      */
-    private function scheduleSlots(array $entryIds): array
+    private function scheduleSlots(array $entryIds, Group $group): array
     {
         if (GroupSheetPlayingOrder::supports(count($entryIds))) {
-            return $this->officialScheduleSlots($entryIds);
+            return $this->officialScheduleSlots($entryIds, $group);
         }
 
         return $this->bergerScheduleSlots($entryIds);
@@ -94,10 +94,10 @@ final class BuildGroupRoundRobinGamesAction
      * @param  list<int>  $entryIds
      * @return list<array{entry1_id: int, entry2_id: int, group_round: int, group_match: int}>
      */
-    private function officialScheduleSlots(array $entryIds): array
+    private function officialScheduleSlots(array $entryIds, Group $group): array
     {
         $entryIdBySheetNumber = array_flip(
-            GroupSheetNumbering::forCompetitionEntryIds($entryIds),
+            GroupSheetNumbering::forGroup($group, $entryIds),
         );
         $slots = [];
 

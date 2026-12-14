@@ -67,8 +67,9 @@ final class BuildPrintGroupSheetAction
             ]);
         }
 
-        [$sheetEntriesById, $resolved] = $this->resolveSheetLayout($entriesById, $activeEntriesById, $games);
-        $sheetNumberByEntryId = GroupSheetNumbering::forCompetitionEntryIds(
+        [$sheetEntriesById, $resolved] = $this->resolveSheetLayout($group, $entriesById, $activeEntriesById, $games);
+        $sheetNumberByEntryId = GroupSheetNumbering::forGroup(
+            $group,
             $sheetEntriesById->keys()->map(fn ($id): int => (int) $id)->all(),
         );
         $usesSheetOrder = $resolved !== null;
@@ -169,12 +170,12 @@ final class BuildPrintGroupSheetAction
      * @param  Collection<int, Game>  $games
      * @return array{0: Collection<int, CompetitionEntry>, 1: list<GroupSheetResolvedGame>|null}
      */
-    private function resolveSheetLayout(Collection $entriesById, Collection $activeEntriesById, Collection $games): array
+    private function resolveSheetLayout(Group $group, Collection $entriesById, Collection $activeEntriesById, Collection $games): array
     {
         $hasInactive = $activeEntriesById->count() !== $entriesById->count();
 
         if (GroupSheetPlayingOrder::supports($entriesById->count())) {
-            $resolved = $this->tryResolveSheet($entriesById, $games);
+            $resolved = $this->tryResolveSheet($group, $entriesById, $games);
 
             if ($resolved !== null) {
                 return [$entriesById, $resolved];
@@ -188,7 +189,7 @@ final class BuildPrintGroupSheetAction
         }
 
         if ($hasInactive && GroupSheetPlayingOrder::supports($activeEntriesById->count())) {
-            $resolved = $this->tryResolveSheet($activeEntriesById, $games);
+            $resolved = $this->tryResolveSheet($group, $activeEntriesById, $games);
 
             if ($resolved !== null) {
                 return [$activeEntriesById, $resolved];
@@ -203,13 +204,14 @@ final class BuildPrintGroupSheetAction
      * @param  Collection<int, Game>  $games
      * @return list<GroupSheetResolvedGame>|null
      */
-    private function tryResolveSheet(Collection $sheetEntriesById, Collection $games): ?array
+    private function tryResolveSheet(Group $group, Collection $sheetEntriesById, Collection $games): ?array
     {
         try {
             return GroupSheetGameResolver::resolve(
                 $sheetEntriesById->count(),
                 $sheetEntriesById,
-                GroupSheetNumbering::forCompetitionEntryIds(
+                GroupSheetNumbering::forGroup(
+                    $group,
                     $sheetEntriesById->keys()->map(fn ($id): int => (int) $id)->all(),
                 ),
                 $games,

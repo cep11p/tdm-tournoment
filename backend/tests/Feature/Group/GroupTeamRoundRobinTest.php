@@ -103,9 +103,7 @@ class GroupTeamRoundRobinTest extends TestCase
 
         $context->generateTeamRoundRobin($group)->assertCreated();
 
-        $numbering = GroupSheetNumbering::forCompetitionEntryIds(
-            collect($entries)->map(fn ($entry): int => (int) $entry->id)->all(),
-        );
+        $numbering = GroupSheetNumbering::forGroup($group);
 
         $slots = TeamTie::query()
             ->where('group_id', $group->id)

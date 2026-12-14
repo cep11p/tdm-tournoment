@@ -9,7 +9,7 @@ final class GroupActiveEntries
 {
     /**
      * Inscripciones activas del grupo (las únicas que disputan partidos nuevos),
-     * ordenadas por competition_entry_id ASC.
+     * ordenadas por sheet_position ASC.
      *
      * @return list<int>
      */
@@ -17,7 +17,7 @@ final class GroupActiveEntries
     {
         return $group->groupEntries()
             ->where('status', GroupPlayerStatus::Active)
-            ->orderBy('competition_entry_id')
+            ->orderBy('sheet_position')
             ->pluck('competition_entry_id')
             ->map(fn ($entryId): int => (int) $entryId)
             ->values()

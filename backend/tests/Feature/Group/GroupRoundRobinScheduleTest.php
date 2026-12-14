@@ -203,7 +203,7 @@ class GroupRoundRobinScheduleTest extends TestCase
         $this->assertEachUnorderedPairOnce($slots, 5);
     }
 
-    public function test_g4_numbering_follows_sorted_non_contiguous_competition_entry_ids(): void
+    public function test_g4_numbering_follows_assignment_order_not_competition_entry_ids(): void
     {
         $context = $this->tournamentContext();
         $competition = $context->createCompetition();
@@ -220,14 +220,12 @@ class GroupRoundRobinScheduleTest extends TestCase
 
         $this->assertSame(
             [
-                12 => 1,
-                28 => 2,
+                90 => 1,
+                12 => 2,
                 35 => 3,
-                90 => 4,
+                28 => 4,
             ],
-            GroupSheetNumbering::forCompetitionEntryIds(
-                $group->groupEntries()->pluck('competition_entry_id')->map(fn ($id): int => (int) $id)->all(),
-            ),
+            GroupSheetNumbering::forGroup($group),
         );
         $this->assertOfficialSheetSlots($group, [
             [1, 1, 1, 3],
@@ -239,12 +237,12 @@ class GroupRoundRobinScheduleTest extends TestCase
         ]);
         $this->assertSame(
             [
-                [1, 1, 12, 35],
-                [1, 2, 28, 90],
-                [2, 1, 12, 28],
-                [2, 2, 35, 90],
-                [3, 1, 12, 90],
-                [3, 2, 28, 35],
+                [1, 1, 90, 35],
+                [1, 2, 12, 28],
+                [2, 1, 90, 12],
+                [2, 2, 35, 28],
+                [3, 1, 90, 28],
+                [3, 2, 12, 35],
             ],
             $this->persistedEntrySlots($group),
         );
@@ -404,12 +402,7 @@ class GroupRoundRobinScheduleTest extends TestCase
      */
     private function persistedSheetSlots(Group $group): array
     {
-        $numbering = GroupSheetNumbering::forCompetitionEntryIds(
-            $group->groupEntries()
-                ->pluck('competition_entry_id')
-                ->map(fn ($id): int => (int) $id)
-                ->all(),
-        );
+        $numbering = GroupSheetNumbering::forGroup($group);
 
         return Game::query()
             ->where('group_id', $group->id)
@@ -452,7 +445,7 @@ class GroupRoundRobinScheduleTest extends TestCase
     private function bergerEntrySlots(Group $group): array
     {
         $entryIds = $group->groupEntries()
-            ->orderBy('competition_entry_id')
+            ->orderBy('sheet_position')
             ->pluck('competition_entry_id')
             ->map(fn ($id): int => (int) $id)
             ->values()

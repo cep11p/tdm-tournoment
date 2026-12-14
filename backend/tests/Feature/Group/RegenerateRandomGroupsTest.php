@@ -488,12 +488,7 @@ class RegenerateRandomGroupsTest extends TestCase
      */
     private function persistedSheetSlots(Group $group): array
     {
-        $numbering = GroupSheetNumbering::forCompetitionEntryIds(
-            $group->groupEntries()
-                ->pluck('competition_entry_id')
-                ->map(fn ($id): int => (int) $id)
-                ->all(),
-        );
+        $numbering = GroupSheetNumbering::forGroup($group);
 
         return Game::query()
             ->where('group_id', $group->id)

@@ -5,6 +5,7 @@ namespace App\Actions\Group;
 use App\Enums\CompetitionEntryStatus;
 use App\Enums\CompetitionType;
 use App\Models\Competition;
+use App\Models\CompetitionEntry;
 use App\Models\Group;
 use App\Support\Competition\CompetitionParticipantLabel;
 use App\Support\Group\RandomGroupDistributionGuard;
@@ -145,10 +146,10 @@ final class BuildRandomGroupsForCompetitionAction
     }
 
     /**
-     * @param  Collection<int, \App\Models\CompetitionEntry>  $entries
+     * @param  Collection<int, CompetitionEntry>  $entries
      * @param  list<int>  $seededEntryIds
      * @param  array<int, int>  $groupSizes
-     * @return array{0: Collection<int, Group>, 1: Collection<int, array{group: Group, entry: \App\Models\CompetitionEntry}>}
+     * @return array{0: Collection<int, Group>, 1: Collection<int, array{group: Group, entry: CompetitionEntry}>}
      */
     private function distributeEntries(
         Competition $competition,
@@ -187,6 +188,7 @@ final class BuildRandomGroupsForCompetitionAction
                 $assignments->push([
                     'group' => $group,
                     'entry' => $seededEntries[$groupIndex],
+                    'is_seeded' => true,
                 ]);
                 $slotsRemaining--;
             }
