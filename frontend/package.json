@@ -15,7 +15,7 @@
     "test:late-group-mutation": "node --test src/groups/utils/lateGroupMutation.test.js src/groups/utils/canChangeGroupEntryStatus.test.js src/groups/utils/missingTeamTies.test.js",
     "test:standings": "node --test src/standings/utils/buildGroupStandingRows.test.js src/competitions/utils/groupPhaseListColumns.test.js src/competitions/utils/buildGroupPhaseAlert.test.js src/groups/utils/buildGroupOperationalStatus.test.js src/groups/utils/buildGroupRoundSections.test.js",
     "test:playing-table": "node --test src/groups/utils/groupPlayingTable.test.js src/tournaments/utils/tableAllocation.test.js src/tournaments/utils/allocationPoller.test.js src/auth/capabilities.test.js",
-    "test:auth-route": "node --test src/auth/redirect.test.js",
+    "test:auth-route": "node --test src/auth/redirect.test.js src/auth/insecureCrypto.test.js src/config/keycloakUrl.test.js lanKeycloakProxy.test.js",
     "test:e2e-isolation": "node --test src/config/e2eIsolation.test.js",
     "test:e2e-support": "node --test e2e/support/traffic.test.js",
     "test:feedback": "node --test src/composables/useTransientMessage.test.js",

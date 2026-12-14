@@ -1,5 +1,6 @@
 import { KeycloakConfigError, logoutRedirectUri, resolveRedirectUri } from '../auth/redirect'
 import { assertClientIsolation, readViteEnv } from './e2eIsolation'
+import { resolveBrowserKeycloakUrl } from './keycloakUrl'
 
 const REQUIRED_KEYCLOAK_VARS = [
   ['VITE_KEYCLOAK_URL', 'URL del servidor Keycloak'],
@@ -71,7 +72,11 @@ export function getKeycloakConfig() {
   const redirectUri = resolveKeycloakRedirectUri()
 
   return {
-    url: readEnv('VITE_KEYCLOAK_URL'),
+    url: resolveBrowserKeycloakUrl(
+      readEnv('VITE_KEYCLOAK_URL'),
+      typeof window === 'undefined' ? null : window.location,
+      import.meta.env,
+    ),
     realm: readEnv('VITE_KEYCLOAK_REALM'),
     clientId: readEnv('VITE_KEYCLOAK_CLIENT_ID'),
     redirectUri,

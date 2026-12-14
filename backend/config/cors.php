@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\Http\DevelopmentLanCors;
+
 return [
     'paths' => ['api/*', 'sanctum/csrf-cookie'],
 
@@ -10,7 +12,7 @@ return [
         explode(',', (string) env('CORS_ALLOWED_ORIGINS', env('FRONTEND_URL', '*')))
     )),
 
-    'allowed_origins_patterns' => [],
+    'allowed_origins_patterns' => DevelopmentLanCors::patterns(),
 
     'allowed_headers' => ['*'],
 

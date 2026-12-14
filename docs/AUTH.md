@@ -334,7 +334,19 @@ docker compose exec app php artisan cache:clear
 
 ### Acceso desde LAN
 
-El realm import incluye `localhost` y `127.0.0.1`. Para abrir el frontend desde otra máquina (`http://192.168.x.x:5173`), agregar manualmente en Keycloak Admin las URIs/orígenes correspondientes al client `tdm-frontend`.
+El acceso LAN está pensado solo para pruebas locales de desarrollo. El realm import incluye `localhost` y `127.0.0.1`. Para abrir el frontend desde otra máquina (`http://192.168.x.x:5173`, `http://10.x.x.x:5173` o `http://172.16.x.x`–`172.31.x.x:5173`), agregar en Keycloak Admin las URIs/orígenes de ese origen al client `tdm-frontend` (redirect `http://<IP>:5173/*`, web origin `http://<IP>:5173` y post logout igual al redirect).
+
+En desarrollo (`import.meta.env.DEV`, modo `development`, HTTP y puerto 5173), si el hostname es una IPv4 privada de esos rangos, el frontend usa el origen de la página como URL de Keycloak. Vite reenvía `/realms` y `/resources` al servicio Keycloak y reescribe las URLs públicas `http://localhost:8180` para que el login quede en ese mismo origen. El issuer de los tokens sigue siendo `KEYCLOAK_ISSUER`. En localhost y `127.0.0.1` se conserva `VITE_KEYCLOAK_URL`.
+
+El proxy de Vite existe solo en el servidor de desarrollo. Reescribe cookies (`Secure` y `SameSite=None` → `SameSite=Lax`) únicamente cuando el host de la petición es una IP privada de LAN, para que el login HTTP local pueda completar el flujo. Ese tráfico viaja sin TLS: las cookies dejan de exigir `Secure` y `SameSite=Lax` no equivale a `SameSite=None`. No forma parte del build de producción ni del servidor E2E.
+
+CORS de la API de desarrollo (`APP_ENV=local` y sin `E2E_STACK`) acepta orígenes HTTP de esas redes privadas en el puerto 5173, con octetos entre 0 y 255. Los orígenes configurados en `CORS_ALLOWED_ORIGINS` siguen valiendo. `supports_credentials` permanece en `false`. No hay comodín general.
+
+En HTTP, una IP de la red local no es un contexto seguro: el navegador no expone `crypto.subtle` ni `crypto.randomUUID`, que Keycloak usa para PKCE. El polyfill se instala solo en ese contexto de desarrollo HTTP LAN, y solo cuando esas funciones faltan. Conserva `crypto.getRandomValues` y PKCE S256. No se instala en producción, en contexto seguro ni en E2E. Si en producción no hay WebCrypto, el login no recibe un reemplazo y falla de forma explícita.
+
+El entorno E2E aislado (`:5174`, API `:8081`, realm `tdm-e2e`) conserva `VITE_KEYCLOAK_URL`, no registra el proxy LAN y no acepta automáticamente orígenes LAN de desarrollo.
+
+En producción se respeta `VITE_KEYCLOAK_URL`. No se asume que el dominio de la aplicación publique un proxy hacia Keycloak. Las instalaciones productivas requieren HTTPS: Keycloak, el frontend y la API deben servirse en un contexto seguro. HTTP queda limitado a pruebas locales.
 
 ---
 
@@ -364,7 +376,7 @@ VITE_KEYCLOAK_ON_LOAD=login-required
 
 | Variable | Requerida | Descripción |
 |----------|-----------|-------------|
-| `VITE_KEYCLOAK_URL` | Sí | URL base del servidor Keycloak. |
+| `VITE_KEYCLOAK_URL` | Sí | URL base del servidor Keycloak. En `localhost` y `127.0.0.1` se usa tal cual. Desde otro host, el navegador usa el origen de la página. |
 | `VITE_KEYCLOAK_REALM` | Sí | Realm OIDC. |
 | `VITE_KEYCLOAK_CLIENT_ID` | Sí | Client ID público del frontend (`tdm-frontend`). |
 | `VITE_KEYCLOAK_REDIRECT_URI` | No | Origen permitido, no la ruta. Sin definir, cada `init` y cada `login` usan el origen de la página más su path y query. Si se define, tiene que ser ese mismo origen (`http://localhost:5173` o con barra final): la ruta sigue saliendo de la página. Otro origen, un path, una query o un fragmento hacen fallar el arranque y no se reescriben. El logout usa el origen, sin path. |

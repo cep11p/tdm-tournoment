@@ -223,6 +223,8 @@ final class E2eIsolationTest extends TestCase
             ['http://localhost:5174', 'http://127.0.0.1:5174'],
             array_values($this->app['config']->get('cors.allowed_origins')),
         );
+        $this->assertSame([], $this->app['config']->get('cors.allowed_origins_patterns'));
+        $this->assertFalse($this->app['config']->get('cors.supports_credentials'));
         $this->assertSame(E2eEnvironment::ISOLATED_ENVIRONMENT_FILE, $this->app->environmentFile());
         $this->assertFileDoesNotExist(
             dirname(__DIR__, 2).'/'.E2eEnvironment::ISOLATED_ENVIRONMENT_FILE,

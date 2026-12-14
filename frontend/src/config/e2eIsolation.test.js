@@ -123,8 +123,10 @@ describe('contrato E2E', () => {
   it('el modo development no fija host ni puerto', async () => {
     const resolved = await viteConfig({ mode: 'development', command: 'serve' })
 
-    assert.equal(resolved.server, undefined)
+    assert.equal(resolved.server?.host, undefined)
+    assert.equal(resolved.server?.port, undefined)
     assert.equal(resolved.envDir, undefined)
+    assert.equal(typeof resolved.server?.proxy?.['/realms']?.configure, 'function')
   })
 
   it('el modo e2e escucha solo en 5174', async () => {
@@ -137,6 +139,7 @@ describe('contrato E2E', () => {
       assert.equal(resolved.server.host, true)
       assert.equal(resolved.server.port, 5174)
       assert.equal(resolved.server.strictPort, true)
+      assert.equal(resolved.server.proxy, undefined)
       assert.equal(resolved.envDir, fileURLToPath(new URL('../../e2e/env', import.meta.url)))
     } finally {
       if (previous === undefined) {
