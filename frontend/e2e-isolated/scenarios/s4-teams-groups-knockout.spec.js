@@ -6,7 +6,11 @@ import {
   checkInCard,
   expectRegisteredPlayersBlocked,
   markTeamMembersPresent,
+  closeRecordedTeamResult,
+  defineRubberLineup,
+  expectTeamResultContext,
   openGroupTie,
+  openRubberResult,
   playRubber,
   registerTeam,
   rubberCard,
@@ -52,6 +56,7 @@ import {
   openGenerateGroupsDialog,
   saveCompetition,
 } from '../support/tournamentFlow.js'
+import { saveSplitDecider, saveSplitOpening, saveStraightSets } from '../support/resultsUi.js'
 import {
   bracketArticle,
   DEFAULT_LOCATION,
@@ -60,6 +65,7 @@ import {
   expectStanding,
   openSection,
   podiumCard,
+  resultDialog,
   summaryValue,
 } from '../support/ui.js'
 
@@ -124,35 +130,79 @@ async function playGroup(page, { mode }) {
   await openGroupTie(page)
   await expect(page.getByRole('heading', { name: new RegExp(`${winner}|${loser}`) })).toBeVisible()
 
-  const script =
-    mode === 'sweep'
-      ? [
-          { slot: 1, winner, split: false },
-          { slot: 2, winner, split: true },
-          { slot: 3, winner, split: false },
-        ]
-      : [
-          { slot: 1, winner, split: false },
-          { slot: 2, winner: loser, split: false },
-          { slot: 3, winner, split: false },
-          { slot: 4, winner: loser, split: true },
-          { slot: 5, winner, split: false },
-        ]
-
   let duplicateAllowed = null
 
-  for (const [index, rubber] of script.entries()) {
-    const observed = await playRubber(page, rubber)
+  if (mode === 'sweep') {
+    await defineRubberLineup(page, 1)
+    duplicateAllowed = await defineRubberLineup(page, 3)
+    let dialog = await openRubberResult(page, 1, winner)
+    await expect(dialog.getByText(winner)).toBeVisible()
+    await expect(dialog.getByText(loser)).toBeVisible()
+    await saveStraightSets(dialog, winner)
+    await expect(dialog).toBeVisible()
+    await expectTeamResultContext(dialog, 3, winner)
+    await expect(dialog.getByText(lineupFor(winner, 2)[0])).toHaveCount(0)
+    await expect(page.locator('main header').getByText('En curso', { exact: true })).toBeVisible()
+    await expect(page.getByText(`Ganador: ${winner}`)).toHaveCount(0)
+    await expectTieScore(page, winner, loser, 1, 0)
+    await saveStraightSets(dialog, winner)
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByText('Hay partidos pendientes con integrantes sin definir.')).toBeVisible()
+    await expectTeamResultContext(dialog, 3, winner)
+    await closeRecordedTeamResult(dialog)
 
-    if (observed !== null) {
-      duplicateAllowed = observed
+    await defineRubberLineup(page, 2)
+    dialog = await openRubberResult(page, 2, winner)
+    await saveSplitOpening(dialog, winner)
+    await expect(dialog).toBeVisible()
+    await expectTeamResultContext(dialog, 2, winner)
+    await expect(rubberCard(page, 2)).toContainText('En juego')
+    await expect(dialog.locator('[data-score-input]').nth(0)).toBeDisabled()
+    await expect(dialog.locator('[data-score-input]').nth(1)).toBeDisabled()
+    await saveSplitDecider(dialog, winner)
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByText('El enfrentamiento ha finalizado.')).toBeVisible()
+    await closeRecordedTeamResult(dialog)
+  } else {
+    for (const slot of [1, 2, 3, 4, 5]) {
+      const observed = await defineRubberLineup(page, slot)
+
+      if (observed !== null) {
+        duplicateAllowed = observed
+      }
     }
 
-    if (index === 0) {
-      await expect(page.locator('main header').getByText('En curso', { exact: true })).toBeVisible()
-      await expect(page.getByText(`Ganador: ${winner}`)).toHaveCount(0)
-      await expectTieScore(page, winner, loser, 1, 0)
-    }
+    let dialog = await openRubberResult(page, 1, winner)
+    await dialog.getByRole('button', { name: 'Guardar resultado' }).click()
+    await expect(dialog.getByText('Completá al menos un set para guardar el resultado.')).toBeVisible()
+    await expect(dialog).toBeVisible()
+    await saveStraightSets(dialog, winner)
+    await expect(dialog).toBeVisible()
+    await expectTeamResultContext(dialog, 2, loser)
+    await expect(page.locator('main header').getByText('En curso', { exact: true })).toBeVisible()
+    await expect(page.getByText(`Ganador: ${winner}`)).toHaveCount(0)
+    await expectTieScore(page, winner, loser, 1, 0)
+    await closeRecordedTeamResult(dialog)
+    await expect(resultDialog(page)).toBeHidden()
+
+    dialog = await openRubberResult(page, 2, loser)
+    await saveStraightSets(dialog, loser)
+    await expect(dialog).toBeVisible()
+    await expectTeamResultContext(dialog, 3, winner)
+    await saveStraightSets(dialog, winner)
+    await expect(dialog).toBeVisible()
+    await expectTeamResultContext(dialog, 4, loser)
+    await saveSplitOpening(dialog, loser)
+    await expect(dialog).toBeVisible()
+    await expectTeamResultContext(dialog, 4, loser)
+    await expect(rubberCard(page, 4)).toContainText('En juego')
+    await saveSplitDecider(dialog, loser)
+    await expect(dialog).toBeVisible()
+    await expectTeamResultContext(dialog, 5, winner)
+    await saveStraightSets(dialog, winner)
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByText('El enfrentamiento ha finalizado.')).toBeVisible()
+    await closeRecordedTeamResult(dialog)
   }
 
   const expectedScore = mode === 'sweep' ? [3, 0] : [3, 2]
@@ -187,28 +237,26 @@ async function playFinal(page, match) {
   await article.getByRole('link', { name: 'Ver enfrentamiento' }).click()
   await expect(page.getByText('Copa 5 · primero en llegar a 3')).toBeVisible()
 
-  const script = [
-    { slot: 1, winner: match.winner, split: false },
-    { slot: 2, winner: match.winner, split: false },
-    { slot: 3, winner: match.loser, split: false },
-    { slot: 4, winner: match.winner, split: false },
-  ]
+  await defineRubberLineup(page, 1)
+  await defineRubberLineup(page, 2)
+  let dialog = await openRubberResult(page, 1, match.winner)
+  await saveStraightSets(dialog, match.winner)
+  await expect(dialog).toBeVisible()
+  await expectTeamResultContext(dialog, 2, match.winner)
+  await expect(page.locator('main header').getByText('En curso', { exact: true })).toBeVisible()
+  await expect(page.getByText(`Ganador: ${match.winner}`)).toHaveCount(0)
+  await expectTieScore(page, match.winner, match.loser, 1, 0)
+  await saveStraightSets(dialog, match.winner)
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByText('Hay partidos pendientes con integrantes sin definir.')).toBeVisible()
+  await closeRecordedTeamResult(dialog)
 
-  for (const [index, rubber] of script.entries()) {
-    await playRubber(page, rubber)
+  await playRubber(page, { slot: 3, winner: match.loser, split: false })
+  await expect(page.locator('main header').getByText('En curso', { exact: true })).toBeVisible()
+  await expect(page.getByText(`Ganador: ${match.winner}`)).toHaveCount(0)
+  await expectTieScore(page, match.winner, match.loser, 2, 1)
 
-    if (index === 0) {
-      await expect(page.locator('main header').getByText('En curso', { exact: true })).toBeVisible()
-      await expect(page.getByText(`Ganador: ${match.winner}`)).toHaveCount(0)
-      await expectTieScore(page, match.winner, match.loser, 1, 0)
-    }
-
-    if (index === 2) {
-      await expect(page.locator('main header').getByText('En curso', { exact: true })).toBeVisible()
-      await expect(page.getByText(`Ganador: ${match.winner}`)).toHaveCount(0)
-      await expectTieScore(page, match.winner, match.loser, 2, 1)
-    }
-  }
+  await playRubber(page, { slot: 4, winner: match.winner, split: false })
 
   await expect(page.locator('main header').getByText('Finalizado', { exact: true })).toBeVisible()
   await expect(page.getByText(`Ganador: ${match.winner}`)).toBeVisible()

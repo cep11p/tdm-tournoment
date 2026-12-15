@@ -70,6 +70,14 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  teamTieContext: {
+    type: Object,
+    default: null,
+  },
+  recordingLocked: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 const emit = defineEmits(['close', 'saved', 'previous', 'next', 'change-group', 'dirty-change', 'go-to-group'])
@@ -176,7 +184,8 @@ const canSaveResult = computed(
   () =>
     Boolean(activeGame.value?.id) &&
     !isFinishedGame.value &&
-    !isNavigationLocked.value,
+    !isNavigationLocked.value &&
+    !props.recordingLocked,
 )
 
 const isDirty = computed(() =>
@@ -498,7 +507,42 @@ const handleSave = async () => {
               </div>
 
               <template v-if="activeGame">
+                <template v-if="teamTieContext">
+                  <p class="mt-1 text-sm font-medium text-slate-800 dark:text-slate-100">
+                    {{ teamTieContext.heading }}
+                  </p>
+                  <div
+                    class="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2"
+                    aria-label="Integrantes del partido"
+                  >
+                    <div class="min-w-0">
+                      <p class="break-words font-medium text-slate-900 dark:text-slate-100">
+                        {{ teamTieContext.entry1Name }}
+                      </p>
+                      <p
+                        v-for="(name, index) in teamTieContext.entry1Players"
+                        :key="`entry1-${index}-${name}`"
+                        class="break-words text-slate-700 dark:text-slate-200"
+                      >
+                        {{ name }}
+                      </p>
+                    </div>
+                    <div class="min-w-0">
+                      <p class="break-words font-medium text-slate-900 dark:text-slate-100">
+                        {{ teamTieContext.entry2Name }}
+                      </p>
+                      <p
+                        v-for="(name, index) in teamTieContext.entry2Players"
+                        :key="`entry2-${index}-${name}`"
+                        class="break-words text-slate-700 dark:text-slate-200"
+                      >
+                        {{ name }}
+                      </p>
+                    </div>
+                  </div>
+                </template>
                 <p
+                  v-else
                   class="break-words font-medium text-slate-900 dark:text-slate-100"
                   :class="showGroupNavigation ? 'mt-3' : 'mt-1'"
                 >
@@ -530,8 +574,9 @@ const handleSave = async () => {
                   type="number"
                   min="0"
                   data-score-input
-                  :disabled="row.locked || isNavigationLocked || isFinishedGame"
+                  :disabled="row.locked || isNavigationLocked || isFinishedGame || recordingLocked"
                   :placeholder="sideDisplayName(activeGame, 1)"
+                  :aria-label="teamTieContext ? `${teamTieContext.entry1Name}, set ${row.setNumber}` : undefined"
                   class="min-w-0 w-full rounded-md border border-slate-300 px-2 py-1.5 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
                 />
                 <input
@@ -539,8 +584,9 @@ const handleSave = async () => {
                   type="number"
                   min="0"
                   data-score-input
-                  :disabled="row.locked || isNavigationLocked || isFinishedGame"
+                  :disabled="row.locked || isNavigationLocked || isFinishedGame || recordingLocked"
                   :placeholder="sideDisplayName(activeGame, 2)"
+                  :aria-label="teamTieContext ? `${teamTieContext.entry2Name}, set ${row.setNumber}` : undefined"
                   class="min-w-0 w-full rounded-md border border-slate-300 px-2 py-1.5 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
                 />
               </div>

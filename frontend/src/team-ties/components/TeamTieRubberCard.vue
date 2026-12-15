@@ -10,6 +10,7 @@ import {
   getRubberStatusBadgeClasses,
   getRubberStatusLabel,
 } from '../utils/teamTieGameDisplay'
+import { isLoadableTeamTieRubber, isTeamTieClosed } from '../utils/teamTieResultNavigation'
 
 const props = defineProps({
   rubber: {
@@ -19,6 +20,14 @@ const props = defineProps({
   teamTie: {
     type: Object,
     required: true,
+  },
+  tournamentFinished: {
+    type: Boolean,
+    default: false,
+  },
+  recordDisabled: {
+    type: Boolean,
+    default: false,
   },
 })
 
@@ -30,23 +39,22 @@ const canRecordResults = computed(() => can('matches.record_result'))
 
 const gameStatus = computed(() => props.rubber?.game?.status)
 const isNotNeeded = computed(() => gameStatus.value === 'not_needed')
-const isTieFinished = computed(() => props.teamTie?.status === 'finished')
+const isTieClosed = computed(() => isTeamTieClosed(props.teamTie))
 
 const canEditLineup = computed(() => {
-  if (!canManageGroups.value || isNotNeeded.value || isTieFinished.value) {
+  if (!canManageGroups.value || isNotNeeded.value || isTieClosed.value || props.teamTie?.is_bye === true) {
     return false
   }
 
   return gameStatus.value === 'pending'
 })
 
-const canRecordResult = computed(() => {
-  if (!canRecordResults.value || !props.rubber?.lineup_complete || isNotNeeded.value || isTieFinished.value) {
-    return false
-  }
-
-  return gameStatus.value !== 'finished'
-})
+const canRecordResult = computed(() =>
+  isLoadableTeamTieRubber(props.rubber, props.teamTie, {
+    canRecordResults: canRecordResults.value,
+    tournamentFinished: props.tournamentFinished,
+  }),
+)
 
 const matchupLabel = computed(() => {
   if (!props.rubber?.lineup_complete) {
@@ -104,7 +112,8 @@ const matchupLabel = computed(() => {
       <button
         v-if="canRecordResult"
         type="button"
-        class="rounded-md bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-700"
+        class="rounded-md bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-70"
+        :disabled="recordDisabled"
         @click="emit('record-result', rubber)"
       >
         Cargar resultado

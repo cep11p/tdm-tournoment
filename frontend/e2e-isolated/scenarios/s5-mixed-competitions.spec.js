@@ -446,19 +446,23 @@ async function playTeamRubber(page, { slot, winner, split }) {
 
   const dialog = resultDialog(page)
   await expect(dialog).toBeVisible()
+  await expect(dialog.getByText(`Partido ${slot} de 5 · ${slot === 3 ? 'Dobles' : 'Singles'}`)).toBeVisible()
   await expect(dialog.getByText('Mejor de 3 · gana con 2 sets')).toBeVisible()
 
   if (split) {
     await saveSplitOpening(dialog, winner)
-    await expect(dialog).toBeHidden()
-    await expect(card).toContainText('En juego')
-    await openScopedResult(card)
     await expect(dialog).toBeVisible()
+    await expect(dialog.getByText('Resultado registrado correctamente.')).toBeVisible()
+    await expect(card).toContainText('En juego')
+    await expect(dialog.locator('[data-score-input]').nth(0)).toBeDisabled()
     await saveSplitDecider(dialog, winner)
   } else {
     await saveStraightSets(dialog, winner)
   }
 
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByText('Resultado registrado correctamente.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancelar' }).click()
   await expect(dialog).toBeHidden()
   await expect(card).toContainText('Finalizado')
 }

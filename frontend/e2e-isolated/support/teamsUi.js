@@ -118,35 +118,71 @@ export async function fillLineup(page, slot, { observeDuplicate = false } = {}) 
   return duplicateAllowed
 }
 
-export async function playRubber(page, { slot, winner, split }) {
+export function rubberModalityHeading(slot) {
+  return `Partido ${slot} de 5 · ${SLOT_MODALITIES[slot] === 'doubles' ? 'Dobles' : 'Singles'}`
+}
+
+export async function closeRecordedTeamResult(dialog) {
+  await expect(dialog.getByText('Resultado registrado correctamente.')).toBeVisible()
+
+  if (await dialog.isVisible()) {
+    await dialog.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(dialog).toBeHidden()
+  }
+}
+
+export async function defineRubberLineup(page, slot) {
   const card = rubberCard(page, slot)
   await expect(card).toContainText(`${slot}. ${modalityLabel(slot)}`)
   await card.getByRole('button', { name: 'Definir integrantes' }).click()
-  const duplicateAllowed = await fillLineup(page, slot, { observeDuplicate: slot === 3 })
+  return fillLineup(page, slot, { observeDuplicate: slot === 3 })
+}
 
-  for (const name of [...lineupFor(winner, slot)]) {
-    await expect(card).toContainText(name)
+export async function expectTeamResultContext(dialog, slot, teamName) {
+  await expect(dialog.getByText(rubberModalityHeading(slot))).toBeVisible()
+
+  for (const name of lineupFor(teamName, slot)) {
+    await expect(dialog).toContainText(name)
   }
+}
 
+export async function openRubberResult(page, slot, teamName) {
+  const card = rubberCard(page, slot)
   await expect(card.getByRole('button', { name: 'Cargar resultado' })).toBeVisible()
   await openScopedResult(card)
 
   const dialog = resultDialog(page)
   await expect(dialog).toBeVisible()
+  await expectTeamResultContext(dialog, slot, teamName)
   await expect(dialog.getByText('Mejor de 3 · gana con 2 sets')).toBeVisible()
+  return dialog
+}
+
+export async function playRubber(page, { slot, winner, split }) {
+  const card = rubberCard(page, slot)
+  const duplicateAllowed = await defineRubberLineup(page, slot)
+
+  for (const name of [...lineupFor(winner, slot)]) {
+    await expect(card).toContainText(name)
+  }
+
+  const dialog = await openRubberResult(page, slot, winner)
 
   if (split) {
     await saveSplitOpening(dialog, winner)
-    await expect(dialog).toBeHidden()
-    await expect(card).toContainText('En juego')
-    await openScopedResult(card)
     await expect(dialog).toBeVisible()
+    await expect(dialog.getByText('Resultado registrado correctamente.')).toBeVisible()
+    await expect(card).toContainText('En juego')
+    await expect(dialog.locator('[data-score-input]').nth(0)).toBeDisabled()
+    await expect(dialog.locator('[data-score-input]').nth(1)).toBeDisabled()
     await saveSplitDecider(dialog, winner)
   } else {
     await saveStraightSets(dialog, winner)
   }
 
-  await expect(dialog).toBeHidden()
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByText('Resultado registrado correctamente.')).toBeVisible()
+  await closeRecordedTeamResult(dialog)
   await expect(card).toContainText('Finalizado')
 
   return duplicateAllowed

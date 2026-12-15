@@ -749,6 +749,8 @@ Resultado:
 
 Los valores `ready` y `cancelled` existen en el enum y se consideran en algunas validaciones, pero hoy ninguna operación los asigna.
 
+En grupos y en eliminatorias, la carga de resultados de un enfrentamiento permanece en el modal. Si el partido interno sigue pendiente o en curso, se mantiene el mismo partido. Si finalizó y el enfrentamiento sigue abierto, se abre el siguiente partido cargable del mismo enfrentamiento, ordenado por `slot_order` y, en empate, por identificador, incluyendo pendientes anteriores. Se omiten los partidos sin alineación completa. Si no queda otro candidato y hay partidos pendientes con integrantes sin definir, la cadena se detiene e informa esa situación. Si el enfrentamiento quedó finalizado según el estado confirmado por el backend, la cadena se detiene, se conserva el último partido y no se abren partidos posteriores ni los marcados como no necesarios. Las reglas deportivas, el formato del enfrentamiento y las alineaciones no cambian.
+
 ---
 
 ### TeamTieGame
@@ -1603,7 +1605,7 @@ Vistas principales relacionadas con la fase de grupos:
 
 ### `CompetitionBracketView`
 
-En singles y dobles, con permiso de carga de resultados y con el torneo abierto, al registrar un resultado la llave permanece en el modal y, si el partido quedó finalizado, abre el siguiente partido cargable de la misma ronda (orden de partido, incluyendo pendientes anteriores). Si esa ronda no tiene más candidatos, considera rondas posteriores ya existentes y no vuelve a rondas anteriores. No abre pases directos, partidos sin ambos participantes ni partidos de otra llave. Si termina la final y el partido por tercer puesto sigue cargable, abre ese partido; si termina el tercer puesto y la final sigue cargable, abre la final. La generación de la siguiente ronda sigue siendo manual: guardar un resultado no la dispara. En equipos se mantiene el flujo actual de carga por enfrentamiento.
+En singles y dobles, con permiso de carga de resultados y con el torneo abierto, al registrar un resultado la llave permanece en el modal y, si el partido quedó finalizado, abre el siguiente partido cargable de la misma ronda (orden de partido, incluyendo pendientes anteriores). Si esa ronda no tiene más candidatos, considera rondas posteriores ya existentes y no vuelve a rondas anteriores. No abre pases directos, partidos sin ambos participantes ni partidos de otra llave. Si termina la final y el partido por tercer puesto sigue cargable, abre ese partido; si termina el tercer puesto y la final sigue cargable, abre la final. La generación de la siguiente ronda sigue siendo manual: guardar un resultado no la dispara. En equipos, la carga consecutiva ocurre dentro del detalle del enfrentamiento y no salta a otros enfrentamientos.
 
 ### `CompetitionDetailView`
 

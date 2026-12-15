@@ -17,6 +17,17 @@ import { loginAsRole, logoutRole } from '../support/roleAuth.js'
 import { listTournaments } from '../support/reset.js'
 import { closeRecordedBracketResult, closeRecordedGroupResult, openBracketResult, saveStraightSets } from '../support/resultsUi.js'
 import {
+  checkInCard,
+  defineRubberLineup,
+  expectTeamResultContext,
+  markTeamMembersPresent,
+  openGroupTie,
+  openRubberResult,
+  registerTeam,
+  rubberCard,
+} from '../support/teamsUi.js'
+import { lineupFor, TEAMS } from '../support/teamRoster.js'
+import {
   competitionRow,
   openCompetitionByName,
   openTournamentByName,
@@ -29,6 +40,7 @@ import {
   fillCompetitionBasics,
   fillCompetitionForm,
   fillCompetitionRules,
+  fillTeamSetup,
   findSinglesPlayerRow,
   generateBracket,
   markAllPresent,
@@ -57,6 +69,7 @@ const PREP_TOURNAMENT = 'R3 Preparación'
 const PREP_GROUPS = 'R3 Grupos'
 const PREP_BRACKET = 'R3 Directa'
 const PREP_ADVANCE = 'R3 Avance'
+const PREP_TEAMS = 'R3 Equipos'
 const REJECTED_TOURNAMENT = 'R3 Torneo prohibido'
 const MANAGEMENT_PERMISSIONS = [
   'tournaments.manage',
@@ -175,6 +188,21 @@ async function createSinglesCompetition(page, tournamentId, name, format) {
 
   await saveCompetition(dialog)
   return competitionByName(tournamentId, name)
+}
+
+async function gotoAndSettleProfile(page, path) {
+  const profileLoaded = page
+    .waitForResponse((response) => {
+      try {
+        return new URL(response.url()).pathname === '/api/v1/me'
+      } catch {
+        return false
+      }
+    }, { timeout: 10_000 })
+    .catch(() => null)
+
+  await page.goto(path)
+  await profileLoaded
 }
 
 async function expectForbidden(page, path) {
@@ -306,9 +334,50 @@ async function prepareOrganizerResources(page, date) {
   }
   await expect(page.getByRole('button', { name: 'Generar siguiente ronda' })).toBeVisible()
 
+  await openNav(page, 'Torneos', 'Torneos')
+  await openTournamentByName(page, PREP_TOURNAMENT)
+  const teamDialog = await openCreateCompetitionDialog(page)
+  await fillCompetitionBasics(teamDialog, { name: PREP_TEAMS, category: 'Libre', type: 'team' })
+  await fillTeamSetup(teamDialog, { teamSize: '4', teamTieFormatLabel: 'Copa 5' })
+  await fillCompetitionRules(teamDialog, {
+    format: 'groups_knockout',
+    pointsPerSet: '11',
+    qualifiedPerGroup: '1',
+    thirdPlace: 'none',
+    bestOf: { groupStage: '3', knockoutStage: '3', semifinal: '3', final: '3' },
+  })
+  await saveCompetition(teamDialog)
+  await openCompetitionByName(page, PREP_TEAMS)
+  await page.getByRole('button', { name: /Participantes/ }).click()
+  const listedTeams = page.getByRole('dialog', { name: 'Equipos inscriptos' })
+  await listedTeams.getByRole('link', { name: 'Gestionar inscripciones' }).click()
+  await expect(page.getByRole('heading', { name: `Equipos inscriptos - ${PREP_TEAMS}` })).toBeVisible()
+  await registerTeam(page, TEAMS[0])
+  await registerTeam(page, TEAMS[1])
+  await page.getByRole('navigation', { name: 'breadcrumb' }).getByRole('link', { name: PREP_TEAMS, exact: true }).click()
+  await expect(page.getByRole('heading', { name: PREP_TEAMS, exact: true })).toBeVisible()
+  await openSection(page, /Check-in/)
+  await markTeamMembersPresent(checkInCard(page, TEAMS[0]), TEAMS[0].members)
+  await markTeamMembersPresent(checkInCard(page, TEAMS[1]), TEAMS[1].members)
+  const teamGroupsDialog = await openGenerateGroupsDialog(page)
+  await teamGroupsDialog.getByRole('spinbutton', { name: 'Cantidad de grupos' }).fill('1')
+  await confirmGenerateGroups(teamGroupsDialog)
+  await page.getByRole('row').filter({ hasText: 'Grupo A' }).getByRole('link', { name: 'Ver enfrentamientos' }).click()
+  await expect(page.getByRole('heading', { name: /Grupo A/ })).toBeVisible()
+  const round = page.locator('details').filter({ hasText: 'Ronda 1' })
+  if ((await round.getAttribute('open')) === null) {
+    await round.locator('summary').click()
+  }
+  await openGroupTie(page)
+  await defineRubberLineup(page, 1)
+  await defineRubberLineup(page, 3)
+  await expect(page.getByText('Cargando enfrentamiento...')).toHaveCount(0)
+  await expect(rubberCard(page, 3)).toContainText(lineupFor('Andes', 3)[0])
+  const teamTiePath = new URL(page.url()).pathname
+
   await logoutRole(page)
 
-  return { tournament, groupsCompetition, bracketCompetition, advanceCompetition }
+  return { tournament, groupsCompetition, bracketCompetition, advanceCompetition, teamTiePath }
 }
 
 test('R3: autorización del scorekeeper', async ({ page, diagnostics }) => {
@@ -573,9 +642,47 @@ test('R3: autorización del scorekeeper', async ({ page, diagnostics }) => {
     await expect(page.getByRole('heading', { name: matchupOf(correctableGame), exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Corregir resultado' })).toHaveCount(0)
 
-    await page.goto(`/team-ties/${demo.teamTie.id}`)
+    await gotoAndSettleProfile(page, `/team-ties/${demo.teamTie.id}`)
+    await expect(page.getByRole('heading', { level: 1, name: / vs / })).toBeVisible()
+    await expect(page.getByText('Cargando enfrentamiento...')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Definir integrantes' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Editar integrantes' })).toHaveCount(0)
+
+    await gotoAndSettleProfile(page, prepared.teamTiePath)
+    await expect(page.getByRole('heading', { level: 1, name: / vs / })).toBeVisible()
+    await expect(page.getByText('Cargando enfrentamiento...')).toHaveCount(0)
+    await expect(page.getByText('Copa 5 · primero en llegar a 3')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Definir integrantes' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Editar integrantes' })).toHaveCount(0)
+    await expect(rubberCard(page, 1).getByRole('button', { name: 'Cargar resultado' })).toBeVisible()
+    await expect(rubberCard(page, 2).getByRole('button', { name: 'Cargar resultado' })).toHaveCount(0)
+    await expect(rubberCard(page, 3).getByRole('button', { name: 'Cargar resultado' })).toBeVisible()
+
+    const teamDialog = await openRubberResult(page, 1, 'Andes')
+    await expectTeamResultContext(teamDialog, 1, 'Norte')
+    await expect(teamDialog.getByText('Andes')).toBeVisible()
+    await expect(teamDialog.getByText('Norte')).toBeVisible()
+    await saveStraightSets(teamDialog, 'Andes')
+    await expect(teamDialog).toBeVisible()
+    await expect(teamDialog.getByText('Resultado registrado correctamente.')).toBeVisible()
+    await expectTeamResultContext(teamDialog, 3, 'Andes')
+    await expectTeamResultContext(teamDialog, 3, 'Norte')
+    await expect(teamDialog.getByText('Partido 2 de 5 · Singles')).toHaveCount(0)
+    await expect(teamDialog.getByText(lineupFor('Andes', 2)[0])).toHaveCount(0)
+    await expect(rubberCard(page, 1)).toContainText('Finalizado')
+    await expect(rubberCard(page, 2)).toContainText('Definir jugadores')
+    await saveStraightSets(teamDialog, 'Andes')
+    await expect(teamDialog).toBeVisible()
+    await expect(teamDialog.getByText('Hay partidos pendientes con integrantes sin definir.')).toBeVisible()
+    await expectTeamResultContext(teamDialog, 3, 'Andes')
+    await expect(rubberCard(page, 3)).toContainText('Finalizado')
+    await expect(page.getByRole('button', { name: 'Definir integrantes' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Editar integrantes' })).toHaveCount(0)
+    await teamDialog.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(teamDialog).toBeHidden()
+    await expect(page.getByRole('button', { name: 'Definir integrantes' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Editar integrantes' })).toHaveCount(0)
+    await expect(page.getByText('Cargando enfrentamiento...')).toHaveCount(0)
 
     await openNav(page, 'Jugadores', 'Jugadores')
     await expect(page.getByRole('link', { name: 'Nuevo jugador' })).toHaveCount(0)
