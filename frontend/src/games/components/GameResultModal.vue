@@ -4,6 +4,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 
 import GameService from '../services/GameService'
 import { gameMatchupLabel, getGameSideDisplayName } from '../utils/gameDisplay'
+import { buildGameResultSetRows } from '../utils/gameResultSetRows'
 
 const DIRTY_NAVIGATION_MESSAGE =
   'Hay cambios sin guardar. ¿Querés descartarlos y continuar?'
@@ -65,6 +66,10 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  errorMessage: {
+    type: String,
+    default: '',
+  },
 })
 
 const emit = defineEmits(['close', 'saved', 'previous', 'next', 'change-group', 'dirty-change', 'go-to-group'])
@@ -109,24 +114,7 @@ const extractSetError = (error) =>
   error?.response?.data?.message ||
   'No se pudo registrar el resultado.'
 
-const buildSetRows = (game) => {
-  const maxSets = game?.best_of || 3
-  const existingSets = [...(game?.sets || [])].sort(
-    (left, right) => left.set_number - right.set_number,
-  )
-
-  return Array.from({ length: maxSets }, (_, index) => {
-    const setNumber = index + 1
-    const existing = existingSets.find((currentSet) => currentSet.set_number === setNumber)
-
-    return {
-      setNumber,
-      player1Score: existing ? String(existing.player1_score) : '',
-      player2Score: existing ? String(existing.player2_score) : '',
-      locked: Boolean(existing),
-    }
-  })
-}
+const buildSetRows = buildGameResultSetRows
 
 const collectSetsToSubmit = () => {
   const newRows = setRows.value.filter((row) => !row.locked)
@@ -236,7 +224,14 @@ const focusFirstEditableScoreInput = () => {
 }
 
 watch(
-  () => [props.show, props.game?.id, props.game?.sets?.length, props.game?.status],
+  () => [
+    props.show,
+    props.game?.id,
+    props.game?.sets?.length,
+    props.game?.status,
+    props.game?.best_of,
+    props.game?.sets_to_win,
+  ],
   () => {
     if (!props.show) {
       return
@@ -559,6 +554,7 @@ const handleSave = async () => {
             </p>
 
             <p v-if="statusMessage" class="text-emerald-700 dark:text-emerald-300">{{ statusMessage }}</p>
+            <p v-if="errorMessage" class="text-red-600 dark:text-red-400">{{ errorMessage }}</p>
             <p v-if="resultError" class="text-red-600 dark:text-red-400">{{ resultError }}</p>
 
             <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

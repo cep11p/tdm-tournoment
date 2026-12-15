@@ -23,6 +23,7 @@ import {
 } from '../support/doublesUi.js'
 import { lockedOpeningTally } from '../support/recordSet.js'
 import {
+  closeRecordedBracketResult,
   closeRecordedGroupResult,
   openBracketResult,
   openFirstGroupResult,
@@ -170,7 +171,8 @@ async function playFinal(page, match) {
   const dialog = resultDialog(page)
   await expect(dialog.getByText('Mejor de 3 · gana con 2 sets')).toBeVisible()
   await saveStraightSets(dialog, match.winner)
-  await expect(dialog).toBeHidden()
+  await expect(dialog.getByText('Todos los partidos de la llave están cargados.')).toBeVisible()
+  await closeRecordedBracketResult(dialog)
   await expect(article).toContainText(`Ganador: ${match.winner}`)
   await expectOrigins(article, match.origins)
   await expectPairMembers(article, match.winner)

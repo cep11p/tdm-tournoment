@@ -9,7 +9,7 @@ import {
 } from '../support/directKnockout.js'
 import { readFinalStandings } from '../support/finalStandings.js'
 import { expect, test } from '../support/fixture.js'
-import { openBracketResult, saveStraightSets } from '../support/resultsUi.js'
+import { closeRecordedBracketResult, openBracketResult, saveStraightSets } from '../support/resultsUi.js'
 import {
   backToCompetition,
   backToCompetitionDetail,
@@ -105,7 +105,9 @@ async function playBracketMatch(page, match) {
   const dialog = resultDialog(page)
   await expect(dialog.getByText('Mejor de 3 · gana con 2 sets')).toBeVisible()
   await saveStraightSets(dialog, match.winner)
-  await expect(dialog).toBeHidden()
+  await expect(dialog.getByText('Resultado registrado correctamente.')).toBeVisible()
+  await expect(dialog.getByText('Pase directo')).toHaveCount(0)
+  await closeRecordedBracketResult(dialog)
   await expect(article).toContainText(`Ganador: ${match.winner}`)
   await expectNoGroupOrigin(article)
 }

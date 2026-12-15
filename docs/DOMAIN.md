@@ -1601,6 +1601,10 @@ Vistas principales relacionadas con la fase de grupos:
 - Acciones: trasladar un grupo (`groups.manage`); reportar falla de mesa con destino opcional, pausar, reanudar y recalcular (`tournaments.manage`). Todas piden confirmación; con el torneo finalizado no hay acciones.
 - Con el motor apagado esta vista no se monta. El corte de endpoints, el flag y lo que sigue disponible están en [TABLES-3](#asignación-automática-de-mesas-tables-3).
 
+### `CompetitionBracketView`
+
+En singles y dobles, con permiso de carga de resultados y con el torneo abierto, al registrar un resultado la llave permanece en el modal y, si el partido quedó finalizado, abre el siguiente partido cargable de la misma ronda (orden de partido, incluyendo pendientes anteriores). Si esa ronda no tiene más candidatos, considera rondas posteriores ya existentes y no vuelve a rondas anteriores. No abre pases directos, partidos sin ambos participantes ni partidos de otra llave. Si termina la final y el partido por tercer puesto sigue cargable, abre ese partido; si termina el tercer puesto y la final sigue cargable, abre la final. La generación de la siguiente ronda sigue siendo manual: guardar un resultado no la dispara. En equipos se mantiene el flujo actual de carga por enfrentamiento.
+
 ### `CompetitionDetailView`
 
 Panel de control de la fase de grupos. Por cada grupo muestra:

@@ -6,7 +6,7 @@ import { DEMO_NAMES } from '../support/demoCatalog.js'
 import { planFromSemifinals, PLAYERS } from '../support/directKnockout.js'
 import { readFinalStandings } from '../support/finalStandings.js'
 import { expect, test } from '../support/fixture.js'
-import { openBracketResult, saveStraightSets } from '../support/resultsUi.js'
+import { closeRecordedBracketResult, openBracketResult, saveStraightSets } from '../support/resultsUi.js'
 import {
   backToCompetition,
   backToCompetitionDetail,
@@ -234,7 +234,7 @@ async function playBracketMatch(page, match) {
   const dialog = resultDialog(page)
   await expect(dialog.getByText('Mejor de 3 · gana con 2 sets')).toBeVisible()
   await saveStraightSets(dialog, match.winner)
-  await expect(dialog).toBeHidden()
+  await closeRecordedBracketResult(dialog)
   await expect(article).toContainText(`Ganador: ${match.winner}`)
 }
 

@@ -37,3 +37,12 @@ export async function closeRecordedGroupResult(dialog) {
   await dialog.getByRole('button', { name: 'Cancelar' }).click()
   await expect(dialog).toBeHidden()
 }
+
+export async function closeRecordedBracketResult(dialog) {
+  await expect(dialog.getByText('Resultado registrado correctamente.')).toBeVisible()
+
+  if (await dialog.isVisible()) {
+    await dialog.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(dialog).toBeHidden()
+  }
+}

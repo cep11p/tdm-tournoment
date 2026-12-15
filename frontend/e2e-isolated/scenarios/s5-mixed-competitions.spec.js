@@ -41,6 +41,7 @@ import {
 } from '../support/navigation.js'
 import { lockedOpeningTally } from '../support/recordSet.js'
 import {
+  closeRecordedBracketResult,
   closeRecordedGroupResult,
   openBracketResult,
   openFirstGroupResult,
@@ -208,7 +209,7 @@ async function playSinglesMatch(page, match) {
   const dialog = resultDialog(page)
   await expect(dialog.getByText('Mejor de 3 · gana con 2 sets')).toBeVisible()
   await saveStraightSets(dialog, match.winner)
-  await expect(dialog).toBeHidden()
+  await closeRecordedBracketResult(dialog)
   await expect(article).toContainText(`Ganador: ${match.winner}`)
 }
 
@@ -221,7 +222,7 @@ async function playThirdPlace(page, match) {
   const dialog = resultDialog(page)
   await expect(dialog.getByText('Mejor de 3 · gana con 2 sets')).toBeVisible()
   await saveStraightSets(dialog, match.winner)
-  await expect(dialog).toBeHidden()
+  await closeRecordedBracketResult(dialog)
   await expect(page.getByText(`Ganador: ${match.winner}`).first()).toBeVisible()
 }
 
@@ -318,7 +319,7 @@ async function playDoublesFinal(page, match) {
   const dialog = resultDialog(page)
   await expect(dialog.getByText('Mejor de 3 · gana con 2 sets')).toBeVisible()
   await saveStraightSets(dialog, match.winner)
-  await expect(dialog).toBeHidden()
+  await closeRecordedBracketResult(dialog)
   await expect(article).toContainText(`Ganador: ${match.winner}`)
 }
 

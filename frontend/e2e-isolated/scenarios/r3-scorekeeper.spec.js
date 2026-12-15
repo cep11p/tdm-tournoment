@@ -15,7 +15,7 @@ import {
 } from '../support/persistence.js'
 import { loginAsRole, logoutRole } from '../support/roleAuth.js'
 import { listTournaments } from '../support/reset.js'
-import { closeRecordedGroupResult, openBracketResult, saveStraightSets } from '../support/resultsUi.js'
+import { closeRecordedBracketResult, closeRecordedGroupResult, openBracketResult, saveStraightSets } from '../support/resultsUi.js'
 import {
   competitionRow,
   openCompetitionByName,
@@ -43,6 +43,7 @@ import {
   DEFAULT_LOCATION,
   bracketArticle,
   executionDate,
+  matchupLabel,
   openSection,
   resultDialog,
 } from '../support/ui.js'
@@ -264,6 +265,10 @@ async function prepareOrganizerResources(page, date) {
   await openSection(page, /Check-in/)
   await markAllPresent(page)
   await expect(page.getByText('Lista para generar llave', { exact: true })).toBeVisible()
+  await openSection(page, /Llave eliminatoria/)
+  await openBracketGeneration(page, PREP_BRACKET)
+  await generateBracket(page)
+  await expect(page.getByRole('heading', { name: 'Semifinal', exact: true }).first()).toBeVisible()
 
   await openNav(page, 'Torneos', 'Torneos')
   await openTournamentByName(page, PREP_TOURNAMENT)
@@ -297,7 +302,7 @@ async function prepareOrganizerResources(page, date) {
     const dialog = resultDialog(page)
     await expect(dialog).toBeVisible()
     await saveStraightSets(dialog, match.winner)
-    await expect(dialog).toBeHidden()
+    await closeRecordedBracketResult(dialog)
   }
   await expect(page.getByRole('button', { name: 'Generar siguiente ronda' })).toBeVisible()
 
@@ -532,6 +537,21 @@ test('R3: autorización del scorekeeper', async ({ page, diagnostics }) => {
     await page.goto(`/competitions/${prepared.bracketCompetition.id}/bracket`)
     await expect(page.getByRole('heading', { name: new RegExp(`Llave eliminatoria - ${PREP_BRACKET}`) })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Generar llave eliminatoria' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Generar siguiente ronda' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Cargar resultado' }).first()).toBeVisible()
+
+    const firstLoad = page.getByRole('button', { name: 'Cargar resultado' }).first()
+    await firstLoad.click()
+    const bracketDialog = resultDialog(page)
+    await expect(bracketDialog).toBeVisible()
+    const firstBracketLabel = await matchupLabel(bracketDialog)
+    const [leftName, rightName] = firstBracketLabel.split(' vs ').map((name) => name.trim())
+    const bracketWinner = leftName.localeCompare(rightName, 'es') <= 0 ? leftName : rightName
+    await saveStraightSets(bracketDialog, bracketWinner)
+    await expect(bracketDialog.getByText('Resultado registrado correctamente.')).toBeVisible()
+    await expect(bracketDialog.getByText(/ vs /).first()).not.toHaveText(firstBracketLabel)
+    await closeRecordedBracketResult(bracketDialog)
+    await expect(page.getByRole('button', { name: 'Generar siguiente ronda' })).toHaveCount(0)
 
     await page.goto(`/competitions/${prepared.advanceCompetition.id}/bracket`)
     await expect(page.getByRole('heading', { name: new RegExp(`Llave eliminatoria - ${PREP_ADVANCE}`) })).toBeVisible()

@@ -1,6 +1,6 @@
 <script setup>
 import { ArrowLeftIcon, PrinterIcon, TrophyIcon } from '@heroicons/vue/24/outline'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 import AppBackButton from '../../components/AppBackButton.vue'
@@ -8,6 +8,7 @@ import AppBreadcrumbs from '../../components/AppBreadcrumbs.vue'
 import { usePermissions } from '../../composables/usePermissions'
 import { useTransientMessage } from '../../composables/useTransientMessage'
 import CompetitionService from '../../competitions/services/CompetitionService'
+import { isTournamentFinished } from '../../competitions/utils/competitionStructure'
 import { competitionHasGroupStage } from '../../competitions/constants/competitionFormats'
 import {
   buildGroupPhaseAlert,
@@ -49,6 +50,13 @@ import {
   getBracketMatches,
 } from '../utils/bracketMatchAdapter'
 import { buildBracketPodium, matchPair } from '../utils/bracketPodium'
+import {
+  BRACKET_RESULT_SAVED_MESSAGE,
+  isBracketResultSessionActive,
+  isLoadableBracketGame,
+  resolveBracketRefreshFailure,
+  resolveBracketResultAdvance,
+} from '../utils/bracketResultNavigation'
 import { formatGroupOriginLabel } from '../utils/formatGroupOriginLabel'
 import { isTeamCompetition, participantPlural } from '../../shared/constants/competitionType'
 import {
@@ -83,6 +91,10 @@ const nextRoundError = ref('')
 
 const selectedGame = ref(null)
 const actionNotice = useTransientMessage()
+const modalStatusNotice = useTransientMessage()
+const resultRefreshError = ref('')
+const isRefreshingAfterSave = ref(false)
+const resultSession = ref(0)
 
 const hasBracket = computed(() => Boolean(bracket.value?.id))
 
@@ -210,7 +222,14 @@ const thirdPlaceGame = computed(
 )
 
 const refreshBracket = async () => {
-  bracket.value = await BracketService.show(competitionId.value)
+  const requestedId = competitionId.value
+  const data = await BracketService.show(requestedId)
+
+  if (String(requestedId) !== String(competitionId.value)) {
+    return
+  }
+
+  bracket.value = data
 }
 
 const loadData = async () => {
@@ -341,8 +360,8 @@ const matchFormatLabel = (game) => {
 const canLoadResult = (game) =>
   !isTeam.value &&
   canRecordResults.value &&
-  !isByeGame(game) &&
-  (game?.status === 'pending' || game?.status === 'in_progress')
+  !isTournamentFinished(competition.value) &&
+  isLoadableBracketGame(game)
 
 const isFinishedGame = (game) => !isByeGame(game) && game?.status === 'finished'
 
@@ -361,18 +380,88 @@ const canShowMatchDetailLink = (game) =>
   !isByeGame(game) && (isFinishedGame(game) || game?.isTeamTie)
 
 const openResultModal = (game) => {
+  resultSession.value += 1
   selectedGame.value = game
+  modalStatusNotice.clear()
+  resultRefreshError.value = ''
   actionNotice.clear()
 }
 
 const closeResultModal = () => {
+  resultSession.value += 1
   selectedGame.value = null
+  isRefreshingAfterSave.value = false
+  modalStatusNotice.clear()
+  resultRefreshError.value = ''
 }
 
-const handleResultSaved = async () => {
-  closeResultModal()
-  await refreshBracket()
-  actionNotice.show('Resultado registrado correctamente.')
+const handleModalDirtyChange = () => {
+  modalStatusNotice.clear()
+}
+
+const handleResultSaved = async (payload) => {
+  const session = resultSession.value
+  const savedGame = payload?.game ?? selectedGame.value
+  resultRefreshError.value = ''
+  modalStatusNotice.clear()
+  isRefreshingAfterSave.value = true
+
+  try {
+    const requestedCompetitionId = competitionId.value
+    await refreshBracket()
+
+    if (
+      String(requestedCompetitionId) !== String(competitionId.value) ||
+      !isBracketResultSessionActive(session, resultSession.value, selectedGame.value)
+    ) {
+      return
+    }
+
+    if (!bracket.value) {
+      throw new Error('missing-bracket')
+    }
+
+    const games = getBracketMatches(bracket.value, isTeam.value)
+    const advance = resolveBracketResultAdvance({
+      games,
+      savedGame,
+      bracketId: bracket.value.id,
+      competitionId: competitionId.value,
+      canAdvance:
+        canRecordResults.value &&
+        !isTournamentFinished(competition.value) &&
+        !isTeam.value,
+    })
+
+    selectedGame.value = advance.selectedGame
+    modalStatusNotice.show(advance.statusMessage)
+    actionNotice.show(BRACKET_RESULT_SAVED_MESSAGE)
+  } catch {
+    if (!isBracketResultSessionActive(session, resultSession.value, selectedGame.value)) {
+      return
+    }
+
+    let recovered = savedGame
+
+    try {
+      recovered = (await GameService.show(savedGame.id)) ?? savedGame
+    } catch {
+      recovered = savedGame
+    }
+
+    if (!isBracketResultSessionActive(session, resultSession.value, selectedGame.value)) {
+      return
+    }
+
+    const failure = resolveBracketRefreshFailure(recovered)
+    selectedGame.value = failure.selectedGame
+    resultRefreshError.value = failure.errorMessage
+    actionNotice.show(failure.errorMessage)
+  } finally {
+    if (session === resultSession.value) {
+      isRefreshingAfterSave.value = false
+    }
+  }
 }
 
 const statusLabel = (game) => {
@@ -730,6 +819,19 @@ const handleGenerateNextRound = async () => {
 }
 
 onMounted(loadData)
+
+watch(competitionId, (nextId, previousId) => {
+  if (String(nextId) === String(previousId)) {
+    return
+  }
+
+  closeResultModal()
+})
+
+onUnmounted(() => {
+  resultSession.value += 1
+  selectedGame.value = null
+})
 </script>
 
 <template>
@@ -1310,8 +1412,12 @@ onMounted(loadData)
     <GameResultModal
       :show="Boolean(selectedGame)"
       :game="selectedGame"
+      :status-message="modalStatusNotice.message"
+      :error-message="resultRefreshError"
+      :is-busy="isRefreshingAfterSave"
       @close="closeResultModal"
       @saved="handleResultSaved"
+      @dirty-change="handleModalDirtyChange"
     />
   </section>
 </template>

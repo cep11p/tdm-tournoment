@@ -305,6 +305,8 @@ test('R4: autorización del jugador', async ({ page, diagnostics }) => {
     await page.getByRole('link', { name: /Ver llave|Llave eliminatoria/ }).first().click()
     await expect(page.getByRole('heading', { name: new RegExp(`Llave eliminatoria - ${DEMO_NAMES.bracketCompetition}`) })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Semifinal', exact: true }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Cargar resultado' })).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'Cargar resultado' })).toHaveCount(0)
 
     await openNav(page, 'Rankings', 'Rankings')
     await expect(page.getByText(DEMO_NAMES.singlesRanking, { exact: true })).toBeVisible()

@@ -10,6 +10,7 @@ import {
 } from '../support/groupRanking.js'
 import { lockedOpeningTally } from '../support/recordSet.js'
 import {
+  closeRecordedBracketResult,
   closeRecordedGroupResult,
   openBracketResult,
   openFirstGroupResult,
@@ -157,7 +158,7 @@ async function playBracketMatch(page, match) {
   const dialog = resultDialog(page)
   await expect(dialog.getByText('Mejor de 3 · gana con 2 sets')).toBeVisible()
   await saveStraightSets(dialog, match.winner)
-  await expect(dialog).toBeHidden()
+  await closeRecordedBracketResult(dialog)
   await expect(article).toContainText(`Ganador: ${match.winner}`)
   await expectOrigins(article, match.origins)
 }
@@ -170,7 +171,7 @@ async function playThirdPlace(page, match) {
   const dialog = resultDialog(page)
   await expect(dialog.getByText('Mejor de 3 · gana con 2 sets')).toBeVisible()
   await saveStraightSets(dialog, match.winner)
-  await expect(dialog).toBeHidden()
+  await closeRecordedBracketResult(dialog)
   await expect(page.getByText(`Ganador: ${match.winner}`).first()).toBeVisible()
 }
 
@@ -334,10 +335,55 @@ test('S1: singles con grupos y eliminatoria', async ({ page, diagnostics }) => {
   })
 
   await phase('semifinales', async () => {
-    for (const match of plan.semifinals) {
-      await playBracketMatch(page, match)
-    }
+    const first = plan.semifinals[0]
+    const second = plan.semifinals[1]
+    const firstArticle = bracketArticle(page, first.winner, first.loser)
+    await expect(firstArticle).toHaveCount(1)
+    await expectOrigins(firstArticle, first.origins)
+    await openBracketResult(firstArticle)
 
+    const dialog = resultDialog(page)
+    await expect(dialog.getByText(`${first.winner} vs ${first.loser}`).or(dialog.getByText(`${first.loser} vs ${first.winner}`))).toBeVisible()
+    await expect(dialog.getByText('Mejor de 3 · gana con 2 sets')).toBeVisible()
+
+    await dialog.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(dialog).toBeHidden()
+    await openBracketResult(firstArticle)
+    await expect(dialog).toBeVisible()
+
+    const firstLabel = await matchupLabel(dialog)
+    await saveSplitOpening(dialog, first.winner)
+    await expect(dialog.getByText(firstLabel, { exact: true })).toBeVisible()
+    await expect(dialog.getByText('Este partido ya tiene resultado')).toHaveCount(0)
+    await expect(dialog.locator('[data-score-input]').nth(0)).toBeDisabled()
+    await saveSplitDecider(dialog, first.winner)
+    await expect(dialog.getByText('Resultado registrado correctamente.')).toBeVisible()
+    await expect(dialog.getByText(/ vs /).first()).not.toHaveText(firstLabel)
+    const secondLabel = await matchupLabel(dialog)
+    expect(secondLabel).toContain(second.winner)
+    expect(secondLabel).toContain(second.loser)
+    await expect(dialog.locator('[data-score-input]').nth(0)).toHaveValue('')
+    await expect(dialog.getByText('Mejor de 3 · gana con 2 sets')).toBeVisible()
+
+    await dialog.locator('[data-score-input]').nth(0).fill('11')
+    await dialog.getByRole('button', { name: 'Guardar resultado' }).click()
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByText(secondLabel, { exact: true })).toBeVisible()
+    await expect(dialog.getByText('Completá ambos puntajes del set 1.')).toBeVisible()
+    await dialog.locator('[data-score-input]').nth(0).fill('')
+
+    await saveStraightSets(dialog, second.winner)
+    await expect(dialog.getByText('Resultado registrado correctamente.')).toBeVisible()
+    await expect(dialog.getByText('Todos los partidos de esta ronda están cargados.')).toBeVisible()
+    await expect(dialog.getByText('Este partido ya tiene resultado')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Final', exact: true })).toHaveCount(0)
+    await expect(page.getByText('Partido por tercer puesto', { exact: true })).toHaveCount(0)
+    await closeRecordedBracketResult(dialog)
+
+    await expect(firstArticle).toContainText(`Ganador: ${first.winner}`)
+    await expectOrigins(firstArticle, first.origins)
+    await expect(bracketArticle(page, second.winner, second.loser)).toContainText(`Ganador: ${second.winner}`)
+    await expectOrigins(bracketArticle(page, second.winner, second.loser), second.origins)
     await expect(page.getByRole('button', { name: 'Generar siguiente ronda' })).toBeVisible()
   })
 
@@ -348,8 +394,23 @@ test('S1: singles con grupos y eliminatoria', async ({ page, diagnostics }) => {
     await expectOrigins(thirdPlaceBlock(page), plan.third.origins)
     await expectOrigins(bracketArticle(page, plan.final.winner, plan.final.loser), plan.final.origins)
 
-    await playThirdPlace(page, plan.third)
-    await playBracketMatch(page, plan.final)
+    const block = thirdPlaceBlock(page)
+    await openScopedResult(block)
+    const dialog = resultDialog(page)
+    await expect(dialog.getByText('Mejor de 3 · gana con 2 sets')).toBeVisible()
+    await saveStraightSets(dialog, plan.third.winner)
+    await expect(dialog.getByText('Resultado registrado correctamente.')).toBeVisible()
+    const finalLabel = await matchupLabel(dialog)
+    expect(finalLabel).toContain(plan.final.winner)
+    expect(finalLabel).toContain(plan.final.loser)
+    await expect(dialog.locator('[data-score-input]').nth(0)).toHaveValue('')
+    await saveStraightSets(dialog, plan.final.winner)
+    await expect(dialog.getByText('Todos los partidos de la llave están cargados.')).toBeVisible()
+    await closeRecordedBracketResult(dialog)
+    await expect(page.getByText(`Ganador: ${plan.third.winner}`).first()).toBeVisible()
+    await expect(bracketArticle(page, plan.final.winner, plan.final.loser)).toContainText(
+      `Ganador: ${plan.final.winner}`,
+    )
 
     const champion = podiumCard(page, 'Campeón')
     await expect(champion).toContainText(plan.final.winner)
