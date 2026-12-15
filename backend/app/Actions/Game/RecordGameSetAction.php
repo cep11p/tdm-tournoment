@@ -17,6 +17,7 @@ use App\Support\Game\GameEntryInvariantGuard;
 use App\Support\Game\GameSetScoreValidator;
 use App\Support\Group\GroupCheckInExceptionSetGuard;
 use App\Support\PlayingTable\TableAllocationScheduler;
+use App\Support\TeamTie\TeamTieGameLineupCompleteGuard;
 use App\Support\Tournament\TournamentLifecycleGuard;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -35,12 +36,21 @@ final class RecordGameSetAction
     {
         $groupId = $game->group_id !== null ? (int) $game->group_id : null;
 
+        // Reintenta 1020: la vista consistente se abre al leer relaciones del
+        // Game, antes de bloquear TeamTieGame. Si la alineación confirma
+        // integrantes mientras esta carga espera ese lock, MariaDB responde
+        // 1020 al leer team_tie_game_members. El reintento abre una vista nueva.
         return DB::transaction(function () use ($game, $groupId, $payload): Game {
-            // Locks: Group (compartido) → Game → integrantes (compartido, en el
-            // guard de la regla 7). El grupo se toma antes del partido, en el
-            // orden global Group → Game, para leer la habilitación excepcional
-            // confirmada: habilitar o revocar (lock exclusivo del grupo) termina
-            // antes o espera a esta carga. games.group_id no cambia nunca.
+            // Locks: Group (compartido) → Game → TeamTieGame → integrantes de
+            // alineación (SPORT-03) → integrantes de inscripción (compartido, en
+            // el guard de la regla 7) → escritura → TeamTie. El grupo se toma
+            // antes del partido, en el orden global Group → Game, para leer la
+            // habilitación excepcional confirmada: habilitar o revocar (lock
+            // exclusivo del grupo) termina antes o espera a esta carga.
+            // games.group_id no cambia nunca. TeamTieGame se bloquea después
+            // del Game y antes del TeamTie, compatible con la alineación
+            // (solo TeamTieGame) y con la regeneración (Games → TeamTies →
+            // TeamTieGames → integrantes).
             $lockedGroup = $groupId !== null
                 ? Group::query()->whereKey($groupId)->sharedLock()->first()
                 : null;
@@ -69,6 +79,10 @@ final class RecordGameSetAction
                     'game' => ['Este partido ya no es necesario para el enfrentamiento.'],
                 ]);
             }
+
+            // SPORT-03: antes de cualquier escritura. Singles y dobles
+            // independientes no tienen TeamTieGame y la guarda no aplica.
+            TeamTieGameLineupCompleteGuard::ensureCompleteForSet($game);
 
             // Regla 7 (TABLES-3): antes de cualquier escritura.
             GroupCheckInExceptionSetGuard::ensureCanRecordSet($game, $lockedGroup);
@@ -187,7 +201,7 @@ final class RecordGameSetAction
             }
 
             return $game->fresh(Game::DISPLAY_RELATIONS);
-        });
+        }, 3);
     }
 
     /**

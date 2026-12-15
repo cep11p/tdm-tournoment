@@ -25,6 +25,7 @@ import {
   openTournamentByName,
   tournamentRow,
 } from '../support/navigation.js'
+import { apiRequest, bindApiSession, hasApiSession } from '../support/apiSession.js'
 import { listTournaments } from '../support/reset.js'
 import { readTeamCompetitionState, sportingState } from '../support/teamCompetitionState.js'
 import {
@@ -72,6 +73,61 @@ import {
 const TOURNAMENT = 'S4 Equipos'
 const COMPETITION = 'Equipos S4'
 const LOCATION = DEFAULT_LOCATION
+
+async function ensureOrganizerApiSession(page) {
+  if (hasApiSession(page)) {
+    return
+  }
+
+  const pending = page.waitForRequest((request) => {
+    try {
+      return Boolean(request.headers().authorization) && new URL(request.url()).pathname.startsWith('/api/v1/')
+    } catch {
+      return false
+    }
+  })
+  await page.reload()
+  const request = await pending
+  bindApiSession(page, request.headers().authorization, { role: 'organizer' })
+  await expect(page.getByText('Copa 5 · primero en llegar a 3')).toBeVisible()
+}
+
+async function expectLineupRequiredBeforeRecording(page) {
+  await ensureOrganizerApiSession(page)
+
+  const card = rubberCard(page, 1)
+  await expect(card.getByRole('button', { name: 'Cargar resultado' })).toHaveCount(0)
+
+  const tieId = page.url().match(/team-ties\/(\d+)/)?.[1]
+  expect(tieId).toBeTruthy()
+
+  const tie = await apiRequest(page, {
+    method: 'GET',
+    path: `/team-ties/${tieId}`,
+    expectedStatus: 200,
+  })
+  const rubber = (tie.body?.data?.team_tie_games ?? []).find((item) => item.slot_order === 1)
+  const gameId = rubber?.game?.id
+  expect(gameId).toBeTruthy()
+  expect(rubber.lineup_complete).toBe(false)
+
+  await page.goto(`/games/${gameId}`)
+  await expect(page.getByText('Este partido todavía no tiene sus integrantes definidos.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Guardar set' })).toHaveCount(0)
+
+  const rejected = await apiRequest(page, {
+    method: 'POST',
+    path: `/games/${gameId}/sets`,
+    data: { set_number: 1, player1_score: 11, player2_score: 5 },
+    expectedStatus: 422,
+  })
+  expect(rejected.body?.errors?.game?.[0]).toBe(
+    'El partido debe tener sus integrantes definidos antes de registrar resultados.',
+  )
+
+  await page.goBack()
+  await expect(page.getByText('Copa 5 · primero en llegar a 3')).toBeVisible()
+}
 
 function sortedNames(names) {
   return [...names].sort((left, right) => left.localeCompare(right, 'es', { sensitivity: 'base' }))
@@ -129,6 +185,10 @@ async function playGroup(page, { mode }) {
 
   await openGroupTie(page)
   await expect(page.getByRole('heading', { name: new RegExp(`${winner}|${loser}`) })).toBeVisible()
+
+  if (mode === 'sweep') {
+    await expectLineupRequiredBeforeRecording(page)
+  }
 
   let duplicateAllowed = null
 

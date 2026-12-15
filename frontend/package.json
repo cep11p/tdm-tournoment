@@ -23,6 +23,7 @@
     "test:feedback": "node --test src/composables/useTransientMessage.test.js",
     "test:bracket": "node --test src/brackets/utils/bracketPodium.test.js",
     "test:bracket-nav": "node --test src/brackets/utils/bracketResultNavigation.test.js src/games/utils/gameResultSetRows.test.js",
+    "test:game-set-recording": "node --test src/games/utils/gameSetRecording.test.js",
     "test:team-tie-nav": "node --test src/team-ties/utils/teamTieResultNavigation.test.js",
     "test:rating": "node --test src/ratings/utils/ratingDisplay.test.js src/ratings/utils/differenceTable.test.js src/audit/utils/buildAuditSummary.test.js src/shared/constants/navigation.test.js",
     "test:e2e": "playwright test",

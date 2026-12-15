@@ -765,7 +765,7 @@ Representa un partido dentro de un enfrentamiento por equipos (un slot del forma
 | slot_order  | int    | Orden dentro del enfrentamiento. Único por enfrentamiento. |
 | modality    | enum   | `singles` o `doubles`. |
 
-**Alineación (lineup):** `TeamTieGameMember` vincula a cada lado del partido los integrantes del equipo que lo juegan (`side`: `entry1`/`entry2`, `player_order`). Por lado se requiere 1 jugador en singles y 2 en dobles, integrantes del equipo correspondiente y sin repetir en el mismo lado. La alineación no puede modificarse si el enfrentamiento terminó o fue cancelado, ni si el partido ya comenzó, tiene sets o es `not_needed`.
+**Alineación (lineup):** `TeamTieGameMember` vincula a cada lado del partido los integrantes del equipo que lo juegan (`side`: `entry1`/`entry2`, `player_order`). Por lado se requiere 1 jugador en singles y 2 en dobles, integrantes del equipo correspondiente y sin repetir en el mismo lado. La alineación completa es obligatoria para registrar sets de un partido interno; el backend protege esa condición. La alineación no puede modificarse si el enfrentamiento terminó o fue cancelado, ni si el partido ya comenzó, tiene sets o es `not_needed`.
 
 ---
 
@@ -898,6 +898,7 @@ Club
 5. El ganador del partido se calcula a partir de los GameSets cargados.
 6. Un lado gana el partido cuando acumula el `sets_to_win` del **Game** (snapshot). Si el partido no tiene snapshot (datos legacy), se usa `Competition.sets_to_win`.
 7. No se pueden registrar sets en un partido ya finalizado, BYE o `not_needed`.
+7c. En un partido interno de equipos, la alineación completa es obligatoria para registrar sets: 1 integrante por lado en singles interno y 2 en dobles interno. La condición se exige en el backend, dentro de la transacción de carga y bajo bloqueo de la alineación, antes del primer set y de cualquier set posterior. Un rechazo responde 422 y no persiste el set ni cambia el estado. No aplica a singles y dobles independientes. Los partidos anómalos que ya estuvieran finalizados y sin alineación completa siguen sujetos a las reglas de corrección actuales.
 7b. Un partido finalizado puede corregirse excepcionalmente mediante reemplazo completo del resultado (`POST /games/{game}/corrections`), solo con permiso `matches.correct_result`, motivo obligatorio y restricciones de grupo/llave (ver §20).
 8. No se puede registrar un set empatado.
 9. El ganador del set debe alcanzar al menos `points_per_set`.
@@ -946,6 +947,7 @@ Al registrar un set (`POST /games/{game}/sets`), el sistema:
 
 1. Valida `set_number` y scores (rechaza `set_number` mayor a `Game.best_of` cuando está definido).
 2. Rechaza sets en partidos BYE, ya finalizados o `not_needed`.
+2b. Si el partido es interno de un enfrentamiento por equipos, rechaza el set cuando la alineación no está completa.
 3. Rechaza set empatado.
 4. Rechaza score ganador por debajo de `points_per_set` (desde `Competition`).
 5. Rechaza marcadores que no representen un cierre válido del set (ver regla 10).
@@ -1229,6 +1231,7 @@ El sistema garantiza que:
 - Una CompetitionEntry no puede pertenecer a dos grupos de la misma Competition.
 - Un Bracket pertenece a una Competition y es único por Competition.
 - Cada TeamTieGame está asociado a un único Game, y su `slot_order` es único dentro del enfrentamiento.
+- Un partido interno de equipos no registra sets sin alineación completa.
 
 ---
 

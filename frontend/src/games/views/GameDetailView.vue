@@ -19,6 +19,11 @@ import {
   isGameBye,
 } from '../utils/gameDisplay'
 import {
+  TEAM_RUBBER_MISSING_LINEUP_MESSAGE,
+  canRecordGameSet,
+  teamRubberMissingLineup,
+} from '../utils/gameSetRecording'
+import {
   getRubberMatchupLabel,
   getRubberNotNeededMessage,
   getRubberSideDisplayName,
@@ -85,6 +90,10 @@ const teamRubberContext = computed(() => {
 
 const isFinished = computed(() => game.value?.status === 'finished')
 const isNotNeeded = computed(() => game.value?.status === 'not_needed')
+const missingTeamLineup = computed(() => teamRubberMissingLineup(game.value))
+const canShowSetForm = computed(() =>
+  canRecordGameSet(game.value, { canRecordResults: canRecordResults.value }),
+)
 
 const canShowCorrectionAction = computed(
   () => isFinished.value && !isGameBye(game.value) && !isNotNeeded.value && canCorrectResults.value,
@@ -329,8 +338,15 @@ onMounted(loadGame)
         </div>
       </div>
 
+      <p
+        v-if="missingTeamLineup && !isNotNeeded && !isFinished && !isGameBye(game)"
+        class="rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100"
+      >
+        {{ TEAM_RUBBER_MISSING_LINEUP_MESSAGE }}
+      </p>
+
       <form
-        v-if="!isNotNeeded && !isFinished && canRecordResults && !isGameBye(game)"
+        v-if="canShowSetForm"
         class="max-w-xl space-y-3 rounded-md border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-900"
         @submit.prevent="handleRecordSet"
       >
