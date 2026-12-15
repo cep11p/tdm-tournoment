@@ -1,5 +1,5 @@
 import httpClient from '../../services/httpClient'
-import { buildApiUrl } from '../../shared/utils/downloadFileUrl'
+import { downloadAuthenticatedFile } from '../../shared/utils/downloadAuthenticatedFile'
 import {
   buildMoveEntryRequest,
   buildRemoveEntryRequest,
@@ -69,12 +69,20 @@ const GroupService = {
     return unwrap(response) ?? null
   },
 
-  printPdfDownloadUrl(groupId) {
-    return buildApiUrl(`/groups/${groupId}/print/pdf?download=1`)
+  async downloadPrintPdf(groupId) {
+    await downloadAuthenticatedFile(`/groups/${groupId}/print/pdf`, {
+      client: httpClient,
+      params: { download: 1 },
+      fallbackFilename: 'planilla-grupo.pdf',
+    })
   },
 
-  competitionGroupsPdfDownloadUrl(competitionId) {
-    return buildApiUrl(`/competitions/${competitionId}/groups/print/pdf?download=1`)
+  async downloadCompetitionGroupsPdf(competitionId) {
+    await downloadAuthenticatedFile(`/competitions/${competitionId}/groups/print/pdf`, {
+      client: httpClient,
+      params: { download: 1 },
+      fallbackFilename: 'planillas-grupos.pdf',
+    })
   },
 
   async generateRoundRobin(groupId) {

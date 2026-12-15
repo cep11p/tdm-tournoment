@@ -6,7 +6,7 @@ import { ArrowDownTrayIcon, PrinterIcon } from '@heroicons/vue/24/outline'
 import AppBackButton from '../../components/AppBackButton.vue'
 import GroupPrintSheet from '../../groups/components/GroupPrintSheet.vue'
 import GroupService from '../../groups/services/GroupService'
-import { downloadFileUrl } from '../../shared/utils/downloadFileUrl'
+import { extractDownloadErrorMessage } from '../../shared/utils/downloadAuthenticatedFile'
 import { extractApiErrorMessage } from '../../shared/utils/extractApiErrorMessage'
 import {
   applyPrintPageSize,
@@ -19,7 +19,9 @@ const competitionId = computed(() => route.params.id)
 
 const payload = ref(null)
 const isLoading = ref(false)
+const isDownloading = ref(false)
 const errorMessage = ref('')
+const downloadError = ref('')
 
 const competitionDetailHref = computed(() => `/competitions/${competitionId.value}`)
 
@@ -53,14 +55,24 @@ const handlePrint = () => {
   window.print()
 }
 
-const handleDownloadPdf = () => {
-  if (sheets.value.length === 0) {
+const handleDownloadPdf = async () => {
+  if (sheets.value.length === 0 || isDownloading.value) {
     return
   }
 
-  downloadFileUrl(
-    GroupService.competitionGroupsPdfDownloadUrl(competitionId.value),
-  )
+  isDownloading.value = true
+  downloadError.value = ''
+
+  try {
+    await GroupService.downloadCompetitionGroupsPdf(competitionId.value)
+  } catch (error) {
+    downloadError.value = await extractDownloadErrorMessage(
+      error,
+      'No se pudo descargar el PDF.',
+    )
+  } finally {
+    isDownloading.value = false
+  }
 }
 
 watch(pageSize, (size) => {
@@ -98,15 +110,16 @@ onUnmounted(() => {
         <button
           type="button"
           class="inline-flex items-center gap-2 rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-70 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-          :disabled="sheets.length === 0"
+          :disabled="sheets.length === 0 || isDownloading"
           @click="handleDownloadPdf"
         >
           <ArrowDownTrayIcon class="h-4 w-4" />
-          Descargar PDF
+          {{ isDownloading ? 'Descargando...' : 'Descargar PDF' }}
         </button>
       </div>
     </div>
 
+    <p v-if="downloadError" class="no-print mb-4 text-sm text-red-700 dark:text-red-400">{{ downloadError }}</p>
     <p v-if="isLoading" class="no-print mt-6 text-sm text-slate-600 dark:text-slate-300">Cargando planillas...</p>
     <p v-else-if="errorMessage" class="no-print mt-6 text-sm text-red-700 dark:text-red-400">{{ errorMessage }}</p>
 

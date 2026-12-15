@@ -1,5 +1,5 @@
 import httpClient from '../../services/httpClient'
-import { buildApiUrl } from '../../shared/utils/downloadFileUrl'
+import { downloadAuthenticatedFile } from '../../shared/utils/downloadAuthenticatedFile'
 
 const unwrap = (response) => response?.data?.data
 
@@ -19,8 +19,12 @@ const TeamTieService = {
     return unwrap(response) ?? null
   },
 
-  printPdfDownloadUrl(teamTieId) {
-    return buildApiUrl(`/team-ties/${teamTieId}/print/pdf?download=1`)
+  async downloadPrintPdf(teamTieId) {
+    await downloadAuthenticatedFile(`/team-ties/${teamTieId}/print/pdf`, {
+      client: httpClient,
+      params: { download: 1 },
+      fallbackFilename: 'planilla-enfrentamiento.pdf',
+    })
   },
 }
 

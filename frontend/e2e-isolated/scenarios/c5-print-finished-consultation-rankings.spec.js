@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+
 import { watchAllocationTraffic } from '../support/allocationTraffic.js'
 import { collectionData, publicApiRequest } from '../support/apiSession.js'
 import { readCompetitionIsolationState } from '../support/competitionIsolationState.js'
@@ -383,6 +385,47 @@ async function expectPrintActions(page) {
   await expect(page.getByRole('button', { name: 'Imprimir', exact: true })).toBeEnabled()
 }
 
+async function expectBrowserPrint(page) {
+  await page.evaluate(() => {
+    window.__tdmPrintCalls = 0
+    window.print = () => {
+      window.__tdmPrintCalls += 1
+    }
+  })
+  await page.getByRole('button', { name: 'Imprimir', exact: true }).click()
+  expect(await page.evaluate(() => window.__tdmPrintCalls)).toBe(1)
+}
+
+async function expectPdfDownload(page, { pathSuffix, filename, preview }) {
+  const requestPromise = page.waitForRequest((request) => {
+    const url = new URL(request.url())
+
+    return (
+      request.method() === 'GET' &&
+      url.pathname.endsWith(pathSuffix) &&
+      url.searchParams.get('download') === '1'
+    )
+  })
+  const downloadPromise = page.waitForEvent('download')
+
+  await page.getByRole('button', { name: 'Descargar PDF' }).click()
+
+  const request = await requestPromise
+  expect(request.headers().authorization ?? '').toMatch(/^Bearer\s+\S+/)
+  expect(request.url()).not.toMatch(/[?&](access_token|token)=/)
+
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toBe(filename)
+
+  const filePath = await download.path()
+  expect(filePath).toBeTruthy()
+  const bytes = await readFile(filePath)
+  expect(bytes.subarray(0, 4).toString()).toBe('%PDF')
+
+  await expect(page.getByRole('button', { name: 'Descargar PDF' })).toBeEnabled()
+  await expect(preview).toBeVisible()
+}
+
 async function expectBracketOrigins(sheet, origins) {
   for (const [name, origin] of Object.entries(origins)) {
     const rows = sheet
@@ -633,6 +676,13 @@ test('C5: impresión, consulta de torneos finalizados y rankings', async ({ page
       pairings: GROUP_A_PAIRINGS,
       orientation: 'portrait',
     })
+
+    await expectBrowserPrint(page)
+    await expectPdfDownload(page, {
+      pathSuffix: `/groups/${groupAInProgress.id}/print/pdf`,
+      filename: 'grupo-a.pdf',
+      preview: page.locator('.group-print-sheet'),
+    })
   })
 
   await phase('todas las planillas de grupos', async () => {
@@ -675,6 +725,13 @@ test('C5: impresión, consulta de torneos finalizados y rankings', async ({ page
       pairings: GROUP_B_PAIRINGS,
       orientation: 'portrait',
     })
+
+    await expectPdfDownload(page, {
+      pathSuffix: `/competitions/${demo.groupsInProgressCompetition.id}/groups/print/pdf`,
+      filename: 'grupos-singles-grupos-en-progreso.pdf',
+      preview: page.locator('.group-print-sheet').first(),
+    })
+    await expect(page.locator('.group-print-sheet')).toHaveCount(2)
   })
 
   await phase('planilla BO5 propia', async () => {
@@ -774,6 +831,8 @@ test('C5: impresión, consulta de torneos finalizados y rankings', async ({ page
     await expect(sheet.locator('.champion-badge')).toHaveCount(0)
     await expect(sheet.locator('th', { hasText: /^S[1-5]$/ })).toHaveCount(0)
     await expectPrintActions(page)
+    await expectBrowserPrint(page)
+    await expect(sheet).toBeVisible()
   })
 
   await phase('enfrentamientos por equipos', async () => {
@@ -828,6 +887,12 @@ test('C5: impresión, consulta de torneos finalizados y rankings', async ({ page
 
     await expect(finishedSheet.locator('tbody tr').nth(3).locator('.print-status')).toHaveText('No necesario')
     await expect(finishedSheet.locator('tbody tr').nth(4).locator('.print-status')).toHaveText('No necesario')
+    await expect(page.getByRole('button', { name: 'Descargar PDF' })).toBeEnabled()
+    await expectPdfDownload(page, {
+      pathSuffix: `/team-ties/${finishedTie.id}/print/pdf`,
+      filename: 'enfrentamiento-andes-vs-valle.pdf',
+      preview: finishedSheet,
+    })
 
     await page.goto(`/team-ties/${demo.teamTie.id}`)
     await expect(page.getByRole('link', { name: 'Imprimir encuentro' })).toBeVisible()
