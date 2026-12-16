@@ -6,10 +6,13 @@ use App\Models\Game;
 use App\Models\GroupEntry;
 use App\Models\Player;
 use App\Support\Bracket\BracketSupport;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class BracketByeFlowTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_creates_q3_bracket_with_padding_bye_for_single_group(): void
     {
         $context = $this->tournamentContext();

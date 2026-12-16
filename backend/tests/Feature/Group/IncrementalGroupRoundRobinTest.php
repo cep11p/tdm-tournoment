@@ -17,11 +17,14 @@ use App\Support\Tournament\TournamentLifecycleGuard;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class IncrementalGroupRoundRobinTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

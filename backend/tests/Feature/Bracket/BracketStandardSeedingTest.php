@@ -7,10 +7,14 @@ use App\Models\Bracket;
 use App\Models\Game;
 use App\Models\Player;
 use Illuminate\Support\Collection;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
+use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class BracketStandardSeedingTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_five_players_place_byes_on_seeds_one_two_and_three(): void
     {
         [$context, $players, $bracket] = $this->createDirectBracket(5);
@@ -196,7 +200,7 @@ class BracketStandardSeedingTest extends TestCase
     }
 
     /**
-     * @return array{0: \Tests\Support\TournamentTestContext, 1: list<Player>, 2: Bracket}
+     * @return array{0: TournamentTestContext, 1: list<Player>, 2: Bracket}
      */
     private function createDirectBracket(int $playerCount): array
     {

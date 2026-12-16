@@ -10,10 +10,13 @@ use App\Models\RankingTransaction;
 use App\Support\Competition\CompetitionEntryDisplayName;
 use App\Support\Competition\CompetitionStatusResolver;
 use Database\Seeders\RankingSeeder;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class CompetitionFinalStandingsNotInDrawTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_knockout_persists_not_in_draw_rows_and_exposes_friendly_source_label(): void
     {
         $context = $this->tournamentContext();

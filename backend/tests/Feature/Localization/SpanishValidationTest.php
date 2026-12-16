@@ -2,10 +2,13 @@
 
 namespace Tests\Feature\Localization;
 
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class SpanishValidationTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_standard_validation_messages_are_returned_in_spanish(): void
     {
         $response = $this->actingAsKeycloak(['organizer'])

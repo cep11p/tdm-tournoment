@@ -9,11 +9,14 @@ use App\Models\GroupManualTiebreak;
 use App\Models\GroupManualTiebreakEntry;
 use App\Models\Player;
 use App\Support\Competition\ResolveSinglesEntryForPlayer;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class GroupManualTiebreakTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

@@ -3,15 +3,18 @@
 namespace Tests\Feature\Group;
 
 use App\Enums\GameStatus;
-use App\Models\Bracket;
 use App\Models\Game;
 use App\Models\Group;
 use App\Models\GroupEntry;
 use App\Support\Group\RandomGroupDistributionGuard;
+use Illuminate\Support\Collection;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class GenerateRandomGroupsTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_generates_five_balanced_groups_with_twenty_players(): void
     {
         $context = $this->tournamentContext();
@@ -359,7 +362,7 @@ class GenerateRandomGroupsTest extends TestCase
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, Group>|\Illuminate\Database\Eloquent\Collection<int, Group>  $groups
+     * @param  Collection<int, Group>|\Illuminate\Database\Eloquent\Collection<int, Group>  $groups
      */
     private function assertGamesHaveExpectedAttributes(int $competitionId, $groups): void
     {

@@ -5,14 +5,19 @@ namespace Tests\Feature\Audit;
 use App\Enums\AuditAction;
 use App\Enums\GameStatus;
 use App\Models\Bracket;
+use App\Models\Competition;
 use App\Models\Game;
 use App\Models\Player;
 use App\Models\User;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
+use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class GameResultCorrectionAuditTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     private const REASON = 'El árbitro informó que el marcador del segundo set fue cargado incorrectamente.';
 
     protected function setUp(): void
@@ -295,13 +300,13 @@ class GameResultCorrectionAuditTest extends TestCase
 
     /**
      * @return array{
-     *     competition: \App\Models\Competition,
-     *     playerOne: \App\Models\Player,
-     *     playerTwo: \App\Models\Player,
-     *     game: \App\Models\Game,
+     *     competition: Competition,
+     *     playerOne: Player,
+     *     playerTwo: Player,
+     *     game: Game,
      * }
      */
-    private function createFinishedGame(\Tests\Support\TournamentTestContext $context): array
+    private function createFinishedGame(TournamentTestContext $context): array
     {
         $setup = $context->createPendingSinglesGame(setsToWin: 2, pointsPerSet: 11);
 
@@ -317,7 +322,7 @@ class GameResultCorrectionAuditTest extends TestCase
      *     semifinal: Game,
      * }
      */
-    private function createQuarterfinalWithSemifinalPropagation(\Tests\Support\TournamentTestContext $context): array
+    private function createQuarterfinalWithSemifinalPropagation(TournamentTestContext $context): array
     {
         $competition = $context->createKnockoutDirectCompetition(setsToWin: 2);
         $players = $context->createPlayers(8);

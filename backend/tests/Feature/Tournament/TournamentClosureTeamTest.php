@@ -9,16 +9,19 @@ use App\Enums\TeamTieStatus;
 use App\Enums\ThirdPlaceMode;
 use App\Enums\TournamentStatus;
 use App\Models\Bracket;
-use App\Models\Competition;
+use App\Models\CompetitionEntry;
 use App\Models\CompetitionEntryMember;
 use App\Models\Game;
 use App\Models\TeamTie;
 use App\Models\TeamTieGame;
-use App\Models\Tournament;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
+use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class TournamentClosureTeamTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -148,10 +151,10 @@ class TournamentClosureTeamTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function winTeamTie(
-        \Tests\Support\TournamentTestContext $context,
+        TournamentTestContext $context,
         TeamTie $teamTie,
         array $entries,
         int $winnerEntryId,
@@ -162,10 +165,10 @@ class TournamentClosureTeamTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function winRubber(
-        \Tests\Support\TournamentTestContext $context,
+        TournamentTestContext $context,
         TeamTie $teamTie,
         array $entries,
         int $slotOrder,
@@ -182,10 +185,10 @@ class TournamentClosureTeamTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function lineupRubber(
-        \Tests\Support\TournamentTestContext $context,
+        TournamentTestContext $context,
         TeamTieGame $rubber,
         array $entries,
     ): void {
@@ -203,7 +206,7 @@ class TournamentClosureTeamTest extends TestCase
     /**
      * @return list<int>
      */
-    private function playerIds(\App\Models\CompetitionEntry $entry, int $count): array
+    private function playerIds(CompetitionEntry $entry, int $count): array
     {
         return CompetitionEntryMember::query()
             ->where('competition_entry_id', $entry->id)

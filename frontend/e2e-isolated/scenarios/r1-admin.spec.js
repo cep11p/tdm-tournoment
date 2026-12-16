@@ -1,7 +1,7 @@
 import { watchAllocationTraffic } from '../support/allocationTraffic.js'
 import { authorizationArtifacts } from '../support/authorizationArtifacts.js'
 import { expect, test } from '../support/authorizationFixture.js'
-import { apiRequest, collectionData, publicApiRequest } from '../support/apiSession.js'
+import { apiRequest, collectionData } from '../support/apiSession.js'
 import { DEMO_NAMES, resolveDemoCatalog } from '../support/demoCatalog.js'
 import {
   rankingsSnapshot,
@@ -223,7 +223,7 @@ test('R1: autorización del administrador', async ({ page, diagnostics }) => {
     await expect(page.getByRole('heading', { name: 'Reglas de puntuación', exact: true })).toBeVisible()
     await expect(page.getByRole('paragraph').filter({ hasText: RANKING })).toBeVisible()
 
-    const persisted = await rankingsSnapshot()
+    const persisted = await rankingsSnapshot(page)
     expect(persisted.some((item) => item.name === RANKING && item.season === '2027')).toBe(true)
 
     await openNav(page, 'Rankings', 'Rankings')
@@ -238,12 +238,12 @@ test('R1: autorización del administrador', async ({ page, diagnostics }) => {
   })
 
   await phase('corrección de resultados', async () => {
-    catalog = await resolveDemoCatalog()
+    catalog = await resolveDemoCatalog(page)
     expect(catalog.activeTournament.status).not.toBe('finished')
     expect(catalog.correctableGame.status).toBe('finished')
     expect(catalog.correctableGame.is_bye).not.toBe(true)
 
-    const originalResponse = await publicApiRequest({
+    const originalResponse = await apiRequest(page, {
       path: `/games/${catalog.correctableGame.id}`,
       expectedStatus: 200,
     })
@@ -292,7 +292,7 @@ test('R1: autorización del administrador', async ({ page, diagnostics }) => {
     await expect(page.getByText('Resultado corregido correctamente.')).toBeVisible()
     await expect(page.getByText(`Ganador: ${winnerLabel}`)).toBeVisible()
 
-    const afterResponse = await publicApiRequest({
+    const afterResponse = await apiRequest(page, {
       path: `/games/${originalGame.id}`,
       expectedStatus: 200,
     })

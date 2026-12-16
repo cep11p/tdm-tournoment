@@ -13,12 +13,15 @@ use App\Models\TeamTieFormat;
 use App\Models\TeamTieGame;
 use App\Support\Print\PrintPdfFilename;
 use App\Support\Print\PrintPresentation;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class TeamTiePrintPdfTest extends TestCase
 {
-    public function test_team_tie_pdf_is_public_and_returns_pdf(): void
+    use AuthenticatesFunctionalApiRequests;
+
+    public function test_team_tie_pdf_requires_authentication_and_returns_pdf(): void
     {
         [$teamTie] = $this->createScheduledTeamTie();
         $filename = $this->filenameFor($teamTie);
@@ -46,9 +49,16 @@ class TeamTiePrintPdfTest extends TestCase
         $this->assertStringStartsWith('%PDF', $response->getContent());
     }
 
-    public function test_print_pdf_endpoint_remains_public(): void
+    public function test_print_pdf_endpoint_requires_authentication(): void
     {
         [$teamTie] = $this->createScheduledTeamTie();
+
+        $this->flushHeaders();
+
+        $this->get($this->tournamentContext()->apiUrl("team-ties/{$teamTie->id}/print/pdf"))
+            ->assertUnauthorized();
+
+        $this->actingAsKeycloak(['player']);
 
         $this->get($this->tournamentContext()->apiUrl("team-ties/{$teamTie->id}/print/pdf"))
             ->assertOk();

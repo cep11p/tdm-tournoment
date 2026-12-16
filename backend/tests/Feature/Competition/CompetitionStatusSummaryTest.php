@@ -2,13 +2,18 @@
 
 namespace Tests\Feature\Competition;
 
+use App\Models\Competition;
 use App\Models\Game;
+use App\Models\Group;
 use App\Models\Player;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class CompetitionStatusSummaryTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -246,8 +251,8 @@ class CompetitionStatusSummaryTest extends TestCase
 
     /**
      * @return array{
-     *     competition: \App\Models\Competition,
-     *     group: \App\Models\Group,
+     *     competition: Competition,
+     *     group: Group,
      *     players: array<int, Player>
      * }
      */

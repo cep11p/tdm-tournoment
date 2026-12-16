@@ -689,7 +689,10 @@ final class TournamentTestContext
 
     public function showBracket(Competition $competition): TestResponse
     {
-        return $this->test->getJson($this->apiUrl("competitions/{$competition->id}/bracket"));
+        return $this->test->getJson(
+            $this->apiUrl("competitions/{$competition->id}/bracket"),
+            $this->authHeaders(['organizer']),
+        );
     }
 
     public function createCompetitionViaApi(

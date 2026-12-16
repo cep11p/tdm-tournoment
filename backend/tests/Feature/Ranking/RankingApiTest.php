@@ -7,12 +7,15 @@ use App\Models\Ranking;
 use App\Models\RankingStanding;
 use App\Models\RankingTransaction;
 use Database\Seeders\RankingSeeder;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\RankingTestSetup;
 use Tests\TestCase;
 
 class RankingApiTest extends TestCase
 {
-    public function test_index_and_show_are_public_and_exclude_team(): void
+    use AuthenticatesFunctionalApiRequests;
+
+    public function test_index_and_show_require_authentication_and_exclude_team(): void
     {
         $this->seed(RankingSeeder::class);
 

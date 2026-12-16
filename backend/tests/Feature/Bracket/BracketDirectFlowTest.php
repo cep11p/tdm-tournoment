@@ -4,10 +4,13 @@ namespace Tests\Feature\Bracket;
 
 use App\Enums\CompetitionFormat;
 use App\Models\Bracket;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class BracketDirectFlowTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_creates_bracket_from_registrations_without_groups(): void
     {
         $context = $this->tournamentContext();

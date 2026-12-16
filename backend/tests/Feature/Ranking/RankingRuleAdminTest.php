@@ -13,14 +13,19 @@ use App\Models\RankingTransaction;
 use App\Support\Ranking\RankingRulesMutationGuard;
 use Database\Seeders\RankingSeeder;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\RankingTestSetup;
 use Tests\TestCase;
 
 class RankingRuleAdminTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_guest_cannot_create_rule(): void
     {
         $ranking = RankingTestSetup::ranking();
+
+        $this->flushHeaders();
 
         $this->postJson("/api/v1/rankings/{$ranking->id}/rules", [
             'result_key' => 'champion',

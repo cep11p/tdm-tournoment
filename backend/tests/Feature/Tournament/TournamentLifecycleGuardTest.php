@@ -4,12 +4,15 @@ namespace Tests\Feature\Tournament;
 
 use App\Enums\GameStatus;
 use App\Enums\TournamentStatus;
-use App\Models\Game;
 use App\Support\Tournament\TournamentLifecycleGuard;
+use Illuminate\Validation\ValidationException;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class TournamentLifecycleGuardTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -28,7 +31,7 @@ class TournamentLifecycleGuardTest extends TestCase
         try {
             TournamentLifecycleGuard::ensureMutable($tournament);
             $this->fail('Expected ValidationException was not thrown.');
-        } catch (\Illuminate\Validation\ValidationException $exception) {
+        } catch (ValidationException $exception) {
             $this->assertSame(
                 TournamentLifecycleGuard::LOCK_MESSAGE,
                 $exception->errors()['tournament'][0],

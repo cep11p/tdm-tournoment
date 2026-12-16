@@ -13,6 +13,7 @@ use App\Models\Player;
 use App\Support\Group\GroupTableEligibility;
 use App\Support\Group\GroupTableEligibilityResult;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\GroupPlayingTableTestSetup;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
@@ -23,6 +24,7 @@ use Tests\TestCase;
  */
 class GroupTableEligibilityFlowTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
     use GroupPlayingTableTestSetup;
 
     protected function setUp(): void

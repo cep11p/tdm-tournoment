@@ -8,10 +8,13 @@ use App\Models\Competition;
 use App\Models\Game;
 use App\Models\Tournament;
 use Illuminate\Support\Carbon;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class GameFormatFlowTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_created_competition_exposes_default_stage_best_of_values(): void
     {
         $context = $this->tournamentContext();

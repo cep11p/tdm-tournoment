@@ -8,10 +8,13 @@ use App\Models\Competition;
 use App\Models\Game;
 use App\Models\Group;
 use App\Support\Competition\CompetitionEntryDisplayName;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class CompetitionGroupsPrintTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_singles_competition_with_two_groups_returns_print_sheets(): void
     {
         $context = $this->tournamentContext();
@@ -298,10 +301,17 @@ class CompetitionGroupsPrintTest extends TestCase
         }
     }
 
-    public function test_print_endpoint_remains_public(): void
+    public function test_print_endpoint_requires_authentication(): void
     {
         $context = $this->tournamentContext();
         $setup = $this->createSinglesCompetitionWithGroups($context, playerCountPerGroup: 3, setsToWin: 2);
+
+        $this->flushHeaders();
+
+        $this->getJson($context->apiUrl("competitions/{$setup['competition']->id}/groups/print"))
+            ->assertUnauthorized();
+
+        $this->actingAsKeycloak(['player']);
 
         $this->getJson($context->apiUrl("competitions/{$setup['competition']->id}/groups/print"))
             ->assertOk();

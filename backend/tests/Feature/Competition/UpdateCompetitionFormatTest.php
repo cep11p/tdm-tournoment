@@ -3,13 +3,14 @@
 namespace Tests\Feature\Competition;
 
 use App\Enums\CompetitionFormat;
-use App\Enums\GameStatus;
-use App\Models\Game;
 use App\Support\Competition\CompetitionStructureGuard;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class UpdateCompetitionFormatTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_allows_format_change_when_competition_has_groups_without_real_activity(): void
     {
         $context = $this->tournamentContext();

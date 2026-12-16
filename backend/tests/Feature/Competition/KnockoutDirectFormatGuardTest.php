@@ -3,10 +3,13 @@
 namespace Tests\Feature\Competition;
 
 use App\Enums\CompetitionFormat;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class KnockoutDirectFormatGuardTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

@@ -5,10 +5,13 @@ namespace Tests\Feature\Game;
 use App\Enums\GameStatus;
 use App\Models\Game;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class RecordGameSetTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_first_set_moves_game_to_in_progress(): void
     {
         $context = $this->tournamentContext();

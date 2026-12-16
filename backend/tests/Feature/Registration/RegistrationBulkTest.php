@@ -2,11 +2,16 @@
 
 namespace Tests\Feature\Registration;
 
+use App\Models\Category;
+use App\Models\Player;
 use App\Support\Competition\CompetitionEntryGuard;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class RegistrationBulkTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -188,10 +193,10 @@ class RegistrationBulkTest extends TestCase
     {
         $context = $this->tournamentContext();
         $competition = $context->createCompetition();
-        $primera = \App\Models\Category::query()->where('slug', 'primera')->firstOrFail();
-        $segunda = \App\Models\Category::query()->where('slug', 'segunda')->firstOrFail();
+        $primera = Category::query()->where('slug', 'primera')->firstOrFail();
+        $segunda = Category::query()->where('slug', 'segunda')->firstOrFail();
 
-        $player = \App\Models\Player::query()->create([
+        $player = Player::query()->create([
             'first_name' => 'Otra',
             'last_name' => 'Categoria',
             'category_id' => $segunda->id,

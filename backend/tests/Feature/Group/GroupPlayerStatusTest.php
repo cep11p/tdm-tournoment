@@ -5,21 +5,27 @@ namespace Tests\Feature\Group;
 use App\Enums\GameStatus;
 use App\Enums\GroupPlayerStatus;
 use App\Models\Bracket;
-use App\Models\Game;
+use App\Models\Competition;
 use App\Models\CompetitionEntryMember;
+use App\Models\Game;
+use App\Models\Group;
 use App\Models\GroupEntry;
 use App\Models\Player;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class GroupPlayerStatusTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->withHeaders($this->authHeaders(['organizer']));
     }
+
     public function test_marks_player_as_withdrawn_and_persists_metadata(): void
     {
         $context = $this->tournamentContext();
@@ -397,8 +403,8 @@ class GroupPlayerStatusTest extends TestCase
 
     /**
      * @return array{
-     *     competition: \App\Models\Competition,
-     *     group: \App\Models\Group,
+     *     competition: Competition,
+     *     group: Group,
      *     players: array<int, Player>
      * }
      */
@@ -419,8 +425,8 @@ class GroupPlayerStatusTest extends TestCase
 
     /**
      * @return array{
-     *     competition: \App\Models\Competition,
-     *     group: \App\Models\Group,
+     *     competition: Competition,
+     *     group: Group,
      *     players: array<int, Player>
      * }
      */

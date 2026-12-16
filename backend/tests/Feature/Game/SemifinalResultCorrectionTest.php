@@ -7,13 +7,19 @@ use App\Enums\BracketGamePurpose;
 use App\Enums\GameStatus;
 use App\Enums\ThirdPlaceMode;
 use App\Models\Bracket;
+use App\Models\Competition;
 use App\Models\Game;
 use App\Models\Player;
+use Illuminate\Support\Collection;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
+use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class SemifinalResultCorrectionTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     private const REASON = 'El árbitro informó que el marcador del segundo set fue cargado incorrectamente.';
 
     protected function setUp(): void
@@ -390,11 +396,11 @@ class SemifinalResultCorrectionTest extends TestCase
 
     /**
      * @return array{
-     *     context: \Tests\Support\TournamentTestContext,
-     *     competition: \App\Models\Competition,
+     *     context: TournamentTestContext,
+     *     competition: Competition,
      *     bracket: Bracket,
      *     players: array<int, Player>,
-     *     semifinals: \Illuminate\Support\Collection<int, Game>,
+     *     semifinals: Collection<int, Game>,
      *     final: Game,
      *     thirdPlace: Game,
      * }
@@ -425,7 +431,7 @@ class SemifinalResultCorrectionTest extends TestCase
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, Game>|array<int, Game>  $semifinals
+     * @param  Collection<int, Game>|array<int, Game>  $semifinals
      */
     private function semifinalByMatch($semifinals, int $match): Game
     {

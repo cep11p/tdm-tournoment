@@ -7,10 +7,13 @@ use App\Enums\ThirdPlaceMode;
 use App\Http\Controllers\Api\V1\CompetitionFinalStandingsController;
 use App\Models\Player;
 use App\Support\Competition\CompetitionEntryDisplayName;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class CompetitionFinalStandingsApiTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_completed_returns_ordered_entry_centric_payload(): void
     {
         $context = $this->tournamentContext();

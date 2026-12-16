@@ -25,4 +25,12 @@ abstract class TestCase extends BaseTestCase
     {
         return $this->keycloakAuthHeaders($roles);
     }
+
+    protected function tearDown(): void
+    {
+        parent::tearDown();
+
+        gc_collect_cycles();
+        gc_mem_caches();
+    }
 }

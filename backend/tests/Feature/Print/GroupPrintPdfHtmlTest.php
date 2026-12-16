@@ -7,11 +7,14 @@ use App\Models\Competition;
 use App\Models\Game;
 use App\Models\Group;
 use App\Models\Player;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class GroupPrintPdfHtmlTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_g3_uses_official_layout_with_matrix_and_match_order(): void
     {
         $html = $this->renderGroupSheet(playerCount: 3, setsToWin: 2);

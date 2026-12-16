@@ -9,10 +9,13 @@ use App\Models\Game;
 use App\Models\Group;
 use App\Models\GroupEntry;
 use App\Support\Group\SeededGroupEntriesGuard;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class GenerateSeededRandomGroupsTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_omitted_seeded_entry_ids_still_generates_balanced_groups(): void
     {
         $context = $this->tournamentContext();

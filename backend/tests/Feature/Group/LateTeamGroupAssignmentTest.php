@@ -22,11 +22,14 @@ use App\Support\Competition\LateGroupMutationGuard;
 use App\Support\Competition\TeamCompetitionSchedulingGuard;
 use App\Support\Tournament\TournamentLifecycleGuard;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class LateTeamGroupAssignmentTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

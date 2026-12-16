@@ -4,12 +4,17 @@ namespace Tests\Feature\Audit;
 
 use App\Enums\AuditAction;
 use App\Models\Game;
+use App\Models\Group;
+use App\Models\Player;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class GroupOperationsAuditTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -111,7 +116,7 @@ class GroupOperationsAuditTest extends TestCase
     }
 
     /**
-     * @return array{group: \App\Models\Group, players: array<int, \App\Models\Player>}
+     * @return array{group: Group, players: array<int, Player>}
      */
     private function createGroupWithRoundRobin(TournamentTestContext $context, int $playerCount): array
     {
@@ -129,8 +134,8 @@ class GroupOperationsAuditTest extends TestCase
 
     /**
      * @return array{
-     *     group: \App\Models\Group,
-     *     players: array<int, \App\Models\Player>
+     *     group: Group,
+     *     players: array<int, Player>
      * }
      */
     private function createUnresolvedTripleTie(TournamentTestContext $context): array
@@ -165,8 +170,8 @@ class GroupOperationsAuditTest extends TestCase
     private function playMatch(
         TournamentTestContext $context,
         Game $game,
-        \App\Models\Player $leftPlayer,
-        \App\Models\Player $rightPlayer,
+        Player $leftPlayer,
+        Player $rightPlayer,
         array $sets,
     ): void {
         foreach ($sets as $index => [$leftScore, $rightScore]) {

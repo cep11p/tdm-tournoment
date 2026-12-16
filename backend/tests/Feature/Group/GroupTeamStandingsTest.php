@@ -2,24 +2,26 @@
 
 namespace Tests\Feature\Group;
 
-use App\Enums\AuditAction;
-use App\Enums\CompetitionType;
+use App\Enums\GameStatus;
 use App\Enums\TeamTieModality;
-use App\Enums\TeamTieStatus;
+use App\Models\Competition;
+use App\Models\CompetitionEntry;
 use App\Models\CompetitionEntryMember;
-use App\Models\GroupManualTiebreak;
-use App\Models\GroupManualTiebreakEntry;
+use App\Models\Group;
 use App\Models\TeamTie;
 use App\Models\TeamTieGame;
 use App\Support\Bracket\GroupBracketReadiness;
 use App\Support\Bracket\GroupQualifiersCollector;
 use App\Support\Group\GroupStandingsResolver;
 use App\Support\Group\TeamGroupStandingsCalculator;
-use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
+use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class GroupTeamStandingsTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -322,10 +324,10 @@ class GroupTeamStandingsTest extends TestCase
 
     /**
      * @return array{
-     *     context: \Tests\Support\TournamentTestContext,
-     *     competition: \App\Models\Competition,
-     *     group: \App\Models\Group,
-     *     entries: list<\App\Models\CompetitionEntry>
+     *     context: TournamentTestContext,
+     *     competition: Competition,
+     *     group: Group,
+     *     entries: list<CompetitionEntry>
      * }
      */
     private function createFourTeamGroup(): array
@@ -341,10 +343,10 @@ class GroupTeamStandingsTest extends TestCase
 
     /**
      * @return array{
-     *     context: \Tests\Support\TournamentTestContext,
-     *     competition: \App\Models\Competition,
-     *     group: \App\Models\Group,
-     *     entries: list<\App\Models\CompetitionEntry>
+     *     context: TournamentTestContext,
+     *     competition: Competition,
+     *     group: Group,
+     *     entries: list<CompetitionEntry>
      * }
      */
     private function createTwoTeamGroup(): array
@@ -360,10 +362,10 @@ class GroupTeamStandingsTest extends TestCase
 
     /**
      * @return array{
-     *     context: \Tests\Support\TournamentTestContext,
-     *     competition: \App\Models\Competition,
-     *     group: \App\Models\Group,
-     *     entries: list<\App\Models\CompetitionEntry>
+     *     context: TournamentTestContext,
+     *     competition: Competition,
+     *     group: Group,
+     *     entries: list<CompetitionEntry>
      * }
      */
     private function createThreeTeamBalancedGroup(): array
@@ -384,12 +386,12 @@ class GroupTeamStandingsTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function finishAllTeamTiesWithDominantWinner(
-        \Tests\Support\TournamentTestContext $context,
-        \App\Models\Group $group,
-        \App\Models\CompetitionEntry $dominantEntry,
+        TournamentTestContext $context,
+        Group $group,
+        CompetitionEntry $dominantEntry,
     ): void {
         $entries = $this->entriesForGroup($group);
         $teamTies = TeamTie::query()->where('group_id', $group->id)->get();
@@ -405,14 +407,14 @@ class GroupTeamStandingsTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function finishTeamTieBetween(
-        \Tests\Support\TournamentTestContext $context,
-        \App\Models\Group $group,
+        TournamentTestContext $context,
+        Group $group,
         array $entries,
-        \App\Models\CompetitionEntry $left,
-        \App\Models\CompetitionEntry $right,
+        CompetitionEntry $left,
+        CompetitionEntry $right,
         int $winnerEntryId,
     ): void {
         $teamTie = TeamTie::query()
@@ -430,14 +432,14 @@ class GroupTeamStandingsTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function finishBalancedTeamTie(
-        \Tests\Support\TournamentTestContext $context,
-        \App\Models\Group $group,
+        TournamentTestContext $context,
+        Group $group,
         array $entries,
-        \App\Models\CompetitionEntry $left,
-        \App\Models\CompetitionEntry $right,
+        CompetitionEntry $left,
+        CompetitionEntry $right,
     ): void {
         $teamTie = TeamTie::query()
             ->where('group_id', $group->id)
@@ -461,9 +463,9 @@ class GroupTeamStandingsTest extends TestCase
     }
 
     /**
-     * @return list<\App\Models\CompetitionEntry>
+     * @return list<CompetitionEntry>
      */
-    private function entriesForGroup(\App\Models\Group $group): array
+    private function entriesForGroup(Group $group): array
     {
         return $group->groupEntries()
             ->with('competitionEntry')
@@ -475,10 +477,10 @@ class GroupTeamStandingsTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function winTeamTieThreeOne(
-        \Tests\Support\TournamentTestContext $context,
+        TournamentTestContext $context,
         TeamTie $teamTie,
         array $entries,
         int $winnerEntryId,
@@ -498,17 +500,17 @@ class GroupTeamStandingsTest extends TestCase
         $teamTieGame = $this->rubberAt($teamTie, $slotOrder);
 
         $teamTieGame->game->update([
-            'status' => \App\Enums\GameStatus::Finished,
+            'status' => GameStatus::Finished,
             'winner_entry_id' => $winnerEntryId,
             'finished_at' => now(),
         ]);
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function winTeamTie(
-        \Tests\Support\TournamentTestContext $context,
+        TournamentTestContext $context,
         TeamTie $teamTie,
         array $entries,
         int $winnerEntryId,
@@ -519,11 +521,11 @@ class GroupTeamStandingsTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      * @param  list<array{int, int}>  $sets
      */
     private function winRubberWithSets(
-        \Tests\Support\TournamentTestContext $context,
+        TournamentTestContext $context,
         TeamTie $teamTie,
         array $entries,
         int $slotOrder,
@@ -548,10 +550,10 @@ class GroupTeamStandingsTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function winRubber(
-        \Tests\Support\TournamentTestContext $context,
+        TournamentTestContext $context,
         TeamTie $teamTie,
         array $entries,
         int $slotOrder,
@@ -568,10 +570,10 @@ class GroupTeamStandingsTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function lineupRubber(
-        \Tests\Support\TournamentTestContext $context,
+        TournamentTestContext $context,
         TeamTieGame $rubber,
         array $entries,
     ): void {
@@ -589,7 +591,7 @@ class GroupTeamStandingsTest extends TestCase
     /**
      * @return list<int>
      */
-    private function playerIds(\App\Models\CompetitionEntry $entry, int $count): array
+    private function playerIds(CompetitionEntry $entry, int $count): array
     {
         return CompetitionEntryMember::query()
             ->where('competition_entry_id', $entry->id)

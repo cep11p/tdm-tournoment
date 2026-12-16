@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 
 import { watchAllocationTraffic } from '../support/allocationTraffic.js'
-import { collectionData, publicApiRequest } from '../support/apiSession.js'
+import { collectionData, apiRequest } from '../support/apiSession.js'
 import { readCompetitionIsolationState } from '../support/competitionIsolationState.js'
 import { DEMO_NAMES, resolveDemoCatalog, uniqueMatch } from '../support/demoCatalog.js'
 import { readFinalStandings } from '../support/finalStandings.js'
@@ -160,8 +160,8 @@ const FINAL_TIE_LINEUPS = [
 
 const SLOT_LABELS = ['Individual 1', 'Individual 2', 'Dobles', 'Individual 3', 'Individual 4']
 
-async function competitionByName(tournamentId, name) {
-  const response = await publicApiRequest({
+async function competitionByName(page, tournamentId, name) {
+  const response = await apiRequest(page, {
     path: `/tournaments/${tournamentId}/competitions`,
     expectedStatus: 200,
   })
@@ -173,8 +173,8 @@ async function competitionByName(tournamentId, name) {
   )
 }
 
-async function groupsOf(competitionId) {
-  const response = await publicApiRequest({
+async function groupsOf(page, competitionId) {
+  const response = await apiRequest(page, {
     path: `/competitions/${competitionId}/groups`,
     expectedStatus: 200,
   })
@@ -182,8 +182,8 @@ async function groupsOf(competitionId) {
   return collectionData(response.body)
 }
 
-async function rankingStandings(rankingId) {
-  const response = await publicApiRequest({
+async function rankingStandings(page, rankingId) {
+  const response = await apiRequest(page, {
     path: `/rankings/${rankingId}/standings`,
     expectedStatus: 200,
   })
@@ -513,9 +513,9 @@ async function revealRounds(page) {
   }
 }
 
-async function captureBaseline(demo, finishedSingles, finishedDoubles) {
+async function captureBaseline(page, demo, finishedSingles, finishedDoubles) {
   return {
-    finishedTournament: await tournamentSnapshot(demo.finishedTournament.id),
+    finishedTournament: await tournamentSnapshot(page, demo.finishedTournament.id),
     finishedSingles: await sportingSnapshot(DEMO_NAMES.finishedTournament, FINISHED_SINGLES),
     finishedDoubles: await sportingSnapshot(DEMO_NAMES.finishedTournament, FINISHED_DOUBLES),
     finishedSinglesStandings: await finalStandingsSnapshot(DEMO_NAMES.finishedTournament, FINISHED_SINGLES),
@@ -526,9 +526,9 @@ async function captureBaseline(demo, finishedSingles, finishedDoubles) {
     ),
     singlesBracket: await sportingSnapshot(DEMO_NAMES.activeTournament, DEMO_NAMES.bracketCompetition),
     teams: await teamSnapshot(DEMO_NAMES.activeTournament, DEMO_NAMES.teamCompetition),
-    rankings: await rankingsSnapshot(),
-    singlesRanking: await rankingStandings(demo.rankings.singles.id),
-    doublesRanking: await rankingStandings(demo.rankings.doubles.id),
+    rankings: await rankingsSnapshot(page),
+    singlesRanking: await rankingStandings(page, demo.rankings.singles.id),
+    doublesRanking: await rankingStandings(page, demo.rankings.doubles.id),
     finishedSinglesId: finishedSingles.id,
     finishedDoublesId: finishedDoubles.id,
   }
@@ -549,9 +549,9 @@ test('C5: impresión, consulta de torneos finalizados y rankings', async ({ page
     const profile = await loginAsOrganizer(page)
     expect(profile?.capabilities?.table_allocation_enabled).toBe(false)
 
-    demo = await resolveDemoCatalog()
-    finishedSingles = await competitionByName(demo.finishedTournament.id, FINISHED_SINGLES)
-    finishedDoubles = await competitionByName(demo.finishedTournament.id, FINISHED_DOUBLES)
+    demo = await resolveDemoCatalog(page)
+    finishedSingles = await competitionByName(page, demo.finishedTournament.id, FINISHED_SINGLES)
+    finishedDoubles = await competitionByName(page, demo.finishedTournament.id, FINISHED_DOUBLES)
 
     const groupsState = await readCompetitionIsolationState(
       DEMO_NAMES.activeTournament,
@@ -643,15 +643,15 @@ test('C5: impresión, consulta de torneos finalizados y rankings', async ({ page
     expect(liveTie.status).toBe('in_progress')
     expect([liveTie.entry1, liveTie.entry2].sort()).toEqual(['Andes', 'Patagonia'])
 
-    expect(await rankingStandings(demo.rankings.singles.id)).toEqual(EXPECTED_SINGLES_RANKING)
-    expect(await rankingStandings(demo.rankings.doubles.id)).toEqual(EXPECTED_DOUBLES_RANKING)
+    expect(await rankingStandings(page, demo.rankings.singles.id)).toEqual(EXPECTED_SINGLES_RANKING)
+    expect(await rankingStandings(page, demo.rankings.doubles.id)).toEqual(EXPECTED_DOUBLES_RANKING)
 
-    const inProgressGroups = await groupsOf(demo.groupsInProgressCompetition.id)
+    const inProgressGroups = await groupsOf(page, demo.groupsInProgressCompetition.id)
     groupAInProgress = groupByName(inProgressGroups, 'Grupo A')
-    finishedSinglesGroupA = groupByName(await groupsOf(finishedSingles.id), 'Grupo A')
-    finishedDoublesGroupA = groupByName(await groupsOf(finishedDoubles.id), 'Grupo A')
+    finishedSinglesGroupA = groupByName(await groupsOf(page, finishedSingles.id), 'Grupo A')
+    finishedDoublesGroupA = groupByName(await groupsOf(page, finishedDoubles.id), 'Grupo A')
 
-    baseline = await captureBaseline(demo, finishedSingles, finishedDoubles)
+    baseline = await captureBaseline(page, demo, finishedSingles, finishedDoubles)
     expect(baseline.finishedTournament.status).toBe('finished')
   })
 
@@ -842,7 +842,7 @@ test('C5: impresión, consulta de torneos finalizados y rankings', async ({ page
     await openSection(page, /Fase de grupos/)
     await expect(page.getByRole('link', { name: 'Imprimir grupos' })).toHaveCount(0)
 
-    const teamGroups = await groupsOf(demo.teamCompetition.id)
+    const teamGroups = await groupsOf(page, demo.teamCompetition.id)
     const teamGroupA = groupByName(teamGroups, 'Grupo A')
     await openGroupDetail(page, teamGroupA, demo.teamCompetition.id)
     await expect(page.getByRole('link', { name: 'Imprimir grupo' })).toHaveCount(0)
@@ -1134,7 +1134,7 @@ test('C5: impresión, consulta de torneos finalizados y rankings', async ({ page
       await expectRankingRow(page, row)
     }
 
-    const after = await captureBaseline(demo, finishedSingles, finishedDoubles)
+    const after = await captureBaseline(page, demo, finishedSingles, finishedDoubles)
     assertUnchanged(baseline.finishedTournament, after.finishedTournament, 'el torneo finalizado')
     assertUnchanged(baseline.finishedSingles, after.finishedSingles, 'los resultados de singles finalizados')
     assertUnchanged(baseline.finishedDoubles, after.finishedDoubles, 'los resultados de dobles finalizados')

@@ -7,13 +7,16 @@ use App\Actions\GroupPlayer\AssignPlayerToGroupAction;
 use App\Enums\AuditAction;
 use App\Models\Group;
 use App\Models\GroupEntry;
-use RuntimeException;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class GroupManualOperationsAuditTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

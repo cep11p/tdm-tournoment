@@ -6,10 +6,13 @@ use App\Enums\AuditAction;
 use App\Enums\GameStatus;
 use App\Models\User;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class GameSetAuditTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

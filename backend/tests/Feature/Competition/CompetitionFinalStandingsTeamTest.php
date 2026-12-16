@@ -6,6 +6,7 @@ use App\Actions\Competition\PersistCompetitionFinalStandingsAction;
 use App\Enums\CompetitionFinalStandingSource;
 use App\Enums\CompetitionFormat;
 use App\Enums\TeamTieModality;
+use App\Models\Competition;
 use App\Models\CompetitionEntry;
 use App\Models\CompetitionEntryMember;
 use App\Models\CompetitionFinalStanding;
@@ -16,11 +17,14 @@ use Database\Seeders\DemoTournamentSeeder;
 use Database\Seeders\Support\Scenarios\TeamKnockoutInProgressScenario;
 use Database\Seeders\TeamTieFormatSeeder;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class CompetitionFinalStandingsTeamTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_team_knockout_persists_entry_centric_standings(): void
     {
         $context = $this->tournamentContext();
@@ -59,7 +63,7 @@ class CompetitionFinalStandingsTeamTest extends TestCase
             DemoTournamentSeeder::class,
         ]);
 
-        $competition = \App\Models\Competition::query()
+        $competition = Competition::query()
             ->where('name', TeamKnockoutInProgressScenario::COMPETITION_NAME)
             ->firstOrFail();
 

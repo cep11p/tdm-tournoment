@@ -5,16 +5,21 @@ namespace Tests\Feature\Group;
 use App\Actions\Group\PersistGroupEntryAction;
 use App\Enums\CompetitionEntryStatus;
 use App\Enums\GroupPlayerStatus;
+use App\Models\Competition;
 use App\Models\CompetitionEntry;
 use App\Models\CompetitionEntryMember;
 use App\Models\Group;
 use App\Models\GroupEntry;
+use App\Models\Player;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class GroupEntryTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -305,9 +310,9 @@ class GroupEntryTest extends TestCase
 
     /**
      * @return array{
-     *     competition: \App\Models\Competition,
+     *     competition: Competition,
      *     group: Group,
-     *     players: array<int, \App\Models\Player>
+     *     players: array<int, Player>
      * }
      */
     private function createGroupWithRoundRobin(TournamentTestContext $context, int $playerCount): array

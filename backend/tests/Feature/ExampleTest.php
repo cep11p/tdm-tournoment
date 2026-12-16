@@ -3,10 +3,13 @@
 namespace Tests\Feature;
 
 // use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class ExampleTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     /**
      * A basic test example.
      */

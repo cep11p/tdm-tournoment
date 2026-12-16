@@ -12,12 +12,15 @@ use App\Models\Ranking;
 use App\Models\RankingStanding;
 use App\Models\RankingTransaction;
 use Database\Seeders\RankingSeeder;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\RankingTestSetup;
 use Tests\TestCase;
 
 class RankingPlayerHistoryTest extends TestCase
 {
-    public function test_happy_path_returns_envelope_without_auth(): void
+    use AuthenticatesFunctionalApiRequests;
+
+    public function test_happy_path_returns_envelope_for_authenticated_reader(): void
     {
         $this->seed(RankingSeeder::class);
         $context = $this->tournamentContext();
@@ -39,8 +42,10 @@ class RankingPlayerHistoryTest extends TestCase
             ->where('player_id', $players[0]->id)
             ->firstOrFail();
 
-        $data = $this->withoutHeader('Authorization')
-            ->getJson($this->historyUrl($ranking, $players[0]))
+        $data = $this->getJson(
+            $this->historyUrl($ranking, $players[0]),
+            $this->keycloakAuthHeaders(['player']),
+        )
             ->assertOk()
             ->json('data');
 

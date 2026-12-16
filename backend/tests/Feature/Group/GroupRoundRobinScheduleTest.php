@@ -12,10 +12,13 @@ use App\Models\Player;
 use App\Support\Group\GroupSheetNumbering;
 use App\Support\Group\RoundRobinScheduleBuilder;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class GroupRoundRobinScheduleTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_even_group_generates_correct_game_count(): void
     {
         $context = $this->tournamentContext();

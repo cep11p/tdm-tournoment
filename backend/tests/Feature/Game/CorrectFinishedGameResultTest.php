@@ -16,11 +16,14 @@ use App\Support\Competition\ResolveSinglesEntryForPlayer;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class CorrectFinishedGameResultTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     private const REASON = 'El árbitro informó que el marcador del segundo set fue cargado incorrectamente.';
 
     protected function setUp(): void

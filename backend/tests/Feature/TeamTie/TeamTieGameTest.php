@@ -6,17 +6,21 @@ use App\Enums\AuditAction;
 use App\Enums\CompetitionEntryStatus;
 use App\Enums\GameStatus;
 use App\Enums\TeamTieModality;
+use App\Models\Competition;
+use App\Models\CompetitionEntry;
 use App\Models\CompetitionEntryMember;
 use App\Models\Game;
 use App\Models\Player;
 use App\Models\TeamTie;
 use App\Models\TeamTieGame;
-use App\Models\TeamTieGameMember;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class TeamTieGameTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -439,7 +443,7 @@ class TeamTieGameTest extends TestCase
     }
 
     /**
-     * @return array{0: TeamTie, 1: list<\App\Models\CompetitionEntry>, 2: \App\Models\Competition}
+     * @return array{0: TeamTie, 1: list<CompetitionEntry>, 2: Competition}
      */
     private function createScheduledTeamTie(): array
     {
@@ -455,7 +459,7 @@ class TeamTieGameTest extends TestCase
         return [$teamTie, $entries, $competition];
     }
 
-    private function firstPlayerId(\App\Models\CompetitionEntry $entry): int
+    private function firstPlayerId(CompetitionEntry $entry): int
     {
         return (int) CompetitionEntryMember::query()
             ->where('competition_entry_id', $entry->id)
@@ -466,7 +470,7 @@ class TeamTieGameTest extends TestCase
     /**
      * @return list<int>
      */
-    private function playerIds(\App\Models\CompetitionEntry $entry, int $count): array
+    private function playerIds(CompetitionEntry $entry, int $count): array
     {
         return CompetitionEntryMember::query()
             ->where('competition_entry_id', $entry->id)

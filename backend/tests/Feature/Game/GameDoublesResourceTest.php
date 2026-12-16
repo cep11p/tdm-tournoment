@@ -4,16 +4,16 @@ namespace Tests\Feature\Game;
 
 use App\Enums\AuditAction;
 use App\Enums\GameStatus;
-use App\Enums\ThirdPlaceMode;
-use App\Models\Bracket;
-use App\Models\CompetitionEntry;
 use App\Models\Game;
 use App\Support\Competition\CompetitionEntryDisplayName;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class GameDoublesResourceTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

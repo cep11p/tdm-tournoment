@@ -2,14 +2,17 @@
 
 namespace Tests\Feature\Competition;
 
+use App\Enums\BracketGamePurpose;
 use App\Enums\ThirdPlaceMode;
 use App\Models\Bracket;
 use App\Models\Game;
-use App\Models\Player;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class ThirdPlaceResultSummaryTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -78,7 +81,7 @@ class ThirdPlaceResultSummaryTest extends TestCase
 
         $thirdPlace = Game::query()
             ->where('bracket_id', $bracket->id)
-            ->where('bracket_purpose', \App\Enums\BracketGamePurpose::ThirdPlace)
+            ->where('bracket_purpose', BracketGamePurpose::ThirdPlace)
             ->sole();
 
         $this->getJson($context->apiUrl("competitions/{$setup['competition']->id}"))

@@ -165,7 +165,17 @@ function isMarkAllPresentResponse(response, competitionId) {
 
 export async function markAllPresent(page) {
   const competitionId = competitionIdFromPage(page)
+  const toggle = page.getByRole('button', { name: /Check-in/ })
+  await expect(toggle).toBeVisible()
+  await expect(toggle).toContainText(/presente|pendiente/)
+
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+    await toggle.click()
+  }
+
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   const button = page.getByRole('button', { name: 'Marcar todos presentes' })
+  await expect(button).toBeVisible()
   const completed = page.waitForResponse((response) => isMarkAllPresentResponse(response, competitionId))
 
   await button.click()

@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Testing\TestResponse;
 use RuntimeException;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\GroupPlayingTableTestSetup;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
@@ -29,6 +30,7 @@ use Tests\TestCase;
  */
 class TableAllocationReconcilerTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
     use GroupPlayingTableTestSetup;
 
     protected function setUp(): void

@@ -21,13 +21,24 @@ class GroupAuthorizationTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_groups_index_remains_public(): void
+    public function test_groups_index_requires_authentication(): void
     {
         $context = $this->tournamentContext();
         $competition = $context->createCompetition();
 
         $this->getJson($context->apiUrl("competitions/{$competition->id}/groups"))
-            ->assertOk();
+            ->assertUnauthorized();
+    }
+
+    public function test_groups_index_allowed_for_scorekeeper_without_write_permission(): void
+    {
+        $context = $this->tournamentContext();
+        $competition = $context->createCompetition();
+
+        $this->getJson(
+            $context->apiUrl("competitions/{$competition->id}/groups"),
+            $this->keycloakAuthHeaders(['scorekeeper']),
+        )->assertOk();
     }
 
     public function test_create_group_requires_authentication(): void

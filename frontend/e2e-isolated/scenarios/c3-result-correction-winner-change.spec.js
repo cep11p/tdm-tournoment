@@ -1,5 +1,5 @@
 import { watchAllocationTraffic } from '../support/allocationTraffic.js'
-import { apiRequest, collectionData, publicApiRequest } from '../support/apiSession.js'
+import { apiRequest, collectionData } from '../support/apiSession.js'
 import { readCompetitionIsolationState } from '../support/competitionIsolationState.js'
 import { expectCompetitionStructure } from '../support/competitionStructure.js'
 import { DEMO_NAMES } from '../support/demoCatalog.js'
@@ -143,8 +143,8 @@ function competitionTransactions(history) {
   return (history.transactions ?? []).filter((row) => row.competition_name === COMPETITION)
 }
 
-async function rankingStandings(rankingId) {
-  const response = await publicApiRequest({
+async function rankingStandings(page, rankingId) {
+  const response = await apiRequest(page, {
     path: `/rankings/${rankingId}/standings`,
     expectedStatus: 200,
   })
@@ -158,8 +158,8 @@ async function rankingStandings(rankingId) {
   }))
 }
 
-async function rankingHistory(rankingId, playerId) {
-  const response = await publicApiRequest({
+async function rankingHistory(page, rankingId, playerId) {
+  const response = await apiRequest(page, {
     path: `/rankings/${rankingId}/players/${playerId}/transactions`,
     expectedStatus: 200,
   })
@@ -167,11 +167,11 @@ async function rankingHistory(rankingId, playerId) {
   return response.body?.data ?? response.body
 }
 
-async function rankingLedger(rankingId, playerIds) {
+async function rankingLedger(page, rankingId, playerIds) {
   const histories = {}
 
   for (const name of PLAYERS) {
-    const history = await rankingHistory(rankingId, playerIds[name])
+    const history = await rankingHistory(page, rankingId, playerIds[name])
     histories[name] = {
       summary: history.summary,
       transactions: competitionTransactions(history).map((row) => ({
@@ -184,7 +184,7 @@ async function rankingLedger(rankingId, playerIds) {
   }
 
   return {
-    standings: await rankingStandings(rankingId),
+    standings: await rankingStandings(page, rankingId),
     histories,
   }
 }
@@ -377,14 +377,14 @@ test('C3: corrección de una final con cambio de ganador', async ({ page, diagno
     await page.getByRole('navigation').getByRole('link', { name: 'Torneos', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Torneos', exact: true })).toBeVisible()
 
-    const rankings = await rankingsSnapshot()
+    const rankings = await rankingsSnapshot(page)
     const singles = rankings.find((item) => item.name === DEMO_NAMES.singlesRanking)
     const doubles = rankings.find((item) => item.name === DEMO_NAMES.doublesRanking)
     expect(singles?.id).toBeTruthy()
     expect(doubles?.id).toBeTruthy()
     singlesRankingId = singles.id
     doublesRankingId = doubles.id
-    doublesBaseline = await rankingStandings(doublesRankingId)
+    doublesBaseline = await rankingStandings(page, doublesRankingId)
   })
 
   await phase('torneo', async () => {
@@ -486,7 +486,7 @@ test('C3: corrección de una final con cambio de ganador', async ({ page, diagno
 
     const afterSemifinals = await readCompetitionIsolationState(TOURNAMENT, COMPETITION)
     playerIds = playerIdsByName(afterSemifinals)
-    rankingBaseline = await rankingStandings(singlesRankingId)
+    rankingBaseline = await rankingStandings(page, singlesRankingId)
     semifinalsBefore = bracketGames(afterSemifinals)
       .filter((game) => game.round === 'Semifinal')
       .map(sportingGame)
@@ -501,7 +501,7 @@ test('C3: corrección de una final con cambio de ganador', async ({ page, diagno
     expect(pendingFinal.status).toBe('pending')
     expect(samePlayers([pendingFinal.entry1, pendingFinal.entry2], [plan.final.winner, plan.final.loser])).toBe(true)
 
-    rankingBaseline = await rankingStandings(singlesRankingId)
+    rankingBaseline = await rankingStandings(page, singlesRankingId)
 
     await playBracketMatch(page, plan.final)
     await expectPodium(page, originalChampion, originalRunnerUp)
@@ -532,7 +532,7 @@ test('C3: corrección de una final con cambio de ganador', async ({ page, diagno
     expect(standings.standings).toEqual(expectedStandings(originalChampion, originalRunnerUp, semifinalists))
     expect(isolation.standings).toEqual(expectedStandings(originalChampion, originalRunnerUp, semifinalists))
 
-    const ledger = await rankingLedger(singlesRankingId, playerIds)
+    const ledger = await rankingLedger(page, singlesRankingId, playerIds)
     expectCompetitionAward(ledger.histories[originalChampion], {
       resultLabel: 'Campeón',
       points: 100,
@@ -565,7 +565,7 @@ test('C3: corrección de una final con cambio de ganador', async ({ page, diagno
       eventsAfterAward[name] = after.events_count
     }
 
-    expect(await rankingStandings(doublesRankingId)).toEqual(doublesBaseline)
+    expect(await rankingStandings(page, doublesRankingId)).toEqual(doublesBaseline)
   })
 
   await phase('corrección', async () => {
@@ -611,7 +611,7 @@ test('C3: corrección de una final con cambio de ganador', async ({ page, diagno
     )
     expect(isolation.standings).toEqual(expectedStandings(correctedChampion, correctedRunnerUp, semifinalists))
 
-    afterCorrectionLedger = await rankingLedger(singlesRankingId, playerIds)
+    afterCorrectionLedger = await rankingLedger(page, singlesRankingId, playerIds)
     expectCompetitionAward(afterCorrectionLedger.histories[correctedChampion], {
       resultLabel: 'Campeón',
       points: 100,
@@ -642,7 +642,7 @@ test('C3: corrección de una final con cambio de ganador', async ({ page, diagno
       expect(afterCorrectionLedger.histories[name].summary.events_count).toBe(eventsAfterAward[name])
     }
 
-    expect(await rankingStandings(doublesRankingId)).toEqual(doublesBaseline)
+    expect(await rankingStandings(page, doublesRankingId)).toEqual(doublesBaseline)
 
     afterCorrectionGames = bracketGames(isolation).map(sportingGame)
 
@@ -656,8 +656,8 @@ test('C3: corrección de una final con cambio de ganador', async ({ page, diagno
     const isolation = await readCompetitionIsolationState(TOURNAMENT, COMPETITION)
     const semifinal = bracketGames(isolation).find((game) => game.round === 'Semifinal')
     const beforeStandings = await readFinalStandings(TOURNAMENT, COMPETITION)
-    const beforeLedger = await rankingLedger(singlesRankingId, playerIds)
-    const beforeDoubles = await rankingStandings(doublesRankingId)
+    const beforeLedger = await rankingLedger(page, singlesRankingId, playerIds)
+    const beforeDoubles = await rankingStandings(page, doublesRankingId)
     const beforeGames = bracketGames(isolation).map(sportingGame)
 
     const rejected = await rejectCorrection(page, semifinal, invertedSets(semifinal))
@@ -668,8 +668,8 @@ test('C3: corrección de una final con cambio de ganador', async ({ page, diagno
     const after = await readCompetitionIsolationState(TOURNAMENT, COMPETITION)
     expect(bracketGames(after).map(sportingGame)).toEqual(beforeGames)
     expect((await readFinalStandings(TOURNAMENT, COMPETITION)).standings).toEqual(beforeStandings.standings)
-    expect(await rankingLedger(singlesRankingId, playerIds)).toEqual(beforeLedger)
-    expect(await rankingStandings(doublesRankingId)).toEqual(beforeDoubles)
+    expect(await rankingLedger(page, singlesRankingId, playerIds)).toEqual(beforeLedger)
+    expect(await rankingStandings(page, doublesRankingId)).toEqual(beforeDoubles)
   })
 
   await phase('persistencia', async () => {
@@ -687,8 +687,8 @@ test('C3: corrección de una final con cambio de ganador', async ({ page, diagno
     const isolation = await readCompetitionIsolationState(TOURNAMENT, COMPETITION)
     expect(bracketGames(isolation).map(sportingGame)).toEqual(afterCorrectionGames)
     expect((await readFinalStandings(TOURNAMENT, COMPETITION)).standings).toEqual(afterCorrectionStandings.standings)
-    expect(await rankingLedger(singlesRankingId, playerIds)).toEqual(afterCorrectionLedger)
-    expect(await rankingStandings(doublesRankingId)).toEqual(doublesBaseline)
+    expect(await rankingLedger(page, singlesRankingId, playerIds)).toEqual(afterCorrectionLedger)
+    expect(await rankingStandings(page, doublesRankingId)).toEqual(doublesBaseline)
   })
 
   await phase('cierre', async () => {
@@ -709,7 +709,7 @@ test('C3: corrección de una final con cambio de ganador', async ({ page, diagno
     expect(afterClose.tournament_status).toBe('finished')
     expect(afterClose.standings).toEqual(afterCorrectionStandings.standings)
 
-    const closedLedger = await rankingLedger(singlesRankingId, playerIds)
+    const closedLedger = await rankingLedger(page, singlesRankingId, playerIds)
     expect(closedLedger).toEqual(afterCorrectionLedger)
 
     for (const name of PLAYERS) {
@@ -717,15 +717,15 @@ test('C3: corrección de una final con cambio de ganador', async ({ page, diagno
       expect(baselineOf(closedLedger.standings, playerIds[name]).events_count).toBe(eventsAfterAward[name])
     }
 
-    expect(await rankingStandings(doublesRankingId)).toEqual(doublesBaseline)
+    expect(await rankingStandings(page, doublesRankingId)).toEqual(doublesBaseline)
   })
 
   await phase('rechazo con torneo cerrado', async () => {
     const isolation = await readCompetitionIsolationState(TOURNAMENT, COMPETITION)
     const finalGame = bracketGames(isolation).find((game) => game.round === 'Final')
     const beforeStandings = await readFinalStandings(TOURNAMENT, COMPETITION)
-    const beforeLedger = await rankingLedger(singlesRankingId, playerIds)
-    const beforeDoubles = await rankingStandings(doublesRankingId)
+    const beforeLedger = await rankingLedger(page, singlesRankingId, playerIds)
+    const beforeDoubles = await rankingStandings(page, doublesRankingId)
     const beforeGames = bracketGames(isolation).map(sportingGame)
 
     const rejected = await rejectCorrection(page, finalGame, invertedSets(finalGame))
@@ -737,8 +737,8 @@ test('C3: corrección de una final con cambio de ganador', async ({ page, diagno
     expect(after.tournament.status).toBe('finished')
     expect(bracketGames(after).map(sportingGame)).toEqual(beforeGames)
     expect((await readFinalStandings(TOURNAMENT, COMPETITION)).standings).toEqual(beforeStandings.standings)
-    expect(await rankingLedger(singlesRankingId, playerIds)).toEqual(beforeLedger)
-    expect(await rankingStandings(doublesRankingId)).toEqual(beforeDoubles)
+    expect(await rankingLedger(page, singlesRankingId, playerIds)).toEqual(beforeLedger)
+    expect(await rankingStandings(page, doublesRankingId)).toEqual(beforeDoubles)
   })
 
   await phase('estado definitivo', async () => {
@@ -751,8 +751,8 @@ test('C3: corrección de una final con cambio de ganador', async ({ page, diagno
     const afterReload = await readFinalStandings(TOURNAMENT, COMPETITION)
     expect(afterReload.tournament_status).toBe('finished')
     expect(afterReload.standings).toEqual(afterCorrectionStandings.standings)
-    expect(await rankingLedger(singlesRankingId, playerIds)).toEqual(afterCorrectionLedger)
-    expect(await rankingStandings(doublesRankingId)).toEqual(doublesBaseline)
+    expect(await rankingLedger(page, singlesRankingId, playerIds)).toEqual(afterCorrectionLedger)
+    expect(await rankingStandings(page, doublesRankingId)).toEqual(doublesBaseline)
 
     const isolation = await readCompetitionIsolationState(TOURNAMENT, COMPETITION)
     const finalGame = bracketGames(isolation).find((game) => game.round === 'Final')

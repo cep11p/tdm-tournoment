@@ -4,10 +4,13 @@ namespace Tests\Feature\Catalog;
 
 use App\Models\Category;
 use App\Models\Club;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class CatalogTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_lists_active_categories_ordered_by_name(): void
     {
         Category::query()->create([

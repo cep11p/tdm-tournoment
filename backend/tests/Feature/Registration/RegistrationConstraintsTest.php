@@ -4,10 +4,13 @@ namespace Tests\Feature\Registration;
 
 use App\Models\Game;
 use App\Support\Competition\CompetitionEntryGuard;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class RegistrationConstraintsTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

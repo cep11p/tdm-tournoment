@@ -3,10 +3,13 @@
 namespace Tests\Feature\Game;
 
 use App\Models\Game;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class ManualGameTeamTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

@@ -4,12 +4,14 @@ namespace Tests\Feature\Registration;
 
 use App\Enums\AuditAction;
 use App\Enums\CompetitionType;
-use App\Models\Competition;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class TeamCompetitionRegistrationTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

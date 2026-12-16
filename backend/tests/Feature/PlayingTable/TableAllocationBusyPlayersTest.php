@@ -12,6 +12,7 @@ use App\Models\PlayingTable;
 use App\Models\Tournament;
 use App\Support\PlayingTable\TableAllocationSnapshot;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\GroupPlayingTableTestSetup;
 use Tests\Support\TableAllocationTestHelpers;
 use Tests\Support\TournamentTestContext;
@@ -23,6 +24,7 @@ use Tests\TestCase;
  */
 class TableAllocationBusyPlayersTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
     use GroupPlayingTableTestSetup;
     use TableAllocationTestHelpers;
 

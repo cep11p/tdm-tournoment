@@ -7,11 +7,14 @@ use App\Enums\CompetitionFinalStandingSource;
 use App\Enums\CompetitionType;
 use App\Models\Category;
 use App\Models\RankingTransaction;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\RankingTestSetup;
 use Tests\TestCase;
 
 class RankingScopeTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_category_specific_and_global_rankings_can_both_apply(): void
     {
         $context = $this->tournamentContext();

@@ -10,11 +10,14 @@ use App\Models\CompetitionEntryMember;
 use App\Models\Game;
 use App\Models\TeamTie;
 use App\Models\TeamTieGame;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class TeamTiePrintTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_group_team_tie_returns_print_payload(): void
     {
         [$teamTie] = $this->createScheduledTeamTie();
@@ -39,9 +42,16 @@ class TeamTiePrintTest extends TestCase
             ->assertJsonCount(5, 'data.rubbers');
     }
 
-    public function test_print_endpoint_remains_public(): void
+    public function test_print_endpoint_requires_authentication(): void
     {
         [$teamTie] = $this->createScheduledTeamTie();
+
+        $this->flushHeaders();
+
+        $this->getJson($this->tournamentContext()->apiUrl("team-ties/{$teamTie->id}/print"))
+            ->assertUnauthorized();
+
+        $this->actingAsKeycloak(['player']);
 
         $this->getJson($this->tournamentContext()->apiUrl("team-ties/{$teamTie->id}/print"))
             ->assertOk();

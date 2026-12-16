@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Models\Bracket;
 use Tests\TestCase;
 
 class BracketAuthorizationTest extends TestCase
@@ -20,16 +21,16 @@ class BracketAuthorizationTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_bracket_show_remains_public_without_authentication(): void
+    public function test_bracket_show_requires_authentication_before_missing_bracket_is_revealed(): void
     {
         $context = $this->tournamentContext();
         $competition = $context->createCompetition();
 
         $this->getJson($context->apiUrl("competitions/{$competition->id}/bracket"))
-            ->assertNotFound();
+            ->assertUnauthorized();
     }
 
-    public function test_bracket_show_remains_public_when_bracket_exists(): void
+    public function test_bracket_show_requires_authentication_when_bracket_exists(): void
     {
         $context = $this->tournamentContext();
         $setup = $context->createFourQualifierGroupPhase();
@@ -37,7 +38,12 @@ class BracketAuthorizationTest extends TestCase
         $context->createBracket($setup['competition'])->assertCreated();
 
         $this->getJson($context->apiUrl("competitions/{$setup['competition']->id}/bracket"))
-            ->assertOk();
+            ->assertUnauthorized();
+
+        $this->getJson(
+            $context->apiUrl("competitions/{$setup['competition']->id}/bracket"),
+            $this->keycloakAuthHeaders(['player']),
+        )->assertOk();
     }
 
     public function test_create_bracket_requires_authentication(): void
@@ -86,7 +92,7 @@ class BracketAuthorizationTest extends TestCase
         $bracketId = $bracketResponse->json('data.id');
 
         $context->generateBracketNextRound(
-            \App\Models\Bracket::query()->findOrFail($bracketId),
+            Bracket::query()->findOrFail($bracketId),
             ['scorekeeper'],
         )->assertForbidden();
     }

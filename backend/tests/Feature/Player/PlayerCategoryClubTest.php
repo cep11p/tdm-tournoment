@@ -5,10 +5,13 @@ namespace Tests\Feature\Player;
 use App\Models\Category;
 use App\Models\Club;
 use App\Models\Player;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class PlayerCategoryClubTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

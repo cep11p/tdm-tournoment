@@ -12,10 +12,13 @@ use App\Models\Group;
 use App\Support\Competition\CompetitionEntryDisplayName;
 use App\Support\Group\GroupFixtureOrder;
 use App\Support\Group\GroupSheetNumbering;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class GroupPrintTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_singles_group_with_fixture_returns_print_sheet(): void
     {
         $context = $this->tournamentContext();
@@ -301,10 +304,17 @@ class GroupPrintTest extends TestCase
         $this->assertSame($before['matrix'], $after['matrix']);
     }
 
-    public function test_print_endpoint_remains_public(): void
+    public function test_print_endpoint_requires_authentication(): void
     {
         $context = $this->tournamentContext();
         $setup = $this->createSinglesGroup($context, playerCount: 3, setsToWin: 2);
+
+        $this->flushHeaders();
+
+        $this->getJson($context->apiUrl("groups/{$setup['group']->id}/print"))
+            ->assertUnauthorized();
+
+        $this->actingAsKeycloak(['player']);
 
         $this->getJson($context->apiUrl("groups/{$setup['group']->id}/print"))
             ->assertOk();

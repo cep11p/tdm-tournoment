@@ -15,11 +15,14 @@ use App\Models\RankingTransaction;
 use App\Support\Ranking\RankingMutationGuard;
 use Database\Seeders\RankingSeeder;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\RankingTestSetup;
 use Tests\TestCase;
 
 class RankingAdminTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     /**
      * @return array<string, mixed>
      */
@@ -37,6 +40,8 @@ class RankingAdminTest extends TestCase
 
     public function test_guest_cannot_create_ranking(): void
     {
+        $this->flushHeaders();
+
         $this->postJson('/api/v1/rankings', $this->validPayload())
             ->assertUnauthorized()
             ->assertJson([
@@ -64,6 +69,8 @@ class RankingAdminTest extends TestCase
     public function test_guest_cannot_update_or_delete_ranking(): void
     {
         $ranking = RankingTestSetup::ranking();
+
+        $this->flushHeaders();
 
         $this->patchJson("/api/v1/rankings/{$ranking->id}", ['name' => 'Otro'])
             ->assertUnauthorized();

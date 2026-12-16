@@ -7,18 +7,24 @@ use App\Data\Competition\GroupQualifierData;
 use App\Enums\TeamTieModality;
 use App\Models\Bracket;
 use App\Models\BracketEntryOrigin;
+use App\Models\Competition;
+use App\Models\CompetitionEntry;
 use App\Models\CompetitionEntryMember;
 use App\Models\Game;
 use App\Models\Group;
 use App\Models\Player;
 use App\Models\TeamTie;
 use App\Support\Bracket\GroupQualifiersCollector;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class BracketEntryOriginPersistenceTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_q3_official_template_persists_origin_for_every_qualifier(): void
     {
         $context = $this->tournamentContext();
@@ -366,7 +372,7 @@ class BracketEntryOriginPersistenceTest extends TestCase
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, GroupQualifierData>  $expected
+     * @param  Collection<int, GroupQualifierData>  $expected
      */
     private function assertOriginsMatchQualifiers(Bracket $bracket, $expected): void
     {
@@ -386,7 +392,7 @@ class BracketEntryOriginPersistenceTest extends TestCase
 
     /**
      * @param  list<string>  $groupLetters
-     * @return array{competition: \App\Models\Competition}
+     * @return array{competition: Competition}
      */
     private function createOfficialQ3Phase(TournamentTestContext $context, array $groupLetters): array
     {
@@ -449,13 +455,13 @@ class BracketEntryOriginPersistenceTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function finishGroupWinner(
         TournamentTestContext $context,
         Group $group,
         array $entries,
-        \App\Models\CompetitionEntry $winner,
+        CompetitionEntry $winner,
     ): void {
         $teamTies = TeamTie::query()->where('group_id', $group->id)->get();
 
@@ -472,7 +478,7 @@ class BracketEntryOriginPersistenceTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function winRubber(
         TournamentTestContext $context,
@@ -497,7 +503,7 @@ class BracketEntryOriginPersistenceTest extends TestCase
     /**
      * @return list<int>
      */
-    private function playerIds(\App\Models\CompetitionEntry $entry, int $count): array
+    private function playerIds(CompetitionEntry $entry, int $count): array
     {
         return CompetitionEntryMember::query()
             ->where('competition_entry_id', $entry->id)

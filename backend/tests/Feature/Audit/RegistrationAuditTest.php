@@ -2,16 +2,20 @@
 
 namespace Tests\Feature\Audit;
 
+use App\Actions\Registration\BulkRegisterPlayersToCompetitionAction;
 use App\Enums\AuditAction;
 use App\Models\Competition;
 use App\Models\Player;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class RegistrationAuditTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -187,7 +191,7 @@ class RegistrationAuditTest extends TestCase
 
         try {
             DB::transaction(function () use ($competition, $player): void {
-                app(\App\Actions\Registration\BulkRegisterPlayersToCompetitionAction::class)(
+                app(BulkRegisterPlayersToCompetitionAction::class)(
                     $competition->id,
                     [$player->id],
                 );

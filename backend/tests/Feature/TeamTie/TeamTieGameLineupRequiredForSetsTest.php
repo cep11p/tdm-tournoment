@@ -15,11 +15,14 @@ use App\Models\TeamTieGame;
 use App\Models\TeamTieGameMember;
 use App\Support\TeamTie\TeamTieGameLineupCompleteGuard;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class TeamTieGameLineupRequiredForSetsTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

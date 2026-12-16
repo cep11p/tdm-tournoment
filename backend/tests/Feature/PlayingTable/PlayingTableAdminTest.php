@@ -6,10 +6,13 @@ use App\Actions\PlayingTable\CreatePlayingTableAction;
 use App\Enums\TournamentStatus;
 use App\Models\PlayingTable;
 use App\Support\Tournament\TournamentLifecycleGuard;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class PlayingTableAdminTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -24,7 +27,7 @@ class PlayingTableAdminTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_list_is_public_and_returns_tables_for_the_tournament(): void
+    public function test_list_requires_authentication_and_returns_tables_for_the_tournament(): void
     {
         $context = $this->tournamentContext();
         $tournament = $context->createTournament();
@@ -123,6 +126,8 @@ class PlayingTableAdminTest extends TestCase
     {
         $context = $this->tournamentContext();
         $tournament = $context->createTournament();
+
+        $this->flushHeaders();
 
         $this->postJson($context->apiUrl("tournaments/{$tournament->id}/playing-tables"), [
             'number' => 1,
@@ -457,6 +462,8 @@ class PlayingTableAdminTest extends TestCase
             'number' => 1,
             'sort_order' => 1,
         ]);
+
+        $this->flushHeaders();
 
         $this->deleteJson(
             $context->apiUrl("tournaments/{$tournament->id}/playing-tables/{$table->id}"),

@@ -4,16 +4,18 @@ namespace Tests\Feature\Registration;
 
 use App\Actions\CompetitionEntry\PersistCompetitionEntryAction;
 use App\Enums\CompetitionType;
-use App\Models\CompetitionEntry;
 use App\Models\CompetitionEntryMember;
 use App\Models\Player;
 use App\Support\Competition\CompetitionEntryDisplayName;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class DoublesCompetitionEntryTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

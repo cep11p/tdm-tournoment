@@ -11,11 +11,14 @@ use App\Models\Ranking;
 use App\Models\RankingStanding;
 use App\Models\RankingTransaction;
 use Illuminate\Support\Carbon;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\RankingTestSetup;
 use Tests\TestCase;
 
 class RankingInactiveAwardTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_inactive_previously_awarded_ranking_survives_final_correction(): void
     {
         $context = $this->tournamentContext();

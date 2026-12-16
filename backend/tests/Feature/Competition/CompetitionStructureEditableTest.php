@@ -7,10 +7,13 @@ use App\Enums\GameStatus;
 use App\Models\Game;
 use App\Support\Competition\CompetitionEntryGuard;
 use App\Support\Competition\CompetitionStructureGuard;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class CompetitionStructureEditableTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_competition_without_games_is_editable(): void
     {
         $context = $this->tournamentContext();

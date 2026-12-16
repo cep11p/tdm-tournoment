@@ -2,10 +2,13 @@
 
 namespace Tests\Feature\Http;
 
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class CorsLanOriginsTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_testing_environment_does_not_enable_lan_origin_patterns(): void
     {
         $this->assertSame([], config('cors.allowed_origins_patterns'));

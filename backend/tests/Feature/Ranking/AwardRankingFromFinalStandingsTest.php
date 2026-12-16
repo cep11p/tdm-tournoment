@@ -12,11 +12,14 @@ use App\Models\RankingStanding;
 use App\Models\RankingTransaction;
 use Database\Seeders\RankingSeeder;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\RankingTestSetup;
 use Tests\TestCase;
 
 class AwardRankingFromFinalStandingsTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_completed_singles_creates_transactions_and_standings(): void
     {
         $this->seed(RankingSeeder::class);

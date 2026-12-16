@@ -10,11 +10,14 @@ use App\Models\Group;
 use App\Models\Player;
 use App\Support\Bracket\BracketSupport;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class GroupKnockoutDrawTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_builds_two_group_draw_as_a1_vs_b2_and_b1_vs_a2(): void
     {
         $context = $this->tournamentContext();

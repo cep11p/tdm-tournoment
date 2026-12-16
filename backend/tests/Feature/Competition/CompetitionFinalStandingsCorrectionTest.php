@@ -5,10 +5,13 @@ namespace Tests\Feature\Competition;
 use App\Enums\BracketGamePurpose;
 use App\Enums\ThirdPlaceMode;
 use App\Models\Game;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class CompetitionFinalStandingsCorrectionTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_final_correction_swaps_first_and_second(): void
     {
         $context = $this->tournamentContext();

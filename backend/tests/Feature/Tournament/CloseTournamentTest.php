@@ -6,15 +6,16 @@ use App\Enums\GameStatus;
 use App\Enums\TournamentStatus;
 use App\Models\Competition;
 use App\Models\CompetitionFinalStanding;
-use App\Models\Game;
 use App\Models\RankingTransaction;
-use App\Models\Tournament;
 use Database\Seeders\RankingSeeder;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class CloseTournamentTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

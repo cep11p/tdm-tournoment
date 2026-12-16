@@ -14,11 +14,14 @@ use App\Models\TeamTie;
 use App\Models\TeamTieFormat;
 use App\Models\TeamTieGame;
 use App\Support\Print\PrintPresentation;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class TeamTiePrintPdfHtmlTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_pending_copa_5_renders_five_pending_rows_without_score(): void
     {
         [$teamTie] = $this->createScheduledTeamTie();

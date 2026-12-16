@@ -4,7 +4,6 @@ import { expect, test } from '../support/authorizationFixture.js'
 import {
   apiRequest,
   hasApiSession,
-  publicApiRequest,
   sessionIdentity,
 } from '../support/apiSession.js'
 import { DEMO_NAMES, resolveDemoCatalog } from '../support/demoCatalog.js'
@@ -250,8 +249,8 @@ test('sesión transversal: recarga, cierre y cambio de usuario', async ({ page, 
     await openTournamentByName(page, DEMO_NAMES.activeTournament)
     await expect(page.getByRole('heading', { name: DEMO_NAMES.activeTournament, exact: true })).toBeVisible()
 
-    demo = await resolveDemoCatalog()
-    const pendingResponse = await publicApiRequest({
+    demo = await resolveDemoCatalog(page)
+    const pendingResponse = await apiRequest(page, {
       path: `/games/${demo.pendingGame.id}`,
       expectedStatus: 200,
     })
@@ -259,7 +258,7 @@ test('sesión transversal: recarga, cierre y cambio de usuario', async ({ page, 
     const pendingCard = await openPendingGroupGame(page, pendingGame)
     await expect(pendingCard.getByRole('button', { name: 'Cargar resultado' })).toHaveCount(0)
 
-    const finishedResponse = await publicApiRequest({
+    const finishedResponse = await apiRequest(page, {
       path: `/games/${demo.correctableGame.id}`,
       expectedStatus: 200,
     })
@@ -321,8 +320,8 @@ test('sesión transversal: recarga, cierre y cambio de usuario', async ({ page, 
     expect((await scorekeeperTournaments).status()).toBe(200)
     await expect(page.getByRole('button', { name: 'Nuevo torneo' })).toHaveCount(0)
 
-    demo = demo ?? (await resolveDemoCatalog())
-    const pendingResponse = await publicApiRequest({
+    demo = demo ?? (await resolveDemoCatalog(page))
+    const pendingResponse = await apiRequest(page, {
       path: `/games/${demo.pendingGame.id}`,
       expectedStatus: 200,
     })
@@ -331,7 +330,7 @@ test('sesión transversal: recarga, cierre y cambio de usuario', async ({ page, 
     const pendingCard = await openPendingGroupGame(page, pendingGame)
     await expect(pendingCard.getByRole('button', { name: 'Cargar resultado' })).toBeVisible()
 
-    const finishedResponse = await publicApiRequest({
+    const finishedResponse = await apiRequest(page, {
       path: `/games/${demo.correctableGame.id}`,
       expectedStatus: 200,
     })
@@ -370,8 +369,8 @@ test('sesión transversal: recarga, cierre y cambio de usuario', async ({ page, 
     await expect(page.getByRole('button', { name: 'Nueva competencia' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Editar torneo' })).toBeVisible()
 
-    demo = demo ?? (await resolveDemoCatalog())
-    const finishedResponse = await publicApiRequest({
+    demo = demo ?? (await resolveDemoCatalog(page))
+    const finishedResponse = await apiRequest(page, {
       path: `/games/${demo.correctableGame.id}`,
       expectedStatus: 200,
     })

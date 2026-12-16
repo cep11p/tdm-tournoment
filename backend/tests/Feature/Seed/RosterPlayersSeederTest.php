@@ -7,10 +7,13 @@ use App\Models\Player;
 use Database\Seeders\DemoPlayersSeeder;
 use Database\Seeders\RosterPlayersSeeder;
 use Database\Seeders\Support\RosterPlayerCatalog;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class RosterPlayersSeederTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_creates_unique_roster_players_with_highest_category(): void
     {
         $this->seed(RosterPlayersSeeder::class);

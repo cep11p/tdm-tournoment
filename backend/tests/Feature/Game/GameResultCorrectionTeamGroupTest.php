@@ -2,13 +2,24 @@
 
 namespace Tests\Feature\Game;
 
+use App\Enums\CompetitionFormat;
+use App\Enums\TeamTieModality;
+use App\Enums\TournamentStatus;
+use App\Models\Bracket;
+use App\Models\Competition;
+use App\Models\CompetitionEntry;
 use App\Models\CompetitionEntryMember;
+use App\Models\Group;
 use App\Models\TeamTie;
 use App\Models\TeamTieGame;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
+use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class GameResultCorrectionTeamGroupTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     private const REASON = 'Corrección de prueba';
 
     protected function setUp(): void
@@ -91,7 +102,7 @@ class GameResultCorrectionTeamGroupTest extends TestCase
         $this->winTeamTie($context, $semifinals[1], $entries, (int) $entries[3]->id);
 
         $setup['competition']->tournament->update([
-            'status' => \App\Enums\TournamentStatus::Finished,
+            'status' => TournamentStatus::Finished,
             'closed_at' => now(),
         ]);
 
@@ -105,11 +116,11 @@ class GameResultCorrectionTeamGroupTest extends TestCase
 
     /**
      * @return array{
-     *     context: \Tests\Support\TournamentTestContext,
-     *     competition: \App\Models\Competition,
-     *     entries: list<\App\Models\CompetitionEntry>,
-     *     groupA: \App\Models\Group,
-     *     groupB: \App\Models\Group,
+     *     context: TournamentTestContext,
+     *     competition: Competition,
+     *     entries: list<CompetitionEntry>,
+     *     groupA: Group,
+     *     groupB: Group,
      * }
      */
     private function createCompletedGroupPhase(): array
@@ -128,31 +139,31 @@ class GameResultCorrectionTeamGroupTest extends TestCase
 
     /**
      * @return array{
-     *     context: \Tests\Support\TournamentTestContext,
-     *     competition: \App\Models\Competition,
-     *     entries: list<\App\Models\CompetitionEntry>,
-     *     bracket: \App\Models\Bracket,
+     *     context: TournamentTestContext,
+     *     competition: Competition,
+     *     entries: list<CompetitionEntry>,
+     *     bracket: Bracket,
      * }
      */
     private function createDirectFourTeamBracket(): array
     {
         $context = $this->tournamentContext();
-        $competition = $context->createTeamCompetition(4, format: \App\Enums\CompetitionFormat::KnockoutDirect);
+        $competition = $context->createTeamCompetition(4, format: CompetitionFormat::KnockoutDirect);
         $entries = $context->registerTeams($competition, 4, 4);
         $context->createBracket($competition)->assertCreated();
-        $bracket = \App\Models\Bracket::query()->where('competition_id', $competition->id)->sole();
+        $bracket = Bracket::query()->where('competition_id', $competition->id)->sole();
 
         return compact('context', 'competition', 'entries', 'bracket');
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function finishGroupWinner(
-        \Tests\Support\TournamentTestContext $context,
-        \App\Models\Group $group,
+        TournamentTestContext $context,
+        Group $group,
         array $entries,
-        \App\Models\CompetitionEntry $winner,
+        CompetitionEntry $winner,
     ): void {
         $teamTies = TeamTie::query()->where('group_id', $group->id)->get();
 
@@ -167,10 +178,10 @@ class GameResultCorrectionTeamGroupTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function winTeamTieThreeTwo(
-        \Tests\Support\TournamentTestContext $context,
+        TournamentTestContext $context,
         TeamTie $teamTie,
         array $entries,
         int $winnerEntryId,
@@ -187,10 +198,10 @@ class GameResultCorrectionTeamGroupTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function winTeamTie(
-        \Tests\Support\TournamentTestContext $context,
+        TournamentTestContext $context,
         TeamTie $teamTie,
         array $entries,
         int $winnerEntryId,
@@ -201,10 +212,10 @@ class GameResultCorrectionTeamGroupTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function winRubber(
-        \Tests\Support\TournamentTestContext $context,
+        TournamentTestContext $context,
         TeamTie $teamTie,
         array $entries,
         int $slotOrder,
@@ -221,17 +232,17 @@ class GameResultCorrectionTeamGroupTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function lineupRubber(
-        \Tests\Support\TournamentTestContext $context,
+        TournamentTestContext $context,
         TeamTieGame $rubber,
         array $entries,
     ): void {
         $teamTie = $rubber->teamTie()->firstOrFail();
         $entry1 = collect($entries)->firstWhere('id', $teamTie->entry1_id);
         $entry2 = collect($entries)->firstWhere('id', $teamTie->entry2_id);
-        $requiredPerSide = $rubber->modality === \App\Enums\TeamTieModality::Doubles ? 2 : 1;
+        $requiredPerSide = $rubber->modality === TeamTieModality::Doubles ? 2 : 1;
 
         $context->setTeamTieGameLineup($rubber, [
             'entry1_player_ids' => $this->playerIds($entry1, $requiredPerSide),
@@ -242,7 +253,7 @@ class GameResultCorrectionTeamGroupTest extends TestCase
     /**
      * @return list<int>
      */
-    private function playerIds(\App\Models\CompetitionEntry $entry, int $count): array
+    private function playerIds(CompetitionEntry $entry, int $count): array
     {
         return CompetitionEntryMember::query()
             ->where('competition_entry_id', $entry->id)

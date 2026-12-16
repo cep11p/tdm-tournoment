@@ -2,15 +2,19 @@
 
 namespace Tests\Feature\Audit;
 
+use App\Actions\Tournament\CreateTournamentAction;
 use App\Enums\AuditAction;
 use App\Models\Tournament;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class TournamentAuditTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -144,7 +148,7 @@ class TournamentAuditTest extends TestCase
 
         try {
             DB::transaction(function (): void {
-                app(\App\Actions\Tournament\CreateTournamentAction::class)([
+                app(CreateTournamentAction::class)([
                     'name' => 'Rollback Torneo',
                     'location' => 'Club',
                     'start_date' => '2026-07-01',

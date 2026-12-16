@@ -7,12 +7,15 @@ use App\Actions\Group\BuildPrintGroupSheetAction;
 use App\Models\Competition;
 use App\Models\Group;
 use App\Support\Print\PrintPdfFilename;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class CompetitionGroupsPrintPdfTest extends TestCase
 {
-    public function test_all_groups_pdf_is_public_and_returns_pdf(): void
+    use AuthenticatesFunctionalApiRequests;
+
+    public function test_all_groups_pdf_requires_authentication_and_returns_pdf(): void
     {
         $context = $this->tournamentContext();
         $setup = $this->createSinglesCompetitionWithGroups($context, playerCountPerGroup: 3, setsToWin: 2);

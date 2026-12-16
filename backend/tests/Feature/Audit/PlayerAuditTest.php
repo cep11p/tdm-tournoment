@@ -2,19 +2,18 @@
 
 namespace Tests\Feature\Audit;
 
-use App\Data\Audit\AuditEntry;
 use App\Enums\AuditAction;
 use App\Http\Resources\Audit\AuditLogResource;
 use App\Models\Category;
-use App\Models\Competition;
 use App\Models\Player;
-use App\Models\Tournament;
-use App\Support\Audit\AuditLogger;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class PlayerAuditTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

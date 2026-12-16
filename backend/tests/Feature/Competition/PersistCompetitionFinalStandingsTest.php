@@ -7,10 +7,13 @@ use App\Enums\CompetitionFinalStandingSource;
 use App\Enums\ThirdPlaceMode;
 use App\Models\CompetitionFinalStanding;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class PersistCompetitionFinalStandingsTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_completed_knockout_auto_persists_final_standings(): void
     {
         $context = $this->tournamentContext();

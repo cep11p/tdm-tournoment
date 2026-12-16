@@ -2,17 +2,17 @@
 
 namespace Tests\Feature\Competition;
 
-use App\Enums\GameStatus;
 use App\Enums\ThirdPlaceMode;
-use App\Models\Bracket;
 use App\Models\Game;
-use App\Models\Player;
 use App\Models\Tournament;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class ThirdPlaceModeTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

@@ -2,23 +2,28 @@
 
 namespace Tests\Feature\Bracket;
 
-use App\Enums\BracketGamePurpose;
 use App\Enums\CompetitionFormat;
-use App\Enums\GameStatus;
 use App\Enums\TeamTieModality;
 use App\Enums\TeamTieStatus;
 use App\Enums\ThirdPlaceMode;
 use App\Models\Bracket;
+use App\Models\Competition;
+use App\Models\CompetitionEntry;
 use App\Models\CompetitionEntryMember;
 use App\Models\Game;
+use App\Models\Group;
 use App\Models\TeamTie;
 use App\Models\TeamTieGame;
 use App\Support\Competition\CompetitionResultResolver;
 use App\Support\Competition\CompetitionStatusResolver;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
+use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class TeamBracketTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -358,9 +363,9 @@ class TeamBracketTest extends TestCase
 
     /**
      * @return array{
-     *     context: \Tests\Support\TournamentTestContext,
-     *     competition: \App\Models\Competition,
-     *     entries: list<\App\Models\CompetitionEntry>,
+     *     context: TournamentTestContext,
+     *     competition: Competition,
+     *     entries: list<CompetitionEntry>,
      *     bracket: Bracket,
      * }
      */
@@ -377,9 +382,9 @@ class TeamBracketTest extends TestCase
 
     /**
      * @return array{
-     *     context: \Tests\Support\TournamentTestContext,
-     *     competition: \App\Models\Competition,
-     *     entries: list<\App\Models\CompetitionEntry>,
+     *     context: TournamentTestContext,
+     *     competition: Competition,
+     *     entries: list<CompetitionEntry>,
      *     bracket: Bracket,
      * }
      */
@@ -396,13 +401,13 @@ class TeamBracketTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function finishGroupWinner(
-        \Tests\Support\TournamentTestContext $context,
-        \App\Models\Group $group,
+        TournamentTestContext $context,
+        Group $group,
         array $entries,
-        \App\Models\CompetitionEntry $winner,
+        CompetitionEntry $winner,
     ): void {
         $teamTies = TeamTie::query()->where('group_id', $group->id)->get();
 
@@ -417,10 +422,10 @@ class TeamBracketTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function winTeamTieThreeTwo(
-        \Tests\Support\TournamentTestContext $context,
+        TournamentTestContext $context,
         TeamTie $teamTie,
         array $entries,
         int $winnerEntryId,
@@ -437,10 +442,10 @@ class TeamBracketTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function winTeamTie(
-        \Tests\Support\TournamentTestContext $context,
+        TournamentTestContext $context,
         TeamTie $teamTie,
         array $entries,
         int $winnerEntryId,
@@ -451,10 +456,10 @@ class TeamBracketTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function winRubber(
-        \Tests\Support\TournamentTestContext $context,
+        TournamentTestContext $context,
         TeamTie $teamTie,
         array $entries,
         int $slotOrder,
@@ -471,10 +476,10 @@ class TeamBracketTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function lineupRubber(
-        \Tests\Support\TournamentTestContext $context,
+        TournamentTestContext $context,
         TeamTieGame $rubber,
         array $entries,
     ): void {
@@ -492,7 +497,7 @@ class TeamBracketTest extends TestCase
     /**
      * @return list<int>
      */
-    private function playerIds(\App\Models\CompetitionEntry $entry, int $count): array
+    private function playerIds(CompetitionEntry $entry, int $count): array
     {
         return CompetitionEntryMember::query()
             ->where('competition_entry_id', $entry->id)

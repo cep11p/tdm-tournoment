@@ -3,7 +3,7 @@ import { readCompetitionStructure } from './competitionStructure.js'
 import { readFinalStandings } from './finalStandings.js'
 import { listTournaments } from './reset.js'
 import { readTeamCompetitionState, sportingState as teamSportingState } from './teamCompetitionState.js'
-import { collectionData, publicApiRequest } from './apiSession.js'
+import { apiRequest, collectionData } from './apiSession.js'
 
 /**
  * Lectores existentes y el alcance que cubren para operaciones rechazadas:
@@ -61,8 +61,8 @@ export async function finalStandingsSnapshot(tournamentName, competitionName) {
   return body.standings
 }
 
-export async function tournamentSnapshot(tournamentId) {
-  const response = await publicApiRequest({ path: `/tournaments/${tournamentId}`, expectedStatus: 200 })
+export async function tournamentSnapshot(page, tournamentId) {
+  const response = await apiRequest(page, { path: `/tournaments/${tournamentId}`, expectedStatus: 200 })
   const tournament = response.body?.data ?? response.body
 
   return {
@@ -76,8 +76,8 @@ export async function tournamentSnapshot(tournamentId) {
   }
 }
 
-export async function playersSnapshot() {
-  const response = await publicApiRequest({
+export async function playersSnapshot(page) {
+  const response = await apiRequest(page, {
     path: '/players?include_inactive=1&sort=id',
     expectedStatus: 200,
   })
@@ -91,8 +91,8 @@ export async function playersSnapshot() {
   }))
 }
 
-export async function rankingsSnapshot() {
-  const response = await publicApiRequest({ path: '/rankings', expectedStatus: 200 })
+export async function rankingsSnapshot(page) {
+  const response = await apiRequest(page, { path: '/rankings', expectedStatus: 200 })
 
   return collectionData(response.body).map((ranking) => ({
     id: ranking.id,
@@ -103,8 +103,8 @@ export async function rankingsSnapshot() {
   }))
 }
 
-export async function playingTablesSnapshot(tournamentId) {
-  const response = await publicApiRequest({
+export async function playingTablesSnapshot(page, tournamentId) {
+  const response = await apiRequest(page, {
     path: `/tournaments/${tournamentId}/playing-tables`,
     expectedStatus: 200,
   })

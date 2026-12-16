@@ -1,22 +1,53 @@
 # Autenticación y autorización Keycloak
 
-Este documento describe la integración backend con Keycloak: **autenticación** (Slice 2.1), **autorización por permisos** (Slice 2.2) y **protección completa de mutaciones deportivas** (Slice 2.4).
+Este documento describe la integración backend con Keycloak: **autenticación** (Slice 2.1), **autorización por permisos** (Slice 2.2), **protección de mutaciones deportivas** (Slice 2.4) y **protección de la API administrativa** (PUB-001A.2).
 
 ## Política de acceso
 
-Decisión adoptada para la evolución de la API:
+La API administrativa actual vive bajo `/api/v1` y exige autenticación. La autenticación identifica al usuario. La autorización determina qué operación puede realizar. La publicación pública, cuando exista, determinará qué información pueden consultar visitantes anónimos.
 
-| Tipo de operación | Acceso |
-|-------------------|--------|
-| **Lecturas deportivas** | **Públicas** — consultas de torneos, competencias, jugadores, standings, brackets, partidos, categorías, clubes, etc. |
-| **Mutaciones administrativas** | **Autenticadas y autorizadas** — creación/edición de recursos de gestión y operaciones que modifican el estado del sistema |
+| Superficie | Acceso |
+|------------|--------|
+| `/api/v1/...` | API administrativa autenticada |
+| `/api/v1/public/...` | Reservada para una futura API pública de solo lectura. Todavía no hay endpoints implementados en ese grupo |
+| `GET /up` | Health check sin autenticación |
+| Rutas web de infraestructura | Fuera de la política de la API administrativa |
+
+Todas las rutas administrativas actuales están agrupadas con `auth.keycloak`. Una ruta administrativa nueva queda autenticada por omisión, salvo que se declare fuera de ese grupo.
 
 En la práctica:
 
-- Un visitante anónimo puede **consultar** el estado del torneo (listados, detalle, posiciones, llaves, resultados).
-- Solo un usuario con token válido y el **permiso correspondiente** puede **mutar** datos (gestión de jugadores, inscripciones, grupos, llaves, partidos, torneos y competencias).
+- Un visitante anónimo recibe **401** en las rutas administrativas existentes.
+- Un usuario autenticado con el permiso de lectura correspondiente puede consultar, aunque no tenga el permiso de escritura.
+- Un usuario autenticado sin el permiso necesario recibe **403**.
+- Las mutaciones siguen exigiendo autenticación y el permiso de escritura vigente.
 
-Desde el Slice 2.4, **ninguna mutación bajo `/api/v1` queda anónima**.
+El orden de middleware no se reordenó de forma global. `SubstituteBindings` sigue resolviendo el recurso antes de `auth.keycloak`. Por eso, un identificador existente protegido responde 401 sin token, y un identificador inexistente puede responder 404 antes de autenticar. Un usuario autenticado sigue recibiendo 404 para un recurso inexistente. Esa diferencia no expone el contenido del recurso, pero sí puede revelar que el identificador no existe.
+
+Pendiente: autenticar antes del route model binding. Hasta entonces, una solicitud anónima puede recibir 404 para un identificador inexistente antes de recibir 401 por falta de autenticación.
+
+## Permisos de lectura
+
+| Área | Permiso de lectura |
+|------|--------------------|
+| Torneos y listado de mesas del torneo | `tournaments.view` |
+| Competencias | `competitions.view` |
+| Jugadores | `players.view` |
+| Inscripciones y acreditaciones | `registrations.view` |
+| Grupos, impresión JSON/PDF de grupos y listado de enfrentamientos de un grupo | `groups.view` |
+| Partidos, detalle e impresión JSON/PDF de enfrentamientos | `matches.view` |
+| Posiciones de grupo, competencia y finales | `standings.view` |
+| Llaves eliminatorias e impresión de llaves | `brackets.view` |
+| Categorías, clubes y formatos de equipos | `catalog.view` |
+| Rankings administrativos | Solo autenticación. No existe `rankings.view` |
+| `GET /api/v1/me` | Solo autenticación |
+| Auditoría | `audit.view` |
+| Sistemas de rating | `ratings.manage` |
+| Asignación de mesas | `groups.manage` |
+
+Las descargas de PDF (`GET /groups/{group}/print/pdf`, `GET /competitions/{competition}/groups/print/pdf` y `GET /team-ties/{team_tie}/print/pdf`) usan el mismo permiso de lectura que su impresión JSON. El cliente administrativo las pide con el token de sesión. El parámetro `download=1` y `Content-Disposition` se conservan. No hay URLs firmadas ni tokens en la URL.
+
+Los rankings administrativos se consultan autenticados. `organizer`, `scorekeeper` y `player` pueden leerlos. Las escrituras de rankings siguen exigiendo `rankings.manage`.
 
 ## Variables de entorno requeridas
 
@@ -96,6 +127,7 @@ standings.view
 matches.view | matches.create | matches.delete | matches.record_result | matches.correct_result
 brackets.view | brackets.manage | brackets.advance_round
 catalog.view | catalog.manage
+rankings.manage
 ratings.manage
 audit.view
 users.manage
@@ -207,33 +239,37 @@ Respuesta exitosa:
 
 Los permisos **no reemplazan** los Domain Guards ni viceversa.
 
-## Matriz de acceso API (Slice 2.4)
+## Matriz de acceso API
 
-**La API ya no posee operaciones de escritura anónimas** bajo `/api/v1`. Todas las mutaciones exigen `auth.keycloak` y el permiso correspondiente (o grupo compuesto equivalente).
+**La API administrativa no posee lecturas ni escrituras anónimas** bajo `/api/v1`. Las lecturas exigen `auth.keycloak` y el permiso de lectura correspondiente, salvo rankings y `/me`, que exigen solo autenticación. Las mutaciones exigen `auth.keycloak` y el permiso de escritura vigente.
 
-Excepciones deliberadas fuera de `/api/v1`: ninguna mutación deportiva. El endpoint de health `/up` no forma parte de la API versionada.
+Excepciones deliberadas fuera de esa política: `GET /up` y las rutas web de infraestructura. El grupo futuro `/api/v1/public` queda fuera de la autenticación administrativa y todavía no tiene endpoints.
 
-| Área | Lecturas públicas | Mutaciones protegidas | Permiso |
-| ---- | ----------------- | --------------------- | ------- |
-| **Autenticación** | — | `GET /api/v1/me` | Solo autenticación (`auth.keycloak`) |
-| **Torneos** | `GET /tournaments`, `GET /tournaments/{tournament}` | `POST /tournaments`, `PUT/PATCH /tournaments/{tournament}`, `POST /tournaments/{tournament}/close` | `tournaments.manage` |
-| **Mesas** | `GET /tournaments/{t}/playing-tables` | `POST /tournaments/{t}/playing-tables`, `PUT/PATCH /tournaments/{t}/playing-tables/{table}`, `DELETE /tournaments/{t}/playing-tables/{table}` | `tournaments.manage` |
-| **Competencias** | `GET /tournaments/{t}/competitions`, `GET /competitions/{c}`, `GET /competitions/{c}/standings` | `POST /tournaments/{t}/competitions`, `PUT/PATCH /competitions/{c}` | `competitions.manage` |
-| **Jugadores** | `GET /players`, `GET /players/{player}` | `POST /players`, `PUT/PATCH /players/{player}`, `DELETE /players/{player}` | `players.manage` |
-| **Inscripciones** | `GET /competitions/{c}/registrations` | `POST /competitions/{c}/registrations`, `POST .../registrations/bulk` | `registrations.manage` |
-| **Grupos** | `GET /competitions/{c}/groups`, `GET /groups/{g}/players`, `GET /groups/{g}/standings` | Crear grupo, asignar jugador, round-robin, desempate, estado | `groups.manage` |
-| **Asignación de mesas** | — | `GET /tournaments/{t}/table-allocation`, `GET /groups/{g}/table-status`, `PUT /groups/{g}/playing-table`, `POST/DELETE /groups/{g}/check-in-exception` | `groups.manage`. Con el motor apagado, 404 después del permiso |
-| **Asignación de mesas (administración)** | — | `POST /tournaments/{t}/table-allocation/{pause,resume,recalculate}`, `POST /tournaments/{t}/playing-tables/{table}/failure` | `tournaments.manage`. Con el motor apagado, 404 después del permiso |
-| **Grupos (regeneración)** | — | `POST /competitions/{c}/groups/regenerate-random` | `groups.regenerate` |
-| **Grupos (generación inicial)** | — | `POST /competitions/{c}/groups/random-generate` | `groups.manage` |
-| **Llaves** | `GET /competitions/{c}/bracket` | `POST /competitions/{c}/bracket` | `brackets.manage` |
-| **Llaves (rondas)** | — | `POST /brackets/{b}/next-round` | `brackets.advance_round` |
-| **Partidos** | `GET /competitions/{c}/games`, `GET /games/{game}` | `POST /competitions/{c}/games` | `matches.create` |
-| **Partidos (eliminación)** | — | `DELETE /games/{game}` | `matches.delete` |
-| **Partidos (resultados)** | — | `POST /games/{game}/sets` | `matches.record_result` |
-| **Sistemas de rating** | — | `GET/POST /rating-systems`, `GET /rating-systems/{id}`, `PUT/PATCH /rating-systems/{id}` | `ratings.manage` |
-| **Auditoría** | — | `GET /audit-logs`, `GET /audit-logs/{activity}` | `audit.view` |
-| **Catálogo** | `GET /categories`, `GET /clubs` | — (sin CRUD en este slice) | — |
+| Área | Lecturas autenticadas | Permiso de lectura | Mutaciones protegidas | Permiso de escritura |
+| ---- | --------------------- | ------------------ | --------------------- | -------------------- |
+| **Autenticación** | `GET /api/v1/me` | Solo autenticación | — | — |
+| **Torneos** | `GET /tournaments`, `GET /tournaments/{tournament}` | `tournaments.view` | `POST /tournaments`, `PUT/PATCH /tournaments/{tournament}`, `POST /tournaments/{tournament}/close` | `tournaments.manage` |
+| **Mesas** | `GET /tournaments/{t}/playing-tables` | `tournaments.view` | `POST /tournaments/{t}/playing-tables`, `PUT/PATCH /tournaments/{t}/playing-tables/{table}`, `DELETE /tournaments/{t}/playing-tables/{table}` | `tournaments.manage` |
+| **Competencias** | `GET /tournaments/{t}/competitions`, `GET /competitions/{c}` | `competitions.view` | `POST /tournaments/{t}/competitions`, `PUT/PATCH /competitions/{c}` | `competitions.manage` |
+| **Posiciones** | `GET /competitions/{c}/standings`, `GET /competitions/{c}/final-standings`, `GET /groups/{g}/standings` | `standings.view` | — | — |
+| **Jugadores** | `GET /players`, `GET /players/{player}` | `players.view` | `POST /players`, `PUT/PATCH /players/{player}`, `DELETE /players/{player}` | `players.manage` |
+| **Inscripciones** | `GET /competitions/{c}/registrations`, `GET /competitions/{c}/check-in` | `registrations.view` | `POST /competitions/{c}/registrations`, `POST .../registrations/bulk`, mutaciones de acreditación | `registrations.manage` |
+| **Grupos** | `GET /competitions/{c}/groups`, `GET /groups/{g}/players`, `GET /groups/{g}/team-ties`, impresión JSON/PDF de grupos | `groups.view` | Crear grupo, asignar jugador, round-robin, desempate, estado | `groups.manage` |
+| **Asignación de mesas** | `GET /tournaments/{t}/table-allocation`, `GET /groups/{g}/table-status` | `groups.manage` | `PUT /groups/{g}/playing-table`, `POST/DELETE /groups/{g}/check-in-exception` | `groups.manage`. Con el motor apagado, 404 después del permiso |
+| **Asignación de mesas (administración)** | — | — | `POST /tournaments/{t}/table-allocation/{pause,resume,recalculate}`, `POST /tournaments/{t}/playing-tables/{table}/failure` | `tournaments.manage`. Con el motor apagado, 404 después del permiso |
+| **Grupos (regeneración)** | — | — | `POST /competitions/{c}/groups/regenerate-random` | `groups.regenerate` |
+| **Grupos (generación inicial)** | — | — | `POST /competitions/{c}/groups/random-generate` | `groups.manage` |
+| **Llaves** | `GET /competitions/{c}/bracket`, `GET /competitions/{c}/bracket/print` | `brackets.view` | `POST /competitions/{c}/bracket` | `brackets.manage` |
+| **Llaves (rondas)** | — | — | `POST /brackets/{b}/next-round` | `brackets.advance_round` |
+| **Partidos** | `GET /competitions/{c}/games`, `GET /games/{game}` | `matches.view` | `POST /competitions/{c}/games` | `matches.create` |
+| **Enfrentamientos** | `GET /team-ties/{team_tie}`, impresión JSON/PDF | `matches.view` | `POST /team-tie-games/{team_tie_game}/lineup` | `groups.manage` |
+| **Partidos (eliminación)** | — | — | `DELETE /games/{game}` | `matches.delete` |
+| **Partidos (resultados)** | — | — | `POST /games/{game}/sets` | `matches.record_result` |
+| **Partidos (corrección)** | — | — | `POST /games/{game}/corrections` | `matches.correct_result` |
+| **Rankings** | `GET /rankings`, `GET /rankings/{ranking}`, standings e historial | Solo autenticación | Alta, edición, baja y reglas | `rankings.manage` |
+| **Sistemas de rating** | `GET/POST /rating-systems`, versiones | `ratings.manage` | Alta, edición y publicación | `ratings.manage` |
+| **Auditoría** | `GET /audit-logs`, `GET /audit-logs/{activity}` | `audit.view` | — | — |
+| **Catálogo** | `GET /categories`, `GET /clubs`, `GET /team-tie-formats`, `GET /team-tie-formats/{team_tie_format}` | `catalog.view` | — (sin CRUD en este slice) | — |
 
 El estado de asignación se lee por `GET /groups/{g}/table-status` y `GET /tournaments/{t}/table-allocation`, ambos con `groups.manage`. `scorekeeper` no ve ese estado y sigue cargando resultados con `matches.record_result`. El catálogo sigue en `tournaments.manage` y no depende del flag.
 
@@ -241,15 +277,15 @@ El estado de asignación se lee por `GET /groups/{g}/table-status` y `GET /tourn
 
 Las rutas del contrato manual (`playing-table-options`, `DELETE .../playing-table`, `POST/DELETE .../games/{game}/call`) no están registradas.
 
-Los sistemas de rating no tienen lecturas públicas. Listar y consultar exigen `ratings.manage`, el mismo permiso que crear y editar, hasta que exista un contrato público de consulta.
+Los sistemas de rating exigen `ratings.manage` tanto para listar y consultar como para crear y editar.
 
-Grupos compuestos en `bootstrap/app.php` (Slice 2.2, conservados): `auth.tournaments.manage`, `auth.competitions.manage`, `auth.matches.record_result`. El resto de mutaciones usan `auth.keycloak` + `permission:*` inline en rutas explícitas.
+Las rutas administrativas autentican una sola vez mediante el grupo `auth.keycloak` de `routes/api.php`. Los permisos se declaran con `permission:*`.
 
 ### Diferencia 401 / 403 / 422
 
 | Código | Cuándo | Ejemplo |
 |--------|--------|---------|
-| **401** | Sin token o token inválido | `POST /players` sin `Authorization` |
+| **401** | Sin token o token inválido | `GET /tournaments` o `POST /players` sin `Authorization` |
 | **403** | Autenticado pero sin permiso | `scorekeeper` intenta crear jugador |
 | **422** | Permiso OK, regla de dominio falla | `organizer` inscribe con competencia bloqueada |
 
@@ -358,8 +394,8 @@ Integración Vue con **Authorization Code Flow + PKCE (S256)** mediante `keycloa
 
 | Capa | Comportamiento |
 |------|----------------|
-| **Backend** | Muchas lecturas deportivas siguen **públicas** (sin token). |
-| **Frontend administrativo** | Con `VITE_KEYCLOAK_ON_LOAD=login-required`, **toda la SPA exige login** aunque algunas lecturas backend no lo requieran. |
+| **Backend** | Las lecturas administrativas exigen token. Un anónimo recibe 401. |
+| **Frontend administrativo** | Con `VITE_KEYCLOAK_ON_LOAD=login-required`, **toda la SPA exige login**. El cliente HTTP envía el token de sesión en las consultas, impresiones y descargas. |
 
 La UI **no calcula permisos desde roles**: `GET /api/v1/me` es la fuente de verdad para roles y permisos mostrados en navegación y botones.
 

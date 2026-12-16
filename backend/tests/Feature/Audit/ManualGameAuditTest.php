@@ -7,13 +7,16 @@ use App\Enums\AuditAction;
 use App\Http\Resources\Audit\AuditLogResource;
 use App\Models\Bracket;
 use App\Models\Game;
-use RuntimeException;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class ManualGameAuditTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

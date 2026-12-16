@@ -17,11 +17,14 @@ use App\Models\TeamTie;
 use App\Models\TeamTieFormat;
 use App\Models\TeamTieFormatSlot;
 use App\Models\TeamTieGame;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class TeamTieGameFormatTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     private const GROUP_BEST_OF = 3;
 
     private const KNOCKOUT_BEST_OF = 5;

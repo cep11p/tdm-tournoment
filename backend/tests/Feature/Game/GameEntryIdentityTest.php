@@ -7,10 +7,13 @@ use App\Enums\GameStatus;
 use App\Models\Game;
 use App\Support\Competition\ResolveSinglesEntryForPlayer;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class GameEntryIdentityTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_round_robin_persists_entry_ids_not_player_ids(): void
     {
         $context = $this->tournamentContext();

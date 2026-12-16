@@ -227,11 +227,29 @@ async function expectHttp(url, check) {
   }
 }
 
+async function expectAnonymousAdministrativeReadRejected() {
+  const url = 'http://localhost:8081/api/v1/tournaments'
+  let response
+
+  try {
+    response = await fetch(url, { signal: AbortSignal.timeout(10_000) })
+  } catch {
+    throw new Error(`No responde ${url}.`)
+  }
+
+  if (response.url.includes(':5173') || response.url.includes(':8080') || response.url.includes('/realms/tdm/')) {
+    throw new Error(`${url} terminó en el entorno de desarrollo.`)
+  }
+
+  if (response.status !== 401) {
+    throw new Error(`${url} respondió ${response.status}; se esperaba 401.`)
+  }
+}
+
 async function preflight(baseURL) {
   await expectHttp(baseURL, null)
-  await expectHttp('http://localhost:8081/api/v1/tournaments', async (response) => {
-    await response.json()
-  })
+  await expectHttp('http://localhost:8081/up', null)
+  await expectAnonymousAdministrativeReadRejected()
   await expectHttp('http://localhost:8180/realms/tdm-e2e/.well-known/openid-configuration', async (response) => {
     const body = await response.json()
 

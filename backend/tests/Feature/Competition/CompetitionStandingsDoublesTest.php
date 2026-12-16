@@ -3,13 +3,15 @@
 namespace Tests\Feature\Competition;
 
 use App\Models\Bracket;
-use App\Models\Competition;
 use App\Models\Game;
 use App\Support\Competition\CompetitionEntryDisplayName;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class CompetitionStandingsDoublesTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

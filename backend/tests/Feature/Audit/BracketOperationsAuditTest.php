@@ -6,10 +6,13 @@ use App\Enums\AuditAction;
 use App\Models\Bracket;
 use App\Models\Game;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class BracketOperationsAuditTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

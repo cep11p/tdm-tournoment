@@ -4,10 +4,13 @@ namespace Tests\Feature\Group;
 
 use App\Models\Game;
 use App\Models\Player;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class GroupPhaseTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

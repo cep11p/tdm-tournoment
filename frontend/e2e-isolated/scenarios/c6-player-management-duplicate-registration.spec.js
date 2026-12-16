@@ -1,5 +1,5 @@
 import { watchAllocationTraffic } from '../support/allocationTraffic.js'
-import { apiRequest, collectionData, publicApiRequest } from '../support/apiSession.js'
+import { apiRequest, collectionData } from '../support/apiSession.js'
 import {
   playerRegistered,
   readCompetitionIsolationState,
@@ -166,35 +166,35 @@ async function openPlayerEdit(page, player) {
   await expectCategoryPrimera(page)
 }
 
-async function listPlayers(query) {
+async function listPlayers(page, query) {
   const path = query
     ? `/players?include_inactive=1&q=${encodeURIComponent(query)}`
     : '/players?include_inactive=1&sort=id'
-  const response = await publicApiRequest({ path, expectedStatus: 200 })
+  const response = await apiRequest(page, { path, expectedStatus: 200 })
   return collectionData(response.body)
 }
 
-async function playerByNickname(nickname) {
-  return uniqueMatch(await listPlayers(nickname), (player) => player.nickname === nickname, `el jugador ${nickname}`)
+async function playerByNickname(page, nickname) {
+  return uniqueMatch(await listPlayers(page, nickname), (player) => player.nickname === nickname, `el jugador ${nickname}`)
 }
 
-async function playerShow(id) {
-  const response = await publicApiRequest({ path: `/players/${id}`, expectedStatus: 200 })
+async function playerShow(page, id) {
+  const response = await apiRequest(page, { path: `/players/${id}`, expectedStatus: 200 })
   return response.body?.data ?? response.body
 }
 
-async function categoryByName(name) {
-  const response = await publicApiRequest({ path: '/categories', expectedStatus: 200 })
+async function categoryByName(page, name) {
+  const response = await apiRequest(page, { path: '/categories', expectedStatus: 200 })
   return uniqueMatch(collectionData(response.body), (item) => item.name === name, `la categoría ${name}`)
 }
 
-async function tournamentByName(name) {
-  const response = await publicApiRequest({ path: '/tournaments', expectedStatus: 200 })
+async function tournamentByName(page, name) {
+  const response = await apiRequest(page, { path: '/tournaments', expectedStatus: 200 })
   return uniqueMatch(collectionData(response.body), (item) => item.name === name, `el torneo ${name}`)
 }
 
-async function competitionByName(tournamentId, name) {
-  const response = await publicApiRequest({
+async function competitionByName(page, tournamentId, name) {
+  const response = await apiRequest(page, {
     path: `/tournaments/${tournamentId}/competitions`,
     expectedStatus: 200,
   })
@@ -285,13 +285,13 @@ test('C6: gestión de jugadores e inscripción duplicada', async ({ page, diagno
     expect(catalog.names).toContain('Torneo Demo TDM')
     expect(catalog.names).not.toContain(TOURNAMENT)
 
-    demoPlayers = await playersSnapshot()
+    demoPlayers = await playersSnapshot(page)
     expectDemoPlayers(demoPlayers)
 
-    const clubs = collectionData((await publicApiRequest({ path: '/clubs', expectedStatus: 200 })).body)
+    const clubs = collectionData((await apiRequest(page, { path: '/clubs', expectedStatus: 200 })).body)
     expect(clubs).toEqual([])
 
-    categoryId = (await categoryByName(CATEGORY)).id
+    categoryId = (await categoryByName(page, CATEGORY)).id
     expect(Number(categoryId)).toBeGreaterThan(0)
 
     await openPlayers(page)
@@ -309,11 +309,11 @@ test('C6: gestión de jugadores e inscripción duplicada', async ({ page, diagno
     await waitForPlayersList(page)
     await expectListedPlayer(page, CREATED)
 
-    const created = await playerByNickname(CREATED.nickname)
+    const created = await playerByNickname(page, CREATED.nickname)
     playerId = created.id
-    expectPersistedPlayer(await playerShow(playerId), CREATED, playerId, categoryId)
-    expect(await playersSnapshot()).toHaveLength(17)
-    expectDemoPlayers((await playersSnapshot()).filter((player) => demoPlayers.some((demo) => demo.id === player.id)))
+    expectPersistedPlayer(await playerShow(page, playerId), CREATED, playerId, categoryId)
+    expect(await playersSnapshot(page)).toHaveLength(17)
+    expectDemoPlayers((await playersSnapshot(page)).filter((player) => demoPlayers.some((demo) => demo.id === player.id)))
   })
 
   await phase('búsqueda por apodo, apellido y categoría', async () => {
@@ -351,13 +351,13 @@ test('C6: gestión de jugadores e inscripción duplicada', async ({ page, diagno
     await page.getByRole('button', { name: 'Cancelar' }).click()
     await waitForPlayersList(page)
 
-    const edited = await playerByNickname(EDITED.nickname)
+    const edited = await playerByNickname(page, EDITED.nickname)
     expect(Number(edited.id)).toBe(Number(playerId))
-    expectPersistedPlayer(await playerShow(playerId), EDITED, playerId, categoryId)
+    expectPersistedPlayer(await playerShow(page, playerId), EDITED, playerId, categoryId)
   })
 
   await phase('rechazo de apodo duplicado', async () => {
-    const before = await playersSnapshot()
+    const before = await playersSnapshot(page)
     diagnostics.allowExpectedHttpRejection({
       method: 'POST',
       status: 422,
@@ -378,13 +378,13 @@ test('C6: gestión de jugadores e inscripción duplicada', async ({ page, diagno
     await searchPlayers(page, { query: DUPLICATE.last_name, category: '' })
     await expect(page.getByText('No se encontraron jugadores con los filtros actuales.')).toBeVisible()
 
-    const after = await playersSnapshot()
+    const after = await playersSnapshot(page)
     assertUnchanged(before, after, 'el padrón de jugadores')
     expect(after).toHaveLength(17)
     expect(after.filter((player) => player.last_name === DUPLICATE.last_name)).toEqual([])
     expect(after.filter((player) => player.nickname === EDITED.nickname)).toHaveLength(1)
-    expect(Number((await playerByNickname(EDITED.nickname)).id)).toBe(Number(playerId))
-    expectPersistedPlayer(await playerShow(playerId), EDITED, playerId, categoryId)
+    expect(Number((await playerByNickname(page, EDITED.nickname)).id)).toBe(Number(playerId))
+    expectPersistedPlayer(await playerShow(page, playerId), EDITED, playerId, categoryId)
   })
 
   await phase('inscripción en C6 Singles A', async () => {
@@ -403,15 +403,15 @@ test('C6: gestión de jugadores e inscripción duplicada', async ({ page, diagno
     await confirmSinglesRegistration(dialog)
     await expectRegisteredName(page, EDITED)
 
-    const tournament = await tournamentByName(TOURNAMENT)
+    const tournament = await tournamentByName(page, TOURNAMENT)
     tournamentId = tournament.id
-    const competitionA = await competitionByName(tournamentId, SINGLES_A)
+    const competitionA = await competitionByName(page, tournamentId, SINGLES_A)
     competitionAId = competitionA.id
 
     const state = await readCompetitionIsolationState(TOURNAMENT, SINGLES_A)
     expectSingleRegistration(state, playerId, fullName(EDITED))
     entryAId = state.entries[0].id
-    expectPersistedPlayer(await playerShow(playerId), EDITED, playerId, categoryId)
+    expectPersistedPlayer(await playerShow(page, playerId), EDITED, playerId, categoryId)
   })
 
   await phase('prevención de inscripción duplicada', async () => {
@@ -426,7 +426,7 @@ test('C6: gestión de jugadores e inscripción duplicada', async ({ page, diagno
     await expect(dialog).toBeHidden()
     await expectRegisteredName(page, EDITED)
 
-    const beforePlayers = await playersSnapshot()
+    const beforePlayers = await playersSnapshot(page)
     const beforeSport = await sportingSnapshot(TOURNAMENT, SINGLES_A)
     const beforeState = await readCompetitionIsolationState(TOURNAMENT, SINGLES_A)
 
@@ -438,7 +438,7 @@ test('C6: gestión de jugadores e inscripción duplicada', async ({ page, diagno
     })
     expect(rejected.body?.errors?.player_id?.[0]).toBe(DUPLICATE_REGISTRATION_MESSAGE)
 
-    assertUnchanged(beforePlayers, await playersSnapshot(), 'el padrón de jugadores')
+    assertUnchanged(beforePlayers, await playersSnapshot(page), 'el padrón de jugadores')
     assertUnchanged(beforeSport, await sportingSnapshot(TOURNAMENT, SINGLES_A), 'las inscripciones de C6 Singles A')
     const afterState = await readCompetitionIsolationState(TOURNAMENT, SINGLES_A)
     expectSingleRegistration(afterState, playerId, fullName(EDITED))
@@ -461,7 +461,7 @@ test('C6: gestión de jugadores e inscripción duplicada', async ({ page, diagno
     await confirmSinglesRegistration(dialog)
     await expectRegisteredName(page, EDITED)
 
-    const competitionB = await competitionByName(tournamentId, SINGLES_B)
+    const competitionB = await competitionByName(page, tournamentId, SINGLES_B)
     competitionBId = competitionB.id
     expect(Number(competitionBId)).not.toBe(Number(competitionAId))
 
@@ -473,7 +473,7 @@ test('C6: gestión de jugadores e inscripción duplicada', async ({ page, diagno
     const stateA = await readCompetitionIsolationState(TOURNAMENT, SINGLES_A)
     expectSingleRegistration(stateA, playerId, fullName(EDITED))
     expect(stateA.entries[0].id).toBe(entryAId)
-    expectPersistedPlayer(await playerShow(playerId), EDITED, playerId, categoryId)
+    expectPersistedPlayer(await playerShow(page, playerId), EDITED, playerId, categoryId)
   })
 
   await phase('edición posterior a las inscripciones, integridad y persistencia', async () => {
@@ -493,8 +493,8 @@ test('C6: gestión de jugadores e inscripción duplicada', async ({ page, diagno
     await page.getByRole('button', { name: 'Cancelar' }).click()
     await waitForPlayersList(page)
 
-    expect(Number((await playerByNickname(REGISTERED_EDIT.nickname)).id)).toBe(Number(playerId))
-    expectPersistedPlayer(await playerShow(playerId), REGISTERED_EDIT, playerId, categoryId)
+    expect(Number((await playerByNickname(page, REGISTERED_EDIT.nickname)).id)).toBe(Number(playerId))
+    expectPersistedPlayer(await playerShow(page, playerId), REGISTERED_EDIT, playerId, categoryId)
 
     const stateA = await readCompetitionIsolationState(TOURNAMENT, SINGLES_A)
     const stateB = await readCompetitionIsolationState(TOURNAMENT, SINGLES_B)
@@ -528,13 +528,13 @@ test('C6: gestión de jugadores e inscripción duplicada', async ({ page, diagno
     ).toBeVisible()
     await expectRegisteredName(page, REGISTERED_EDIT)
 
-    const afterDemo = (await playersSnapshot()).filter((player) =>
+    const afterDemo = (await playersSnapshot(page)).filter((player) =>
       demoPlayers.some((demo) => demo.id === player.id),
     )
     expect(afterDemo).toEqual(demoPlayers)
     expectDemoPlayers(afterDemo)
-    expect(await playersSnapshot()).toHaveLength(17)
-    expect((await playersSnapshot()).filter((player) => player.last_name === DUPLICATE.last_name)).toEqual([])
+    expect(await playersSnapshot(page)).toHaveLength(17)
+    expect((await playersSnapshot(page)).filter((player) => player.last_name === DUPLICATE.last_name)).toEqual([])
     expect(Number(competitionAId)).toBeGreaterThan(0)
     expect(Number(competitionBId)).toBeGreaterThan(0)
 

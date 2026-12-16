@@ -16,11 +16,14 @@ use App\Support\Bracket\GroupQualifiersCollector;
 use App\Support\Competition\LateGroupMutationGuard;
 use App\Support\Tournament\TournamentLifecycleGuard;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class LateGroupDPhaseTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

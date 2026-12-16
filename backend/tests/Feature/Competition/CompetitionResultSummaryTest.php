@@ -4,10 +4,13 @@ namespace Tests\Feature\Competition;
 
 use App\Enums\GameStatus;
 use App\Models\Game;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class CompetitionResultSummaryTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_competition_without_bracket_returns_null_result_summary(): void
     {
         $context = $this->tournamentContext();

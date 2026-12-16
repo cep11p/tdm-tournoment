@@ -8,10 +8,13 @@ use App\Enums\ThirdPlaceMode;
 use App\Models\Bracket;
 use App\Models\CompetitionEntry;
 use App\Models\Game;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class BracketDoublesFlowTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

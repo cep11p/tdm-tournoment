@@ -12,12 +12,15 @@ use App\Models\RankingTransaction;
 use App\Models\TeamTie;
 use App\Models\TeamTieGame;
 use Database\Seeders\RankingSeeder;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\RankingTestSetup;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class RankingTeamExclusionTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_completed_team_competition_does_not_create_transactions(): void
     {
         $this->seed(RankingSeeder::class);

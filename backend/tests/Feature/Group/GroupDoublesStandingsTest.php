@@ -5,19 +5,24 @@ namespace Tests\Feature\Group;
 use App\Actions\Group\BuildGroupRoundRobinGamesAction;
 use App\Enums\GameStatus;
 use App\Enums\GroupPlayerStatus;
-use App\Models\GameSet;
+use App\Models\Competition;
 use App\Models\CompetitionEntry;
 use App\Models\Game;
+use App\Models\GameSet;
 use App\Models\Group;
 use App\Models\GroupEntry;
+use App\Models\Player;
 use App\Support\Bracket\GroupBracketReadiness;
 use App\Support\Bracket\GroupQualifiersCollector;
 use App\Support\Group\GroupStandingsCalculator;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class GroupDoublesStandingsTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -254,9 +259,9 @@ class GroupDoublesStandingsTest extends TestCase
 
     /**
      * @return array{
-     *     competition: \App\Models\Competition,
+     *     competition: Competition,
      *     entries: array<int, CompetitionEntry>,
-     *     players: array<int, \App\Models\Player>
+     *     players: array<int, Player>
      * }
      */
     private function createDoublesCompetitionWithSixPairs(TournamentTestContext $context): array
@@ -280,7 +285,7 @@ class GroupDoublesStandingsTest extends TestCase
 
     /**
      * @return array{
-     *     competition: \App\Models\Competition,
+     *     competition: Competition,
      *     group: Group,
      *     entries: array<int, CompetitionEntry>
      * }
@@ -316,7 +321,7 @@ class GroupDoublesStandingsTest extends TestCase
 
     /**
      * @return array{
-     *     competition: \App\Models\Competition,
+     *     competition: Competition,
      *     group: Group,
      *     entries: array<int, CompetitionEntry>
      * }

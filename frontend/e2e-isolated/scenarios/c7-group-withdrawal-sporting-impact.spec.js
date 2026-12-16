@@ -1,5 +1,5 @@
 import { watchAllocationTraffic } from '../support/allocationTraffic.js'
-import { collectionData, publicApiRequest } from '../support/apiSession.js'
+import { collectionData, apiRequest } from '../support/apiSession.js'
 import { readCompetitionIsolationState } from '../support/competitionIsolationState.js'
 import { DEMO_NAMES } from '../support/demoCatalog.js'
 import { readFinalStandings } from '../support/finalStandings.js'
@@ -163,8 +163,8 @@ function normalizeApiGame(game) {
   }
 }
 
-async function readCompetitionGames(competitionId) {
-  const response = await publicApiRequest({
+async function readCompetitionGames(page, competitionId) {
+  const response = await apiRequest(page, {
     path: `/competitions/${competitionId}/games`,
     expectedStatus: 200,
   })
@@ -172,8 +172,8 @@ async function readCompetitionGames(competitionId) {
   return collectionData(response.body).map(normalizeApiGame)
 }
 
-async function readGroupPlayers(groupId) {
-  const response = await publicApiRequest({
+async function readGroupPlayers(page, groupId) {
+  const response = await apiRequest(page, {
     path: `/groups/${groupId}/players`,
     expectedStatus: 200,
   })
@@ -187,8 +187,8 @@ async function readGroupPlayers(groupId) {
   }))
 }
 
-async function readGroupStandings(groupId) {
-  const response = await publicApiRequest({
+async function readGroupStandings(page, groupId) {
+  const response = await apiRequest(page, {
     path: `/groups/${groupId}/standings`,
     expectedStatus: 200,
   })
@@ -207,8 +207,8 @@ async function readGroupStandings(groupId) {
   }
 }
 
-async function rankingStandings(rankingId) {
-  const response = await publicApiRequest({
+async function rankingStandings(page, rankingId) {
+  const response = await apiRequest(page, {
     path: `/rankings/${rankingId}/standings`,
     expectedStatus: 200,
   })
@@ -222,8 +222,8 @@ async function rankingStandings(rankingId) {
   }))
 }
 
-async function rankingHistory(rankingId, playerId) {
-  const response = await publicApiRequest({
+async function rankingHistory(page, rankingId, playerId) {
+  const response = await apiRequest(page, {
     path: `/rankings/${rankingId}/players/${playerId}/transactions`,
     expectedStatus: 200,
   })
@@ -247,15 +247,15 @@ function competitionTransactions(history) {
     }))
 }
 
-async function rankingLedger(rankingId, playerIds) {
+async function rankingLedger(page, rankingId, playerIds) {
   const histories = {}
 
   for (const name of PLAYERS) {
-    histories[name] = competitionTransactions(await rankingHistory(rankingId, playerIds[name]))
+    histories[name] = competitionTransactions(await rankingHistory(page, rankingId, playerIds[name]))
   }
 
   return {
-    standings: await rankingStandings(rankingId),
+    standings: await rankingStandings(page, rankingId),
     histories,
   }
 }
@@ -554,11 +554,11 @@ test('C7: retiro durante la fase de grupos y su impacto deportivo', async ({ pag
   })
 
   await phase('ranking inicial', async () => {
-    const rankings = await rankingsSnapshot()
+    const rankings = await rankingsSnapshot(page)
     const singles = rankings.find((item) => item.name === DEMO_NAMES.singlesRanking)
     expect(singles?.id).toBeTruthy()
     rankingId = singles.id
-    rankingBaseline = await rankingStandings(rankingId)
+    rankingBaseline = await rankingStandings(page, rankingId)
   })
 
   await phase('torneo', async () => {
@@ -647,7 +647,7 @@ test('C7: retiro durante la fase de grupos y su impacto deportivo', async ({ pag
     await saveFirstSet(page, a1, a3, a1)
     await expect((await revealMatch(page, a1, a4)).getByText('Pendiente', { exact: true })).toBeVisible()
 
-    const games = await readCompetitionGames(competitionId)
+    const games = await readCompetitionGames(page, competitionId)
     const groupAGames = games.filter((game) => game.group_id === groupAId)
     const groupBGames = games.filter((game) => game.group_id === groupBId)
     const finished = findGame(groupAGames, a1, a2)
@@ -719,7 +719,7 @@ test('C7: retiro durante la fase de grupos y su impacto deportivo', async ({ pag
     const closedText = (await closedCard.innerText()).replace(/\s+/g, ' ').trim()
     findings.push(`El partido ${a1} vs ${a4} se cerró sin sets. Tarjeta: ${closedText}`)
 
-    const games = await readCompetitionGames(competitionId)
+    const games = await readCompetitionGames(page, competitionId)
     const groupAGames = games.filter((game) => game.group_id === groupAId)
     const groupBGames = games.filter((game) => game.group_id === groupBId)
     const finished = findGame(groupAGames, a1, a2)
@@ -742,7 +742,7 @@ test('C7: retiro durante la fase de grupos y su impacto deportivo', async ({ pag
     )
     expect(sortGames(groupBGames.map(sportingGame))).toEqual(groupBBefore)
 
-    const players = await readGroupPlayers(groupAId)
+    const players = await readGroupPlayers(page, groupAId)
     const withdrawn = players.find((player) => player.display_name === a1)
     expect(withdrawn.status).toBe('withdrawn')
     expect(withdrawn.status_reason).toBe('injury')
@@ -759,7 +759,7 @@ test('C7: retiro durante la fase de grupos y su impacto deportivo', async ({ pag
       status_reason: 'injury',
     })
 
-    const standings = await readGroupStandings(groupAId)
+    const standings = await readGroupStandings(page, groupAId)
     expectStandingRow(standings.rows, a1, {
       position: 4,
       won: 1,
@@ -796,7 +796,7 @@ test('C7: retiro durante la fase de grupos y su impacto deportivo', async ({ pag
     await expectWithdrawnUi(page, a1)
     await expectStanding(page, a1, { position: 4, won: 1, lost: 2, status: 'No clasifica' })
 
-    const games = await readCompetitionGames(competitionId)
+    const games = await readCompetitionGames(page, competitionId)
     const groupAGames = games.filter((game) => game.group_id === groupAId)
     expect(sportingGame(findGame(groupAGames, a1, a2))).toEqual(finishedBefore)
     expect(findGame(groupAGames, a1, a3).winner).toBe(a3)
@@ -819,7 +819,7 @@ test('C7: retiro durante la fase de grupos y su impacto deportivo', async ({ pag
     await expectStanding(page, a1, { position: 4, won: 1, lost: 2, status: 'No clasifica' })
     await expectWithdrawnUi(page, a1)
 
-    const groupAStandings = await readGroupStandings(groupAId)
+    const groupAStandings = await readGroupStandings(page, groupAId)
     expect(groupAStandings.meta.requires_manual_tiebreak).toBe(false)
     expect(groupAStandings.meta.standings_are_provisional).toBe(false)
     expect(groupAStandings.rows.map((row) => row.display_name)).toEqual([a3, a4, a2, a1])
@@ -876,7 +876,7 @@ test('C7: retiro durante la fase de grupos y su impacto deportivo', async ({ pag
     await expectStanding(page, b3, { position: 3, won: 1, lost: 2, status: 'Eliminado' })
     await expectStanding(page, b4, { position: 4, won: 0, lost: 3, status: 'Eliminado' })
 
-    const groupBStandings = await readGroupStandings(groupBId)
+    const groupBStandings = await readGroupStandings(page, groupBId)
     expect(groupBStandings.meta.requires_manual_tiebreak).toBe(false)
     expect(groupBStandings.meta.standings_are_provisional).toBe(false)
     expect(groupBStandings.rows.map((row) => row.display_name)).toEqual([b1, b2, b3, b4])
@@ -1003,7 +1003,7 @@ test('C7: retiro durante la fase de grupos y su impacto deportivo', async ({ pag
     expect(state.entries.find((entry) => entry.display_name === a1)?.status).toBe('active')
     expect(groupOf(state, GROUP_A).entries.find((entry) => entry.display_name === a1)?.status).toBe('withdrawn')
 
-    ledgerAfterAward = await rankingLedger(rankingId, playerIds)
+    ledgerAfterAward = await rankingLedger(page, rankingId, playerIds)
 
     for (const name of PLAYERS) {
       const award = expectedAward(name, plan, groupA, groupB)
@@ -1060,7 +1060,7 @@ test('C7: retiro durante la fase de grupos y su impacto deportivo', async ({ pag
     expect(afterClose.tournament_status).toBe('finished')
     expect(afterClose.standings).toEqual(classification)
 
-    const ledgerAfterClose = await rankingLedger(rankingId, playerIds)
+    const ledgerAfterClose = await rankingLedger(page, rankingId, playerIds)
     expect(ledgerAfterClose).toEqual(ledgerAfterAward)
   })
 
@@ -1091,14 +1091,14 @@ test('C7: retiro durante la fase de grupos y su impacto deportivo', async ({ pag
     await expect(matchCard(page, a3, a4)).toContainText(`Ganador: ${a3}`)
     await expect(matchCard(page, a4, a2)).toContainText(`Ganador: ${a4}`)
 
-    const players = await readGroupPlayers(groupAId)
+    const players = await readGroupPlayers(page, groupAId)
     expect(players.find((player) => player.display_name === a1)).toMatchObject({
       status: 'withdrawn',
       status_reason: 'injury',
       status_notes: NOTES,
     })
 
-    const games = await readCompetitionGames(competitionId)
+    const games = await readCompetitionGames(page, competitionId)
     const groupAGames = games.filter((game) => game.group_id === groupAId)
     expect(sportingGame(findGame(groupAGames, a1, a2))).toEqual(finishedBefore)
     expect(findGame(groupAGames, a1, a3).winner).toBe(a3)
@@ -1122,7 +1122,7 @@ test('C7: retiro durante la fase de grupos y su impacto deportivo', async ({ pag
     const afterReload = await readFinalStandings(TOURNAMENT, COMPETITION)
     expect(afterReload.tournament_status).toBe('finished')
     expect(afterReload.standings).toEqual(classification)
-    expect(await rankingLedger(rankingId, playerIds)).toEqual(ledgerAfterAward)
+    expect(await rankingLedger(page, rankingId, playerIds)).toEqual(ledgerAfterAward)
   })
 
   await finish()

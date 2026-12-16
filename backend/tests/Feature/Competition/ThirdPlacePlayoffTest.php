@@ -7,13 +7,20 @@ use App\Enums\BracketGamePurpose;
 use App\Enums\GameStatus;
 use App\Enums\ThirdPlaceMode;
 use App\Models\Bracket;
+use App\Models\Competition;
 use App\Models\Game;
 use App\Models\Player;
+use App\Support\Bracket\BracketPodiumSupport;
+use Illuminate\Support\Collection;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
+use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class ThirdPlacePlayoffTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -23,11 +30,11 @@ class ThirdPlacePlayoffTest extends TestCase
 
     /**
      * @return array{
-     *     context: \Tests\Support\TournamentTestContext,
-     *     competition: \App\Models\Competition,
+     *     context: TournamentTestContext,
+     *     competition: Competition,
      *     bracket: Bracket,
      *     players: array<int, Player>,
-     *     semifinals: \Illuminate\Support\Collection<int, Game>,
+     *     semifinals: Collection<int, Game>,
      * }
      */
     private function setupPlayoffKnockoutDirect(int $playerCount = 4): array
@@ -74,7 +81,7 @@ class ThirdPlacePlayoffTest extends TestCase
             ->where('bracket_purpose', BracketGamePurpose::ThirdPlace)
             ->sole();
 
-        $losers = \App\Support\Bracket\BracketPodiumSupport::thirdPlaceParticipants($setup['bracket']->fresh());
+        $losers = BracketPodiumSupport::thirdPlaceParticipants($setup['bracket']->fresh());
 
         $this->assertSame('Final', $final->round);
         $this->assertSame(BracketGamePurpose::Main, $final->bracket_purpose);

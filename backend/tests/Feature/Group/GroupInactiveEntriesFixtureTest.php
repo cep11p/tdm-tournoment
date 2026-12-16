@@ -19,11 +19,14 @@ use App\Models\TeamTieGame;
 use App\Support\Group\GroupScheduleCompletion;
 use Illuminate\Support\Collection;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class GroupInactiveEntriesFixtureTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

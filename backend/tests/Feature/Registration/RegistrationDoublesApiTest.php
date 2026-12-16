@@ -6,10 +6,13 @@ use App\Enums\AuditAction;
 use App\Models\CompetitionEntry;
 use App\Models\CompetitionEntryMember;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class RegistrationDoublesApiTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

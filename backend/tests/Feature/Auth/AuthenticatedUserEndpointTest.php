@@ -139,10 +139,19 @@ class AuthenticatedUserEndpointTest extends TestCase
         ]);
     }
 
-    public function test_existing_public_routes_remain_accessible_without_auth(): void
+    public function test_administrative_reads_require_authentication(): void
     {
-        $this->getJson('/api/v1/tournaments')->assertOk();
-        $this->getJson('/api/v1/categories')->assertOk();
-        $this->getJson('/api/v1/rankings')->assertOk();
+        $this->getJson('/api/v1/tournaments')->assertUnauthorized();
+        $this->getJson('/api/v1/categories')->assertUnauthorized();
+        $this->getJson('/api/v1/rankings')->assertUnauthorized();
+    }
+
+    public function test_administrative_reads_are_available_to_authenticated_player(): void
+    {
+        $headers = $this->keycloakAuthHeaders(['player']);
+
+        $this->getJson('/api/v1/tournaments', $headers)->assertOk();
+        $this->getJson('/api/v1/categories', $headers)->assertOk();
+        $this->getJson('/api/v1/rankings', $headers)->assertOk();
     }
 }

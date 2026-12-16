@@ -38,8 +38,8 @@ function setsOf(game) {
     }))
 }
 
-async function gameState(gameId) {
-  const response = await publicApiRequest({ path: `/games/${gameId}`, expectedStatus: 200 })
+async function gameState(page, gameId) {
+  const response = await apiRequest(page, { path: `/games/${gameId}`, expectedStatus: 200 })
   const game = response.body?.data ?? response.body
   return {
     id: game.id,
@@ -56,7 +56,7 @@ function expectUnauthenticated(result) {
   expect(result.body?.code).toBe('unauthenticated')
 }
 
-test('HTTP transversal: consultas públicas, 401, token inválido y binding', async ({ page, diagnostics }) => {
+test('HTTP transversal: lecturas administrativas, 401, token inválido y binding', async ({ page, diagnostics }) => {
   const allocation = watchAllocationTraffic(page)
   const { phase, finish } = createPhaseTimer('AUTH-HTTP')
   assertCredentialsForRoles(['player'])
@@ -65,15 +65,27 @@ test('HTTP transversal: consultas públicas, 401, token inválido y binding', as
   expect(tournaments.database).toBe('tdm_e2e')
   expect(tournaments.names).toContain(DEMO_NAMES.activeTournament)
 
-  const catalog = await resolveDemoCatalog()
   const date = executionDate()
+  let catalog = null
 
-  await phase('A consultas públicas', async () => {
-    const list = await publicApiRequest({ path: '/tournaments', expectedStatus: 200 })
+  await phase('A lecturas administrativas', async () => {
+    expectUnauthenticated(await publicApiRequest({ path: '/tournaments', expectedStatus: 401 }))
+    expectUnauthenticated(await publicApiRequest({ path: '/rankings', expectedStatus: 401 }))
+    expectUnauthenticated(await publicApiRequest({ path: '/players', expectedStatus: 401 }))
+    expectUnauthenticated(await publicApiRequest({ path: '/categories', expectedStatus: 401 }))
+    expectUnauthenticated(await publicApiRequest({ path: '/clubs', expectedStatus: 401 }))
+
+    const profile = await loginAsRole(page, 'player')
+    expect(profile.email).toBe(EXPECTED_ROLE_IDENTITY.player.email)
+    expect(sessionIdentity(page).role).toBe('player')
+
+    catalog = await resolveDemoCatalog(page)
+
+    const list = await apiRequest(page, { path: '/tournaments', expectedStatus: 200 })
     expect(collectionData(list.body).some((item) => item.id === catalog.activeTournament.id)).toBe(true)
     expect(collectionData(list.body).some((item) => item.name === DEMO_NAMES.activeTournament)).toBe(true)
 
-    const detail = await publicApiRequest({
+    const detail = await apiRequest(page, {
       path: `/tournaments/${catalog.activeTournament.id}`,
       expectedStatus: 200,
     })
@@ -81,37 +93,75 @@ test('HTTP transversal: consultas públicas, 401, token inválido y binding', as
     expect(tournament.id).toBe(catalog.activeTournament.id)
     expect(tournament.name).toBe(DEMO_NAMES.activeTournament)
 
-    const rankings = await publicApiRequest({ path: '/rankings', expectedStatus: 200 })
+    const rankings = await apiRequest(page, { path: '/rankings', expectedStatus: 200 })
     expect(collectionData(rankings.body).some((item) => item.name === DEMO_NAMES.singlesRanking)).toBe(true)
 
-    const groups = await publicApiRequest({
+    const groups = await apiRequest(page, {
       path: `/competitions/${catalog.groupsInProgressCompetition.id}/groups`,
       expectedStatus: 200,
     })
     expect(collectionData(groups.body).some((item) => item.name === DEMO_NAMES.groupA)).toBe(true)
 
-    const standings = await publicApiRequest({
+    const standings = await apiRequest(page, {
       path: `/groups/${collectionData(groups.body).find((item) => item.name === DEMO_NAMES.groupA).id}/standings`,
       expectedStatus: 200,
     })
     expect(standings.body?.data ?? standings.body).toBeTruthy()
 
-    const bracket = await publicApiRequest({
+    const bracket = await apiRequest(page, {
       path: `/competitions/${catalog.bracketCompetition.id}/bracket`,
       expectedStatus: 200,
     })
     expect(Number((bracket.body?.data ?? bracket.body).competition_id)).toBe(Number(catalog.bracketCompetition.id))
+
+    expectUnauthenticated(
+      await publicApiRequest({
+        path: `/tournaments/${catalog.activeTournament.id}`,
+        expectedStatus: 401,
+      }),
+    )
+    expectUnauthenticated(
+      await publicApiRequest({
+        path: `/competitions/${catalog.groupsInProgressCompetition.id}/groups`,
+        expectedStatus: 401,
+      }),
+    )
+    expectUnauthenticated(
+      await publicApiRequest({
+        path: `/games/${catalog.pendingGame.id}`,
+        expectedStatus: 401,
+      }),
+    )
+    const groupA = collectionData(groups.body).find((item) => item.name === DEMO_NAMES.groupA)
+    expectUnauthenticated(
+      await publicApiRequest({
+        path: `/groups/${groupA.id}/print/pdf`,
+        expectedStatus: 401,
+      }),
+    )
+    expectUnauthenticated(
+      await publicApiRequest({
+        path: `/competitions/${catalog.groupsInProgressCompetition.id}/groups/print/pdf`,
+        expectedStatus: 401,
+      }),
+    )
+    expectUnauthenticated(
+      await publicApiRequest({
+        path: `/team-ties/${catalog.teamTie.id}/print/pdf`,
+        expectedStatus: 401,
+      }),
+    )
   })
 
   await phase('B endpoints protegidos sin autenticación', async () => {
-    const pendingResponse = await publicApiRequest({
+    const pendingResponse = await apiRequest(page, {
       path: `/games/${catalog.pendingGame.id}`,
       expectedStatus: 200,
     })
     const pendingGame = pendingResponse.body?.data ?? pendingResponse.body
     expect(pendingGame.status).toBe('pending')
 
-    const correctableResponse = await publicApiRequest({
+    const correctableResponse = await apiRequest(page, {
       path: `/games/${catalog.correctableGame.id}`,
       expectedStatus: 200,
     })
@@ -120,8 +170,8 @@ test('HTTP transversal: consultas públicas, 401, token inválido y binding', as
     expect(correctableGame.sets.length).toBeGreaterThan(0)
 
     const beforeCatalog = await tournamentCatalogSnapshot()
-    const beforePending = await gameState(catalog.pendingGame.id)
-    const beforeCorrectable = await gameState(catalog.correctableGame.id)
+    const beforePending = await gameState(page, catalog.pendingGame.id)
+    const beforeCorrectable = await gameState(page, catalog.correctableGame.id)
     const beforeSporting = await sportingSnapshot(
       DEMO_NAMES.activeTournament,
       DEMO_NAMES.groupsInProgressCompetition,
@@ -168,8 +218,8 @@ test('HTTP transversal: consultas públicas, 401, token inválido y binding', as
 
     assertUnchanged(beforeCatalog, await tournamentCatalogSnapshot(), 'el catálogo de torneos')
     expect((await listTournaments()).names).not.toContain(REJECTED_TOURNAMENT)
-    assertUnchanged(beforePending, await gameState(catalog.pendingGame.id), 'el partido pendiente')
-    assertUnchanged(beforeCorrectable, await gameState(catalog.correctableGame.id), 'el partido corregible')
+    assertUnchanged(beforePending, await gameState(page, catalog.pendingGame.id), 'el partido pendiente')
+    assertUnchanged(beforeCorrectable, await gameState(page, catalog.correctableGame.id), 'el partido corregible')
     assertUnchanged(
       beforeSporting,
       await sportingSnapshot(DEMO_NAMES.activeTournament, DEMO_NAMES.groupsInProgressCompetition),
@@ -182,15 +232,17 @@ test('HTTP transversal: consultas públicas, 401, token inválido y binding', as
     expectUnauthenticated(invalidMe)
     const invalidAudit = await invalidBearerApiRequest({ path: '/audit-logs', expectedStatus: 401 })
     expectUnauthenticated(invalidAudit)
+    expectUnauthenticated(await invalidBearerApiRequest({ path: '/tournaments', expectedStatus: 401 }))
+    expectUnauthenticated(await invalidBearerApiRequest({ path: '/rankings', expectedStatus: 401 }))
   })
 
   await phase('D diferencia entre 401 y 403', async () => {
     const anonymous = await publicApiRequest({ path: '/audit-logs', expectedStatus: 401 })
     expectUnauthenticated(anonymous)
 
-    const profile = await loginAsRole(page, 'player')
-    expect(profile.email).toBe(EXPECTED_ROLE_IDENTITY.player.email)
     expect(sessionIdentity(page).role).toBe('player')
+    await apiRequest(page, { path: '/tournaments', expectedStatus: 200 })
+    await apiRequest(page, { path: '/rankings', expectedStatus: 200 })
 
     const forbidden = await apiRequest(page, { path: '/audit-logs', expectedStatus: 403 })
     expect(forbidden.status).toBe(403)
@@ -200,7 +252,7 @@ test('HTTP transversal: consultas públicas, 401, token inválido y binding', as
   })
 
   await phase('E orden de route model binding', async () => {
-    const beforePending = await gameState(catalog.pendingGame.id)
+    const beforePending = await gameState(page, catalog.pendingGame.id)
     const existing = await publicApiRequest({
       method: 'POST',
       path: `/games/${catalog.pendingGame.id}/sets`,
@@ -213,7 +265,15 @@ test('HTTP transversal: consultas públicas, 401, token inválido y binding', as
     })
     expectUnauthenticated(existing)
 
-    await publicApiRequest({ path: `/games/${MISSING_GAME_ID}`, expectedStatus: 404 })
+    const existingRead = await publicApiRequest({
+      path: `/games/${catalog.pendingGame.id}`,
+      expectedStatus: 401,
+    })
+    expectUnauthenticated(existingRead)
+
+    const missingRead = await publicApiRequest({ path: `/games/${MISSING_GAME_ID}` })
+    expect([401, 404]).toContain(missingRead.status)
+    expect(missingRead.status).not.toBe(200)
 
     const missing = await publicApiRequest({
       method: 'POST',
@@ -230,26 +290,24 @@ test('HTTP transversal: consultas públicas, 401, token inválido y binding', as
     expect(missing.status).not.toBe(403)
 
     const finding =
-      existing.status === 401 && missing.status === 404
+      existing.status === 401 && (missing.status === 404 || missingRead.status === 404)
         ? 'posible exposición de existencia de recursos por el orden del middleware: recurso existente 401, recurso inexistente 404'
-        : `comportamiento observado: existente ${existing.status}, inexistente ${missing.status}`
+        : `comportamiento observado: existente ${existing.status}, lectura inexistente ${missingRead.status}, escritura inexistente ${missing.status}`
 
     await test.info().attach('route-model-binding.txt', {
       body: [
         `POST /games/${catalog.pendingGame.id}/sets sin autenticación: ${existing.status}`,
-        `GET /games/${MISSING_GAME_ID} inexistencia verificada: 404`,
+        `GET /games/${catalog.pendingGame.id} sin autenticación: ${existingRead.status}`,
+        `GET /games/${MISSING_GAME_ID} sin autenticación: ${missingRead.status}`,
         `POST /games/${MISSING_GAME_ID}/sets sin autenticación: ${missing.status}`,
         finding,
-        `cuerpo inexistente: ${JSON.stringify(missing.body)}`,
+        `cuerpo lectura inexistente: ${JSON.stringify(missingRead.body)}`,
+        `cuerpo escritura inexistente: ${JSON.stringify(missing.body)}`,
       ].join('\n'),
       contentType: 'text/plain',
     })
 
-    if (missing.status === 404) {
-      expect(missing.status).not.toBe(401)
-    }
-
-    assertUnchanged(beforePending, await gameState(catalog.pendingGame.id), 'el partido pendiente tras el binding')
+    assertUnchanged(beforePending, await gameState(page, catalog.pendingGame.id), 'el partido pendiente tras el binding')
   })
 
   await finish()

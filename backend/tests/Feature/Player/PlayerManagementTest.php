@@ -3,11 +3,13 @@
 namespace Tests\Feature\Player;
 
 use App\Models\Player;
-
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class PlayerManagementTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

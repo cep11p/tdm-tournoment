@@ -5,7 +5,6 @@ namespace Tests\Feature\Audit;
 use App\Data\Audit\AuditEntry;
 use App\Enums\AuditAction;
 use App\Models\Competition;
-use App\Models\Game;
 use App\Models\Group;
 use App\Models\Player;
 use App\Models\Tournament;
@@ -14,10 +13,13 @@ use App\Support\Audit\AuditLogger;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class AuditLogIndexTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

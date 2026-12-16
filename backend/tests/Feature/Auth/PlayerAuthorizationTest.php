@@ -21,9 +21,15 @@ class PlayerAuthorizationTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_players_index_remains_public(): void
+    public function test_players_index_requires_authentication(): void
     {
-        $this->getJson('/api/v1/players')->assertOk();
+        $this->getJson('/api/v1/players')->assertUnauthorized();
+    }
+
+    public function test_players_index_allowed_for_player_without_write_permission(): void
+    {
+        $this->getJson('/api/v1/players', $this->keycloakAuthHeaders(['player']))
+            ->assertOk();
     }
 
     public function test_create_player_requires_authentication(): void

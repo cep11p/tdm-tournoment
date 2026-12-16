@@ -6,10 +6,13 @@ use App\Enums\TournamentStatus;
 use App\Models\Competition;
 use App\Models\Tournament;
 use Illuminate\Support\Carbon;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class CompetitionQualifiedPerGroupTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_created_competition_defaults_qualified_per_group_to_two(): void
     {
         $context = $this->tournamentContext();

@@ -5,10 +5,13 @@ namespace Tests\Feature\PlayingTable;
 use App\Models\PlayingTable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class PlayingTableCatalogTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_playing_table_belongs_to_tournament_and_tournament_has_many_tables(): void
     {
         $tournament = $this->tournamentContext()->createTournament();

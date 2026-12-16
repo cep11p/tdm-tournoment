@@ -10,10 +10,13 @@ use App\Models\TeamTie;
 use App\Support\Competition\TeamCompetitionStructureGuard;
 use App\Support\Group\GroupSheetNumbering;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class GroupTeamRoundRobinTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

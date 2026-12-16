@@ -7,10 +7,13 @@ use App\Models\CompetitionFinalStanding;
 use App\Models\RankingTransaction;
 use App\Support\Tournament\TournamentLifecycleGuard;
 use Database\Seeders\RankingSeeder;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class ClosedTournamentEditingTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

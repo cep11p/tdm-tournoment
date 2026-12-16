@@ -2,17 +2,20 @@
 
 namespace Tests\Feature\Competition;
 
-use App\Models\Category;
-use App\Models\Competition;
-use App\Models\Tournament;
 use App\Enums\CompetitionFormat;
 use App\Enums\CompetitionType;
 use App\Enums\TournamentStatus;
+use App\Models\Category;
+use App\Models\Competition;
+use App\Models\Tournament;
 use Illuminate\Support\Carbon;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class CompetitionCategoryTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_creates_competition_with_category_id_and_syncs_legacy_category(): void
     {
         $context = $this->tournamentContext();

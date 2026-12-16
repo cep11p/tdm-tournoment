@@ -1,4 +1,4 @@
-import { collectionData, publicApiRequest } from './apiSession.js'
+import { apiRequest, collectionData } from './apiSession.js'
 
 export const DEMO_NAMES = {
   activeTournament: 'Torneo Demo TDM',
@@ -60,13 +60,13 @@ export function uniqueScheduledGame(games, predicate, label) {
   return first
 }
 
-async function getData(path, expectedStatus = 200) {
-  const response = await publicApiRequest({ path, expectedStatus })
+async function getData(page, path, expectedStatus = 200) {
+  const response = await apiRequest(page, { path, expectedStatus })
   return response.body
 }
 
-async function resolveTournament(name, status) {
-  const body = await getData('/tournaments')
+async function resolveTournament(page, name, status) {
+  const body = await getData(page, '/tournaments')
   const tournament = uniqueMatch(collectionData(body), (item) => item.name === name, `el torneo ${name}`)
 
   if (status && tournament.status !== status) {
@@ -76,8 +76,8 @@ async function resolveTournament(name, status) {
   return tournament
 }
 
-async function resolveCompetition(tournament, name) {
-  const body = await getData(`/tournaments/${tournament.id}/competitions`)
+async function resolveCompetition(page, tournament, name) {
+  const body = await getData(page, `/tournaments/${tournament.id}/competitions`)
   const competition = uniqueMatch(
     collectionData(body),
     (item) => item.name === name && Number(item.tournament_id) === Number(tournament.id),
@@ -87,8 +87,8 @@ async function resolveCompetition(tournament, name) {
   return competition
 }
 
-async function resolveGroup(competition, name) {
-  const body = await getData(`/competitions/${competition.id}/groups`)
+async function resolveGroup(page, competition, name) {
+  const body = await getData(page, `/competitions/${competition.id}/groups`)
   return uniqueMatch(
     collectionData(body),
     (item) => item.name === name && Number(item.competition_id) === Number(competition.id),
@@ -96,23 +96,24 @@ async function resolveGroup(competition, name) {
   )
 }
 
-async function resolveRanking(name) {
-  const body = await getData('/rankings')
+async function resolveRanking(page, name) {
+  const body = await getData(page, '/rankings')
   return uniqueMatch(collectionData(body), (item) => item.name === name, `el ranking ${name}`)
 }
 
-export async function resolveDemoCatalog() {
-  const activeTournament = await resolveTournament(DEMO_NAMES.activeTournament, 'in_progress')
-  const finishedTournament = await resolveTournament(DEMO_NAMES.finishedTournament, 'finished')
-  const registrationCompetition = await resolveCompetition(activeTournament, DEMO_NAMES.registrationCompetition)
+export async function resolveDemoCatalog(page) {
+  const activeTournament = await resolveTournament(page, DEMO_NAMES.activeTournament, 'in_progress')
+  const finishedTournament = await resolveTournament(page, DEMO_NAMES.finishedTournament, 'finished')
+  const registrationCompetition = await resolveCompetition(page, activeTournament, DEMO_NAMES.registrationCompetition)
   const groupsInProgressCompetition = await resolveCompetition(
+    page,
     activeTournament,
     DEMO_NAMES.groupsInProgressCompetition,
   )
-  const bracketCompetition = await resolveCompetition(activeTournament, DEMO_NAMES.bracketCompetition)
-  const teamCompetition = await resolveCompetition(activeTournament, DEMO_NAMES.teamCompetition)
-  const groupA = await resolveGroup(groupsInProgressCompetition, DEMO_NAMES.groupA)
-  const gamesBody = await getData(`/competitions/${groupsInProgressCompetition.id}/games`)
+  const bracketCompetition = await resolveCompetition(page, activeTournament, DEMO_NAMES.bracketCompetition)
+  const teamCompetition = await resolveCompetition(page, activeTournament, DEMO_NAMES.teamCompetition)
+  const groupA = await resolveGroup(page, groupsInProgressCompetition, DEMO_NAMES.groupA)
+  const gamesBody = await getData(page, `/competitions/${groupsInProgressCompetition.id}/games`)
   const groupGames = collectionData(gamesBody).filter((game) => Number(game.group_id) === Number(groupA.id))
 
   const pendingGame = uniqueScheduledGame(
@@ -127,14 +128,14 @@ export async function resolveDemoCatalog() {
     'el partido finalizado corregible del Grupo A',
   )
 
-  const bracketBody = await getData(`/competitions/${bracketCompetition.id}/bracket`)
+  const bracketBody = await getData(page, `/competitions/${bracketCompetition.id}/bracket`)
   const bracket = bracketBody?.data
 
   if (!bracket || Number(bracket.competition_id) !== Number(bracketCompetition.id)) {
     throw new Error(`La competencia ${DEMO_NAMES.bracketCompetition} no tiene una llave única.`)
   }
 
-  const teamBracketBody = await getData(`/competitions/${teamCompetition.id}/bracket`)
+  const teamBracketBody = await getData(page, `/competitions/${teamCompetition.id}/bracket`)
   const teamBracket = teamBracketBody?.data
   const teamTies = Array.isArray(teamBracket?.team_ties) ? teamBracket.team_ties : []
   const teamTie = uniqueMatch(
@@ -155,8 +156,8 @@ export async function resolveDemoCatalog() {
     teamCompetition,
     teamTie,
     rankings: {
-      singles: await resolveRanking(DEMO_NAMES.singlesRanking),
-      doubles: await resolveRanking(DEMO_NAMES.doublesRanking),
+      singles: await resolveRanking(page, DEMO_NAMES.singlesRanking),
+      doubles: await resolveRanking(page, DEMO_NAMES.doublesRanking),
     },
   }
 }

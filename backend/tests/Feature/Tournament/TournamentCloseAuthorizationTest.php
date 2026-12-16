@@ -3,10 +3,13 @@
 namespace Tests\Feature\Tournament;
 
 use App\Enums\TournamentStatus;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class TournamentCloseAuthorizationTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_admin_can_close_tournament(): void
     {
         $context = $this->tournamentContext();
@@ -53,6 +56,8 @@ class TournamentCloseAuthorizationTest extends TestCase
         $context = $this->tournamentContext();
         $setup = $context->createFourQualifierGroupPhase();
         $context->completeCompetitionThroughFinal($setup['competition']);
+
+        $this->flushHeaders();
 
         $this->postJson($context->apiUrl("tournaments/{$setup['competition']->tournament_id}/close"))
             ->assertUnauthorized();

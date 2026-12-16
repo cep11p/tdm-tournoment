@@ -2,18 +2,24 @@
 
 namespace Tests\Feature\TeamTie;
 
+use App\Actions\TeamTie\RecalculateTeamTieOutcomeAction;
 use App\Enums\AuditAction;
 use App\Enums\GameStatus;
-use App\Enums\TeamTieStatus;
 use App\Enums\TeamTieModality;
+use App\Enums\TeamTieStatus;
+use App\Models\CompetitionEntry;
 use App\Models\CompetitionEntryMember;
 use App\Models\TeamTie;
 use App\Models\TeamTieGame;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
+use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class TeamTieOutcomeTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -169,7 +175,7 @@ class TeamTieOutcomeTest extends TestCase
             ->count();
         $this->assertSame(1, $finishedEvents);
 
-        app(\App\Actions\TeamTie\RecalculateTeamTieOutcomeAction::class)($teamTie->fresh());
+        app(RecalculateTeamTieOutcomeAction::class)($teamTie->fresh());
 
         $this->assertSame(1, Activity::query()
             ->where('description', AuditAction::TEAM_TIE_FINISHED->value)
@@ -243,7 +249,7 @@ class TeamTieOutcomeTest extends TestCase
     }
 
     /**
-     * @return array{0: TeamTie, 1: list<\App\Models\CompetitionEntry>}
+     * @return array{0: TeamTie, 1: list<CompetitionEntry>}
      */
     private function createScheduledTeamTie(): array
     {
@@ -264,10 +270,10 @@ class TeamTieOutcomeTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function lineupRubber(
-        \Tests\Support\TournamentTestContext $context,
+        TournamentTestContext $context,
         TeamTieGame $rubber,
         array $entries,
     ): void {
@@ -280,10 +286,10 @@ class TeamTieOutcomeTest extends TestCase
     }
 
     /**
-     * @param  list<\App\Models\CompetitionEntry>  $entries
+     * @param  list<CompetitionEntry>  $entries
      */
     private function winRubber(
-        \Tests\Support\TournamentTestContext $context,
+        TournamentTestContext $context,
         TeamTie $teamTie,
         array $entries,
         int $slotOrder,
@@ -294,7 +300,7 @@ class TeamTieOutcomeTest extends TestCase
         $context->finishGameByEntryViaApi($rubber->game->fresh(), $winnerEntryId)->assertOk();
     }
 
-    private function firstPlayerId(\App\Models\CompetitionEntry $entry): int
+    private function firstPlayerId(CompetitionEntry $entry): int
     {
         return (int) CompetitionEntryMember::query()
             ->where('competition_entry_id', $entry->id)
@@ -305,7 +311,7 @@ class TeamTieOutcomeTest extends TestCase
     /**
      * @return list<int>
      */
-    private function playerIds(\App\Models\CompetitionEntry $entry, int $count): array
+    private function playerIds(CompetitionEntry $entry, int $count): array
     {
         return CompetitionEntryMember::query()
             ->where('competition_entry_id', $entry->id)

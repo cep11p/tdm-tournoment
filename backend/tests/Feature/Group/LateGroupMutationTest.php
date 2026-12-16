@@ -12,10 +12,13 @@ use App\Support\Competition\CompetitionStructureGuard;
 use App\Support\Competition\LateGroupMutationGuard;
 use App\Support\Competition\TeamCompetitionStructureGuard;
 use App\Support\Tournament\TournamentLifecycleGuard;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class LateGroupMutationTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

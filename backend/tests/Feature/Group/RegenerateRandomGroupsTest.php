@@ -11,10 +11,13 @@ use App\Support\Competition\CompetitionStructureGuard;
 use App\Support\Group\GroupSheetNumbering;
 use App\Support\Group\RandomGroupDistributionGuard;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class RegenerateRandomGroupsTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_regenerates_groups_and_games_when_everything_is_pending(): void
     {
         $context = $this->tournamentContext();

@@ -1,5 +1,5 @@
 import { watchAllocationTraffic } from '../support/allocationTraffic.js'
-import { apiRequest, collectionData, publicApiRequest } from '../support/apiSession.js'
+import { apiRequest, collectionData } from '../support/apiSession.js'
 import {
   readCompetitionIsolationState,
   sportingState,
@@ -80,13 +80,13 @@ const TOURNAMENT_LOCK_MESSAGE =
   'No se pueden realizar modificaciones deportivas porque el torneo está finalizado.'
 const GROUP_ORIGIN = /\d\.º · /
 
-async function tournamentByName(name) {
-  const response = await publicApiRequest({ path: '/tournaments', expectedStatus: 200 })
+async function tournamentByName(page, name) {
+  const response = await apiRequest(page, { path: '/tournaments', expectedStatus: 200 })
   return uniqueMatch(collectionData(response.body), (item) => item.name === name, `el torneo ${name}`)
 }
 
-async function competitionByName(tournamentId, name) {
-  const response = await publicApiRequest({
+async function competitionByName(page, tournamentId, name) {
+  const response = await apiRequest(page, {
     path: `/tournaments/${tournamentId}/competitions`,
     expectedStatus: 200,
   })
@@ -97,8 +97,8 @@ async function competitionByName(tournamentId, name) {
   )
 }
 
-async function competitionDetail(id) {
-  const response = await publicApiRequest({ path: `/competitions/${id}`, expectedStatus: 200 })
+async function competitionDetail(page, id) {
+  const response = await apiRequest(page, { path: `/competitions/${id}`, expectedStatus: 200 })
   return response.body?.data ?? response.body
 }
 
@@ -119,9 +119,9 @@ function competitionConfig(detail) {
   }
 }
 
-async function integritySnapshot(tournamentName, competitionName, competitionId) {
+async function integritySnapshot(page, tournamentName, competitionName, competitionId) {
   const isolation = await readCompetitionIsolationState(tournamentName, competitionName)
-  const detail = await competitionDetail(competitionId)
+  const detail = await competitionDetail(page, competitionId)
 
   return {
     sporting: sportingState(isolation),
@@ -287,7 +287,7 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     expect(catalog.names).toContain(TOURNAMENT_CREATED)
     expect(catalog.names).toContain('Torneo Demo TDM')
 
-    const created = await tournamentByName(TOURNAMENT_CREATED)
+    const created = await tournamentByName(page, TOURNAMENT_CREATED)
     tournamentId = created.id
     expect(created.status).toBe('draft')
     expect(created.location).toBe(LOCATION_CREATED)
@@ -307,13 +307,13 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     tournamentName = TOURNAMENT_EDITED
     await expect(page.getByRole('heading', { name: tournamentName, exact: true })).toBeVisible()
 
-    const persisted = await tournamentSnapshot(tournamentId)
+    const persisted = await tournamentSnapshot(page, tournamentId)
     expect(persisted.name).toBe(TOURNAMENT_EDITED)
     expect(persisted.location).toBe(LOCATION_EDITED)
     expect(persisted.status).toBe('draft')
     expect(persisted.start_date).toBe(date)
 
-    const resolved = await tournamentByName(tournamentName)
+    const resolved = await tournamentByName(page, tournamentName)
     expect(resolved.id).toBe(tournamentId)
     expect(resolved.name).toBe(TOURNAMENT_EDITED)
     expect(resolved.location).toBe(LOCATION_EDITED)
@@ -342,7 +342,7 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     await expect(row).toContainText('Eliminación directa')
     await expect(row).toContainText('Esperando inscriptos')
 
-    const created = await competitionByName(tournamentId, COMPETITION_CREATED)
+    const created = await competitionByName(page, tournamentId, COMPETITION_CREATED)
     competitionId = created.id
     expect(created.points_per_set).toBe(21)
     expect(created.knockout_stage_best_of).toBe(5)
@@ -375,7 +375,7 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     await expect(editedRow).toContainText('Eliminación directa')
     await expect(competitionRow(page, COMPETITION_CREATED)).toHaveCount(0)
 
-    const persisted = await competitionDetail(competitionId)
+    const persisted = await competitionDetail(page, competitionId)
     expect(persisted.name).toBe(COMPETITION_EDITED)
     expect(persisted.category_id).toBeTruthy()
     expect(persisted.category).toBe('primera')
@@ -388,7 +388,7 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     expect(persisted.third_place_mode).toBe('playoff')
     expect(persisted.is_structure_editable).toBe(true)
 
-    const resolved = await competitionByName(tournamentId, competitionName)
+    const resolved = await competitionByName(page, tournamentId, competitionName)
     expect(resolved.id).toBe(competitionId)
 
     await openCompetitionByName(page, competitionName)
@@ -455,7 +455,7 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
       expect(game.sets).toEqual([])
     }
 
-    const detail = await competitionDetail(competitionId)
+    const detail = await competitionDetail(page, competitionId)
     expect(detail.is_structure_editable).toBe(true)
     await expectNoPersistedGroups(tournamentName, competitionName, 2)
   })
@@ -471,7 +471,7 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     expect(finished[0].best_of).toBe(3)
     expect(finished[0].sets_to_win).toBe(2)
 
-    const detail = await competitionDetail(competitionId)
+    const detail = await competitionDetail(page, competitionId)
     expect(detail.is_structure_editable).toBe(false)
     expect(detail.structure_lock_reason).toBe(STRUCTURE_LOCK_MESSAGE)
     await expectNoPersistedGroups(tournamentName, competitionName, 2)
@@ -499,7 +499,7 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     competitionName = COMPETITION_DESCRIPTIVE
     await expect(page.getByRole('heading', { name: competitionName, exact: true })).toBeVisible()
 
-    const persisted = await competitionDetail(competitionId)
+    const persisted = await competitionDetail(page, competitionId)
     expect(persisted.name).toBe(COMPETITION_DESCRIPTIVE)
     expect(persisted.category).toBe('primera')
     expect(persisted.points_per_set).toBe(11)
@@ -508,7 +508,7 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     expect(persisted.third_place_mode).toBe('playoff')
     expect(persisted.is_structure_editable).toBe(false)
 
-    const resolved = await competitionByName(tournamentId, competitionName)
+    const resolved = await competitionByName(page, tournamentId, competitionName)
     expect(resolved.id).toBe(competitionId)
     await openCompetitionConfig(page)
     await expect(summaryValue(page, 'Nombre')).toHaveText(COMPETITION_DESCRIPTIVE)
@@ -526,11 +526,11 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     ]
 
     for (const payload of attempts) {
-      const before = await integritySnapshot(tournamentName, competitionName, competitionId)
+      const before = await integritySnapshot(page, tournamentName, competitionName, competitionId)
       const rejected = await rejectCompetitionUpdate(page, competitionId, payload)
       const field = Object.keys(payload)[0]
       expect(rejected.body?.errors?.[field]?.[0]).toBe(STRUCTURE_LOCK_MESSAGE)
-      const after = await integritySnapshot(tournamentName, competitionName, competitionId)
+      const after = await integritySnapshot(page, tournamentName, competitionName, competitionId)
       assertUnchanged(before, after, `la competencia tras rechazar ${field}`)
     }
   })
@@ -570,7 +570,7 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     expect(beforeClose.tournament_status).toBe('draft')
     expectClassification(beforeClose.standings, plan)
 
-    const completed = await competitionDetail(competitionId)
+    const completed = await competitionDetail(page, competitionId)
     expect(completed.name).toBe(COMPETITION_DESCRIPTIVE)
     expect(completed.status_summary?.code).toBe('completed')
   })
@@ -582,7 +582,7 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     await confirmCloseTournament(dialog)
     await expectTournamentClosed(page)
 
-    const closed = await tournamentSnapshot(tournamentId)
+    const closed = await tournamentSnapshot(page, tournamentId)
     expect(closed.status).toBe('finished')
     expect(closed.closed_at).toBeTruthy()
     expect(closed.name).toBe(TOURNAMENT_EDITED)
@@ -595,18 +595,18 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
   })
 
   await phase('restricciones posteriores al cierre', async () => {
-    const beforeReject = await integritySnapshot(tournamentName, competitionName, competitionId)
+    const beforeReject = await integritySnapshot(page, tournamentName, competitionName, competitionId)
     const rejectedName = await rejectCompetitionUpdate(page, competitionId, {
       name: 'Singles C4 prohibida',
     })
     expect(rejectedName.body?.errors?.tournament?.[0]).toBe(TOURNAMENT_LOCK_MESSAGE)
     assertUnchanged(
       beforeReject,
-      await integritySnapshot(tournamentName, competitionName, competitionId),
+      await integritySnapshot(page, tournamentName, competitionName, competitionId),
       'la competencia tras rechazar el nombre con el torneo cerrado',
     )
 
-    const beforeSporting = await integritySnapshot(tournamentName, competitionName, competitionId)
+    const beforeSporting = await integritySnapshot(page, tournamentName, competitionName, competitionId)
     const rejectedSporting = await rejectCompetitionUpdate(page, competitionId, {
       points_per_set: 21,
     })
@@ -614,11 +614,11 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     expect(Object.keys(rejectedSporting.body.errors).length).toBeGreaterThan(0)
     assertUnchanged(
       beforeSporting,
-      await integritySnapshot(tournamentName, competitionName, competitionId),
+      await integritySnapshot(page, tournamentName, competitionName, competitionId),
       'la competencia tras rechazar la configuración con el torneo cerrado',
     )
 
-    const beforeDescriptive = await tournamentSnapshot(tournamentId)
+    const beforeDescriptive = await tournamentSnapshot(page, tournamentId)
     const dialog = await openEditTournament(page, tournamentName)
     await expect(dialog.locator('#tournament-status')).toHaveCount(0)
     await dialog.locator('#tournament-name').fill(TOURNAMENT_CLOSED)
@@ -634,7 +634,7 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     await expect(competitionRow(page, competitionName).getByRole('button', { name: 'Editar competencia' })).toHaveCount(0)
     await expect(competitionRow(page, competitionName).getByRole('button', { name: 'Editar', exact: true })).toHaveCount(0)
 
-    const persisted = await tournamentSnapshot(tournamentId)
+    const persisted = await tournamentSnapshot(page, tournamentId)
     expect(persisted.name).toBe(TOURNAMENT_CLOSED)
     expect(persisted.location).toBe(LOCATION_CLOSED)
     expect(persisted.end_date).toBe(END_DATE_CLOSED)
@@ -649,13 +649,13 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
       expectedStatus: 422,
     })
     expect(rejectedStatus.body?.errors?.status?.[0]).toBeTruthy()
-    expect((await tournamentSnapshot(tournamentId)).status).toBe('finished')
-    expect((await tournamentSnapshot(tournamentId)).closed_at).toBe(closedAt)
+    expect((await tournamentSnapshot(page, tournamentId)).status).toBe('finished')
+    expect((await tournamentSnapshot(page, tournamentId)).closed_at).toBe(closedAt)
 
-    const resolved = await tournamentByName(tournamentName)
+    const resolved = await tournamentByName(page, tournamentName)
     expect(resolved.id).toBe(tournamentId)
 
-    const stillClosed = await integritySnapshot(tournamentName, competitionName, competitionId)
+    const stillClosed = await integritySnapshot(page, tournamentName, competitionName, competitionId)
     expect(stillClosed.config.name).toBe(COMPETITION_DESCRIPTIVE)
     expect(stillClosed.standings).toEqual(beforeClose.standings)
     expect(stillClosed.tournament.status).toBe('finished')
@@ -697,7 +697,7 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     expect(bracketGames(isolation)).toHaveLength(4)
     expect(bracketGames(isolation).every((game) => game.status === 'finished')).toBe(true)
 
-    const persistedTournament = await tournamentSnapshot(tournamentId)
+    const persistedTournament = await tournamentSnapshot(page, tournamentId)
     expect(persistedTournament.name).toBe(TOURNAMENT_CLOSED)
     expect(persistedTournament.location).toBe(LOCATION_CLOSED)
     expect(persistedTournament.end_date).toBe(END_DATE_CLOSED)

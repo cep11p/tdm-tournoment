@@ -15,11 +15,14 @@ use App\Models\Group;
 use App\Models\Player;
 use App\Models\TeamTie;
 use App\Support\Competition\CompetitionEntryDisplayName;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class BracketPrintTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     public function test_singles_direct_knockout_returns_print_payload(): void
     {
         $context = $this->tournamentContext();

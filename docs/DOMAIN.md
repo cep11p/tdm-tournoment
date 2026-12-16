@@ -104,7 +104,7 @@ Restricciones del catálogo:
 
 Administración del catálogo (`TABLES-2`):
 
-- Lectura pública: `GET /api/v1/tournaments/{tournament}/playing-tables`, ordenada por `sort_order` y `number`.
+- Lectura autenticada con `tournaments.view`: `GET /api/v1/tournaments/{tournament}/playing-tables`, ordenada por `sort_order` y `number`.
 - Mutaciones protegidas con `tournaments.manage`: crear, actualizar y eliminar mesas.
 - `number` es unique por torneo. El mensaje de validación es «Ya existe una mesa con ese número en el torneo.»
 - `name` es opcional: trim; string vacío → `null`. El `display_name` sigue siendo `name` o `Mesa {number}`.
@@ -1004,7 +1004,7 @@ En singles y dobles también se pueden crear partidos manuales directamente en l
 | GET | `/api/v1/tournaments/{tournament}` | Ver torneo |
 | PUT/PATCH | `/api/v1/tournaments/{tournament}` | Actualizar torneo |
 | POST | `/api/v1/tournaments/{tournament}/close` | Cerrar torneo administrativamente |
-| GET | `/api/v1/tournaments/{tournament}/playing-tables` | Catálogo de mesas (público). Sigue con el motor apagado |
+| GET | `/api/v1/tournaments/{tournament}/playing-tables` | Catálogo de mesas autenticado con `tournaments.view`. Sigue con el motor apagado |
 | POST/PATCH/DELETE | `/api/v1/tournaments/{tournament}/playing-tables/...` | Administrar el catálogo (`tournaments.manage`). Sigue con el motor apagado |
 | GET | `/api/v1/tournaments/{tournament}/table-allocation` | Tablero de mesas en juego (`groups.manage`). 404 si el motor está apagado |
 | POST | `/api/v1/tournaments/{tournament}/table-allocation/{pause,resume,recalculate}` | Pausa, reanudación y recálculo (`tournaments.manage`). 404 si el motor está apagado |

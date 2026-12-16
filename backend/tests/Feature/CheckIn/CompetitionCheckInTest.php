@@ -23,7 +23,7 @@ class CompetitionCheckInTest extends TestCase
         $this->withHeaders($this->authHeaders(['organizer']));
     }
 
-    public function test_get_read_model_is_public(): void
+    public function test_get_read_model_requires_authentication(): void
     {
         $context = $this->tournamentContext();
         $competition = $context->createCompetition();
@@ -31,6 +31,15 @@ class CompetitionCheckInTest extends TestCase
         $context->registerPlayer($competition, $player);
 
         $this->flushHeaders();
+
+        $this->getJson($context->apiUrl("competitions/{$competition->id}/check-in"))
+            ->assertUnauthorized()
+            ->assertJson([
+                'message' => 'No autenticado.',
+                'code' => 'unauthenticated',
+            ]);
+
+        $this->withHeaders($this->authHeaders(['player']));
 
         $this->getJson($context->apiUrl("competitions/{$competition->id}/check-in"))
             ->assertOk();

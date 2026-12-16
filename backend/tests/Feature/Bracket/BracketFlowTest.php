@@ -5,11 +5,14 @@ namespace Tests\Feature\Bracket;
 use App\Models\Bracket;
 use App\Models\Game;
 use App\Models\Player;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\Support\TournamentTestContext;
 use Tests\TestCase;
 
 class BracketFlowTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();

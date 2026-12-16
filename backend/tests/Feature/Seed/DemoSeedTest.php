@@ -41,10 +41,12 @@ use Database\Seeders\Support\Scenarios\TeamKnockoutInProgressScenario;
 use Database\Seeders\TeamTieFormatSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class DemoSeedTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
     use RefreshDatabase;
 
     protected function setUp(): void

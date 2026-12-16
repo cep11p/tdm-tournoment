@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\Tournament;
 use Illuminate\Support\Carbon;
 use Tests\Support\KeycloakTestKeys;
+use Tests\Support\RankingTestSetup;
 use Tests\TestCase;
 
 class RouteAuthorizationTest extends TestCase
@@ -26,9 +27,20 @@ class RouteAuthorizationTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_tournament_index_remains_public(): void
+    public function test_tournament_index_requires_authentication(): void
     {
-        $this->getJson('/api/v1/tournaments')->assertOk();
+        $this->getJson('/api/v1/tournaments')
+            ->assertUnauthorized()
+            ->assertJson([
+                'message' => 'No autenticado.',
+                'code' => 'unauthenticated',
+            ]);
+    }
+
+    public function test_tournament_index_allowed_for_player(): void
+    {
+        $this->getJson('/api/v1/tournaments', $this->keycloakAuthHeaders(['player']))
+            ->assertOk();
     }
 
     public function test_create_tournament_requires_authentication(): void
@@ -154,7 +166,7 @@ class RouteAuthorizationTest extends TestCase
 
     public function test_create_ranking_rule_forbidden_for_organizer(): void
     {
-        $ranking = \Tests\Support\RankingTestSetup::ranking();
+        $ranking = RankingTestSetup::ranking();
 
         $this->postJson("/api/v1/rankings/{$ranking->id}/rules", [
             'result_key' => 'champion',
@@ -169,7 +181,7 @@ class RouteAuthorizationTest extends TestCase
 
     public function test_create_ranking_rule_allowed_for_admin(): void
     {
-        $ranking = \Tests\Support\RankingTestSetup::ranking();
+        $ranking = RankingTestSetup::ranking();
 
         $this->postJson("/api/v1/rankings/{$ranking->id}/rules", [
             'result_key' => 'champion',

@@ -21,13 +21,24 @@ class RegistrationAuthorizationTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_registrations_index_remains_public(): void
+    public function test_registrations_index_requires_authentication(): void
     {
         $context = $this->tournamentContext();
         $competition = $context->createCompetition();
 
         $this->getJson($context->apiUrl("competitions/{$competition->id}/registrations"))
-            ->assertOk();
+            ->assertUnauthorized();
+    }
+
+    public function test_registrations_index_allowed_for_player_without_write_permission(): void
+    {
+        $context = $this->tournamentContext();
+        $competition = $context->createCompetition();
+
+        $this->getJson(
+            $context->apiUrl("competitions/{$competition->id}/registrations"),
+            $this->keycloakAuthHeaders(['player']),
+        )->assertOk();
     }
 
     public function test_register_player_requires_authentication(): void

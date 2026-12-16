@@ -1,7 +1,7 @@
 import { watchAllocationTraffic } from '../support/allocationTraffic.js'
 import { authorizationArtifacts } from '../support/authorizationArtifacts.js'
 import { expect, test } from '../support/authorizationFixture.js'
-import { apiRequest, collectionData, publicApiRequest } from '../support/apiSession.js'
+import { apiRequest, collectionData } from '../support/apiSession.js'
 import { DEMO_NAMES, resolveDemoCatalog, uniqueMatch } from '../support/demoCatalog.js'
 import { PLAYERS, planFromSemifinals } from '../support/directKnockout.js'
 import {
@@ -132,13 +132,13 @@ async function revealGroupGame(page, game) {
   return card
 }
 
-async function tournamentByName(name) {
-  const response = await publicApiRequest({ path: '/tournaments', expectedStatus: 200 })
+async function tournamentByName(page, name) {
+  const response = await apiRequest(page, { path: '/tournaments', expectedStatus: 200 })
   return uniqueMatch(collectionData(response.body), (item) => item.name === name, `el torneo ${name}`)
 }
 
-async function competitionByName(tournamentId, name) {
-  const response = await publicApiRequest({
+async function competitionByName(page, tournamentId, name) {
+  const response = await apiRequest(page, {
     path: `/tournaments/${tournamentId}/competitions`,
     expectedStatus: 200,
   })
@@ -187,7 +187,7 @@ async function createSinglesCompetition(page, tournamentId, name, format) {
   }
 
   await saveCompetition(dialog)
-  return competitionByName(tournamentId, name)
+  return competitionByName(page, tournamentId, name)
 }
 
 async function gotoAndSettleProfile(page, path) {
@@ -212,16 +212,16 @@ async function expectForbidden(page, path) {
   await expect(page.getByText('No tenés permiso para acceder a esta sección.')).toBeVisible()
 }
 
-async function groupStandings(groupId) {
-  const response = await publicApiRequest({
+async function groupStandings(page, groupId) {
+  const response = await apiRequest(page, {
     path: `/groups/${groupId}/standings`,
     expectedStatus: 200,
   })
   return response.body?.data ?? response.body
 }
 
-async function gameState(gameId) {
-  const response = await publicApiRequest({ path: `/games/${gameId}`, expectedStatus: 200 })
+async function gameState(page, gameId) {
+  const response = await apiRequest(page, { path: `/games/${gameId}`, expectedStatus: 200 })
   const game = response.body?.data ?? response.body
   return {
     id: game.id,
@@ -239,8 +239,8 @@ async function rejectUnchanged(page, request, readState, label) {
   assertUnchanged(before, await readState(), label)
 }
 
-async function lineupTarget(teamTieId) {
-  const response = await publicApiRequest({ path: `/team-ties/${teamTieId}`, expectedStatus: 200 })
+async function lineupTarget(page, teamTieId) {
+  const response = await apiRequest(page, { path: `/team-ties/${teamTieId}`, expectedStatus: 200 })
   const tie = response.body?.data ?? response.body
   const rubbers = [...(tie.team_tie_games ?? [])].sort((left, right) => left.slot_order - right.slot_order)
   const rubber = rubbers.find((item) => item.game?.status === 'pending')
@@ -270,7 +270,7 @@ async function prepareOrganizerResources(page, date) {
   await loginAsRole(page, 'organizer')
   await openNav(page, 'Torneos', 'Torneos')
   await createTournament(page, { name: PREP_TOURNAMENT, location: DEFAULT_LOCATION, date })
-  const tournament = await tournamentByName(PREP_TOURNAMENT)
+  const tournament = await tournamentByName(page, PREP_TOURNAMENT)
   await openTournamentByName(page, PREP_TOURNAMENT)
 
   const groupsCompetition = await createSinglesCompetition(page, tournament.id, PREP_GROUPS, 'groups_knockout')
@@ -375,8 +375,6 @@ async function prepareOrganizerResources(page, date) {
   await expect(rubberCard(page, 3)).toContainText(lineupFor('Andes', 3)[0])
   const teamTiePath = new URL(page.url()).pathname
 
-  await logoutRole(page)
-
   return { tournament, groupsCompetition, bracketCompetition, advanceCompetition, teamTiePath }
 }
 
@@ -398,12 +396,12 @@ test('R3: autorización del scorekeeper', async ({ page, diagnostics }) => {
     expect(tournaments.names).not.toContain(PREP_TOURNAMENT)
     expect(tournaments.names).toContain(DEMO_NAMES.activeTournament)
 
-    const rankings = await rankingsSnapshot()
-    expect(rankings.some((item) => item.name === 'R1 Ranking')).toBe(false)
-
     // El catálogo demo no deja grupos sin partidos iniciados ni una llave lista
     // para generarse o avanzar. El organizador prepara esos estados antes del login.
     prepared = await prepareOrganizerResources(page, date)
+    const rankings = await rankingsSnapshot(page)
+    expect(rankings.some((item) => item.name === 'R1 Ranking')).toBe(false)
+    await logoutRole(page)
   })
 
   await phase('sesión', async () => {
@@ -418,7 +416,7 @@ test('R3: autorización del scorekeeper', async ({ page, diagnostics }) => {
   })
 
   await phase('consultas', async () => {
-    demo = await resolveDemoCatalog()
+    demo = await resolveDemoCatalog(page)
 
     await openNav(page, 'Torneos', 'Torneos')
     await expect(tournamentRow(page, DEMO_NAMES.activeTournament)).toHaveCount(1)
@@ -453,8 +451,8 @@ test('R3: autorización del scorekeeper', async ({ page, diagnostics }) => {
   })
 
   await phase('registrar resultado', async () => {
-    demo = demo ?? (await resolveDemoCatalog())
-    const pendingResponse = await publicApiRequest({
+    demo = demo ?? (await resolveDemoCatalog(page))
+    const pendingResponse = await apiRequest(page, {
       path: `/games/${demo.pendingGame.id}`,
       expectedStatus: 200,
     })
@@ -466,7 +464,7 @@ test('R3: autorización del scorekeeper', async ({ page, diagnostics }) => {
       DEMO_NAMES.activeTournament,
       DEMO_NAMES.groupsInProgressCompetition,
     )
-    originalStandings = await groupStandings(pendingGame.group_id)
+    originalStandings = await groupStandings(page, pendingGame.group_id)
 
     await openNav(page, 'Torneos', 'Torneos')
     await openTournamentByName(page, DEMO_NAMES.activeTournament)
@@ -523,7 +521,7 @@ test('R3: autorización del scorekeeper', async ({ page, diagnostics }) => {
       await expect(dialog).toBeHidden()
     }
 
-    const afterResponse = await publicApiRequest({
+    const afterResponse = await apiRequest(page, {
       path: `/games/${pendingGame.id}`,
       expectedStatus: 200,
     })
@@ -535,7 +533,7 @@ test('R3: autorización del scorekeeper', async ({ page, diagnostics }) => {
       : afterGame.side2?.competition_entry_id
     expect(afterGame.winner_entry_id).toBe(winnerEntry)
 
-    const afterStandings = await groupStandings(pendingGame.group_id)
+    const afterStandings = await groupStandings(page, pendingGame.group_id)
     expect(afterStandings).not.toEqual(originalStandings)
 
     const afterSporting = await sportingSnapshot(
@@ -556,7 +554,7 @@ test('R3: autorización del scorekeeper', async ({ page, diagnostics }) => {
   })
 
   await phase('restricciones de UI', async () => {
-    demo = demo ?? (await resolveDemoCatalog())
+    demo = demo ?? (await resolveDemoCatalog(page))
 
     await expect(nav(page).filter({ hasText: 'Auditoría' })).toHaveCount(0)
     await expect(nav(page).filter({ hasText: 'Sistemas de rating' })).toHaveCount(0)
@@ -626,7 +624,7 @@ test('R3: autorización del scorekeeper', async ({ page, diagnostics }) => {
     await expect(page.getByRole('heading', { name: new RegExp(`Llave eliminatoria - ${PREP_ADVANCE}`) })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Generar siguiente ronda' })).toHaveCount(0)
 
-    const correctableResponse = await publicApiRequest({
+    const correctableResponse = await apiRequest(page, {
       path: `/games/${demo.correctableGame.id}`,
       expectedStatus: 200,
     })
@@ -712,8 +710,8 @@ test('R3: autorización del scorekeeper', async ({ page, diagnostics }) => {
   })
 
   await phase('autorización del backend', async () => {
-    demo = demo ?? (await resolveDemoCatalog())
-    const players = await publicApiRequest({
+    demo = demo ?? (await resolveDemoCatalog(page))
+    const players = await apiRequest(page, {
       path: '/players?include_inactive=1&sort=id',
       expectedStatus: 200,
     })
@@ -729,7 +727,7 @@ test('R3: autorización del scorekeeper', async ({ page, diagnostics }) => {
     expect(registrationState.members.some((member) => member.display_name === 'Pablo Romero')).toBe(false)
     expect(registrationState.members.some((member) => member.checked_in === false)).toBe(true)
 
-    const correctableResponse = await publicApiRequest({
+    const correctableResponse = await apiRequest(page, {
       path: `/games/${demo.correctableGame.id}`,
       expectedStatus: 200,
     })
@@ -737,7 +735,7 @@ test('R3: autorización del scorekeeper', async ({ page, diagnostics }) => {
     expect(correctableGame.status).toBe('finished')
     expect(correctableGame.sets.length).toBeGreaterThan(0)
 
-    const lineup = await lineupTarget(demo.teamTie.id)
+    const lineup = await lineupTarget(page, demo.teamTie.id)
     expect(lineup.status).toBe('pending')
 
     await rejectUnchanged(
@@ -831,7 +829,7 @@ test('R3: autorización del scorekeeper', async ({ page, diagnostics }) => {
         },
       },
       async () => ({
-        game: await gameState(demo.correctableGame.id),
+        game: await gameState(page, demo.correctableGame.id),
         sporting: await sportingSnapshot(DEMO_NAMES.activeTournament, DEMO_NAMES.groupsInProgressCompetition),
       }),
       'el partido corregible',
@@ -849,11 +847,11 @@ test('R3: autorización del scorekeeper', async ({ page, diagnostics }) => {
     )
 
     assertUnchanged(
-      await rankingsSnapshot(),
-      await rankingsSnapshot(),
+      await rankingsSnapshot(page),
+      await rankingsSnapshot(page),
       'los rankings',
     )
-    expect((await playingTablesSnapshot(demo.activeTournament.id)).length).toBeGreaterThan(0)
+    expect((await playingTablesSnapshot(page, demo.activeTournament.id)).length).toBeGreaterThan(0)
   })
 
   await finish()

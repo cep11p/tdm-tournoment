@@ -7,10 +7,13 @@ use App\Enums\CompetitionEntryStatus;
 use App\Models\CompetitionEntry;
 use App\Models\CompetitionEntryMember;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
 class CompetitionEntryTest extends TestCase
 {
+    use AuthenticatesFunctionalApiRequests;
+
     protected function setUp(): void
     {
         parent::setUp();
