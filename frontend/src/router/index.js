@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
+import PublicTournamentView from '../public/views/PublicTournamentView.vue'
 import DashboardView from '../views/DashboardView.vue'
 import ForbiddenView from '../views/ForbiddenView.vue'
 import TournamentListView from '../tournaments/views/TournamentListView.vue'
@@ -32,6 +33,15 @@ import RatingRuleVersionListView from '../ratings/views/RatingRuleVersionListVie
 import RatingRuleVersionFormView from '../ratings/views/RatingRuleVersionFormView.vue'
 
 const routes = [
+  {
+    path: '/p/:publicId',
+    name: 'public-tournament',
+    component: PublicTournamentView,
+    meta: {
+      public: true,
+      requiresAuth: false,
+    },
+  },
   {
     path: '/',
     name: 'dashboard',

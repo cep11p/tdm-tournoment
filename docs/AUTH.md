@@ -9,7 +9,7 @@ La API administrativa actual vive bajo `/api/v1` y exige autenticación. La aute
 | Superficie | Acceso |
 |------------|--------|
 | `/api/v1/...` | API administrativa autenticada |
-| `/api/v1/public/...` | Reservada para una futura API pública de solo lectura. Todavía no hay endpoints implementados en ese grupo |
+| `/api/v1/public/tournaments/{publicId}` | Lectura anónima de la información general de un torneo publicado. El resto de `/api/v1/public/...` sigue sin endpoints |
 | `GET /up` | Health check sin autenticación |
 | Rutas web de infraestructura | Fuera de la política de la API administrativa |
 
@@ -243,7 +243,7 @@ Los permisos **no reemplazan** los Domain Guards ni viceversa.
 
 **La API administrativa no posee lecturas ni escrituras anónimas** bajo `/api/v1`. Las lecturas exigen `auth.keycloak` y el permiso de lectura correspondiente, salvo rankings y `/me`, que exigen solo autenticación. Las mutaciones exigen `auth.keycloak` y el permiso de escritura vigente.
 
-Excepciones deliberadas fuera de esa política: `GET /up` y las rutas web de infraestructura. El grupo futuro `/api/v1/public` queda fuera de la autenticación administrativa y todavía no tiene endpoints. Publicar un torneo (`published_at`) no crea esas rutas ni habilita lecturas anónimas.
+Excepciones deliberadas fuera de esa política: `GET /up`, las rutas web de infraestructura y `GET /api/v1/public/tournaments/{publicId}`. Esa lectura no usa `auth.keycloak`, no acepta escrituras y responde 404 con el mismo mensaje si el UUID no existe, es inválido o el torneo no está publicado. Un token administrativo no omite ese control. Publicar no abre el resto de la API. El prefijo público está delimitado: `api/v1/publicity` sigue siendo administrativo. El límite inicial es `throttle:120,1` por IP. Hay que reevaluarlo en PUB-008, cuando varios participantes puedan compartir la misma red. La respuesta, incluida la 404, envía `Cache-Control: no-store, private`: un navegador o un intermediario no reutiliza un torneo ya despublicado. No hay caché de aplicación. Una pantalla que permanece abierta sigue mostrando la última consulta hasta que se vuelve a pedir.
 
 | Área | Lecturas autenticadas | Permiso de lectura | Mutaciones protegidas | Permiso de escritura |
 | ---- | --------------------- | ------------------ | --------------------- | -------------------- |
@@ -395,7 +395,8 @@ Integración Vue con **Authorization Code Flow + PKCE (S256)** mediante `keycloa
 | Capa | Comportamiento |
 |------|----------------|
 | **Backend** | Las lecturas administrativas exigen token. Un anónimo recibe 401. |
-| **Frontend administrativo** | Con `VITE_KEYCLOAK_ON_LOAD=login-required`, **toda la SPA exige login**. El cliente HTTP envía el token de sesión en las consultas, impresiones y descargas. |
+| **Frontend administrativo** | Las rutas sin metadata pública exigen login. Con `VITE_KEYCLOAK_ON_LOAD=login-required`, el guard inicializa Keycloak y el cliente administrativo envía el token. |
+| **Consulta pública** | `/p/:publicId` declara `meta.public` y `requiresAuth: false`. No inicializa Keycloak, no llama `/me` y usa un cliente sin `Authorization`. |
 
 La UI **no calcula permisos desde roles**: `GET /api/v1/me` es la fuente de verdad para roles y permisos mostrados en navegación y botones.
 
@@ -444,7 +445,13 @@ El access token emitido para `tdm-frontend` debe incluir `tdm-api` en el claim `
 
 ### Bootstrap de la aplicación
 
-1. Crear Pinia y montar la app con `AuthLoadingView` hasta completar auth.
+La SPA es una sola. Una ruta es pública únicamente si `meta.public === true` y `meta.requiresAuth === false`. Omitir esa metadata no la vuelve pública: el guard sigue exigiendo autenticación.
+
+En `/p/:publicId` no se inicializa Keycloak, no se muestra `AuthLoadingView` y no se redirige al login. El layout es `PublicLayout`, sin la barra administrativa ni el perfil. El cliente de `publicHttpClient.js` reutiliza la resolución de URL de la API y no adjunta el Bearer, aunque haya una sesión administrativa en memoria.
+
+En una ruta administrativa el guard inicializa Keycloak una sola vez, con `login-required` y PKCE S256. No se reemplazó ese modo por `check-sso`. Si la navegación sale del portal antes de que exista sesión, `history.replaceState` deja la URL de destino como página actual antes de `init`, para que la redirect URI y el retorno conserven path, query y fragmento. Una sesión ya iniciada no se cierra al abrir el portal ni al volver.
+
+1. Montar Pinia y el router. En una ruta administrativa, mostrar `AuthLoadingView` hasta completar auth.
 2. Inicializar Keycloak (`pkceMethod: 'S256'`, `checkLoginIframe: false`). La redirect URI se calcula en ese momento y otra vez en cada `login`: origen + path + query de la página. El fragmento no entra en la redirect URI; si es un ancla de la aplicación, se guarda en `sessionStorage` asociado al `state` de ese intento y se consume una sola vez al volver. No es un token.
 3. Si hay sesión, `router.replace` con `force` confirma path, query y fragmento, sin esperar esa promesa: el guard espera `isReady` y esperarla dejaría el arranque trabado. `replace` actualiza la navegación pendiente en el acto, así la navegación inicial no reescribe el callback. Un rechazo que no sea un fallo de navegación (abortada, cancelada o duplicada) queda como error de sesión. Keycloak limpia el callback con `history.replaceState` y conserva `history.state`; sin este replace, Vue Router volvería a escribir esa URL al cerrar la navegación inicial.
 4. Cargar `GET /api/v1/me`.

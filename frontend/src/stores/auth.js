@@ -25,6 +25,8 @@ const emptyUser = () => ({
   email: null,
 })
 
+let initializePromise = null
+
 export const useAuthStore = defineStore('auth', {
   state: () => ({
     isReady: false,
@@ -159,6 +161,16 @@ export const useAuthStore = defineStore('auth', {
         return
       }
 
+      if (!initializePromise) {
+        initializePromise = this.performInitialize(router).finally(() => {
+          initializePromise = null
+        })
+      }
+
+      await initializePromise
+    },
+
+    async performInitialize(router) {
       this.configError = null
       this.error = null
 

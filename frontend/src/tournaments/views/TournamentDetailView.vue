@@ -858,7 +858,7 @@ const handleDeleteTable = async (table) => {
 
         <div class="space-y-3 px-4 py-4">
           <p class="text-sm text-slate-600 dark:text-slate-400">
-            Publicar prepara el torneo para el portal. En esta etapa no hay consulta pública ni códigos QR.
+            Por ahora la consulta pública muestra solo la información general del torneo. No incluye participantes, resultados ni códigos QR.
           </p>
 
           <p class="text-sm text-slate-900 dark:text-slate-100" data-testid="portal-publication-status">
@@ -875,6 +875,14 @@ const handleDeleteTable = async (table) => {
             </span>
           </p>
 
+          <RouterLink
+            v-if="isPublished && tournament.public_id"
+            :to="{ name: 'public-tournament', params: { publicId: tournament.public_id } }"
+            class="inline-flex rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            Ver información pública
+          </RouterLink>
+
           <div v-if="canManageTournaments" class="flex flex-wrap gap-2">
             <button
               v-if="!isPublished"
@@ -883,7 +891,7 @@ const handleDeleteTable = async (table) => {
               :disabled="publicationBusy"
               @click="changePublication({
                 request: () => TournamentService.publish(route.params.id),
-                successMessage: 'Torneo publicado. El portal público todavía no está disponible.',
+                successMessage: 'Torneo publicado. La consulta pública muestra solo la información general.',
               })"
             >
               {{ publicationBusy ? 'Publicando...' : 'Publicar torneo' }}

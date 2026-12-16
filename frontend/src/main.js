@@ -4,6 +4,7 @@ import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
 import { setupAuthGuards } from './router/guards'
+import { isPublicRoute } from './router/publicRoute'
 import { useTheme } from './composables/useTheme'
 import { setupHttpInterceptors } from './services/httpInterceptors'
 import { useAuthStore } from './stores/auth'
@@ -37,6 +38,10 @@ setupAuthGuards(router, pinia)
 const { initializeTheme } = useTheme()
 initializeTheme()
 
+const initial = router.resolve(window.location.pathname + window.location.search)
+
 app.mount('#app')
 
-void authStore.initialize(router)
+if (!isPublicRoute(initial)) {
+  void authStore.initialize(router)
+}

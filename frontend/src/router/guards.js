@@ -1,4 +1,5 @@
 import { tableAllocationRouteAccess } from '../auth/capabilities'
+import { browserHrefForAuth, isPublicRoute } from './publicRoute'
 import { useAuthStore } from '../stores/auth'
 
 /**
@@ -9,12 +10,30 @@ export function setupAuthGuards(router, pinia) {
   const authStore = useAuthStore(pinia)
 
   router.beforeEach(async (to) => {
-    if (to.name === 'forbidden') {
+    if (isPublicRoute(to)) {
       return true
+    }
+
+    if (
+      !authStore.isReady &&
+      isPublicRoute(router.currentRoute.value) &&
+      typeof window !== 'undefined'
+    ) {
+      const href = browserHrefForAuth(window.location.href, to.fullPath)
+
+      if (href) {
+        window.history.replaceState(window.history.state, '', href)
+      }
+
+      await authStore.initialize(router)
     }
 
     if (!authStore.isReady || authStore.isLoadingProfile) {
       await waitForAuthSettled(authStore)
+    }
+
+    if (to.name === 'forbidden') {
+      return true
     }
 
     const requiresAuth = to.meta.requiresAuth !== false

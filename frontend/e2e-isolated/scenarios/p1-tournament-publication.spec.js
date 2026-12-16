@@ -20,12 +20,12 @@ test('P1: publicación administrativa del torneo', async ({ page }) => {
   await expect(page.getByText('Borrador', { exact: true }).first()).toBeVisible()
   await openSection(page, /Portal público/)
   await expect(page.getByTestId('portal-publication-status')).toContainText('No publicado')
-  await expect(page.getByText('no hay consulta pública ni códigos QR')).toBeVisible()
+  await expect(page.getByText('solo la información general del torneo')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Copiar enlace' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Abrir portal' })).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Publicar torneo' }).click()
-  await expect(page.getByText('Torneo publicado. El portal público todavía no está disponible.')).toBeVisible()
+  await expect(page.getByText('Torneo publicado. La consulta pública muestra solo la información general.')).toBeVisible()
   await expect(page.getByTestId('portal-publication-status')).toContainText('Publicado')
   await expect(page.getByText('Borrador', { exact: true }).first()).toBeVisible()
 

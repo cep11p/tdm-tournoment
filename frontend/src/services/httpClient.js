@@ -23,6 +23,10 @@ function resolveBaseUrl() {
   })
 }
 
+export function resolveHttpBaseUrl() {
+  return resolveBaseUrl()
+}
+
 const httpClient = axios.create({
   baseURL: resolveBaseUrl(),
   timeout: 10000,

@@ -29,6 +29,7 @@ use App\Http\Controllers\Api\V1\GroupStandingsController;
 use App\Http\Controllers\Api\V1\GroupTeamTieController;
 use App\Http\Controllers\Api\V1\PlayerController;
 use App\Http\Controllers\Api\V1\PlayingTableController;
+use App\Http\Controllers\Api\V1\PublicTournamentController;
 use App\Http\Controllers\Api\V1\RankingController;
 use App\Http\Controllers\Api\V1\RankingRuleController;
 use App\Http\Controllers\Api\V1\RatingRuleVersionController;
@@ -45,6 +46,11 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix(config('api.version_prefix', 'v1'))
     ->group(function (): void {
+        // 120/min por IP: una apertura de la consulta, varias personas detrás de la misma salida.
+        Route::middleware('throttle:120,1')
+            ->get('public/tournaments/{publicId}', [PublicTournamentController::class, 'show'])
+            ->name('public.tournaments.show');
+
         Route::middleware('auth.keycloak')
             ->group(function (): void {
                 Route::get('me', AuthenticatedUserController::class)

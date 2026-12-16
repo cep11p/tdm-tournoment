@@ -241,14 +241,15 @@ La finalización deportiva de cada competencia sigue siendo derivada (`status_su
 
 #### Publicación del torneo
 
-La publicación prepara un torneo para el portal público. No abre consultas anónimas: esas rutas todavía no existen.
+La publicación habilita una sola lectura anónima: la información general del torneo. No abre la API administrativa ni el resto del portal.
 
-- `public_id` se genera al crear el torneo y se conserva en todo el ciclo de vida normal. La edición administrativa no puede cambiarlo. Tampoco cambian `public_id` publicar, despublicar, finalizar ni republicar.
+- `public_id` se genera al crear el torneo y se conserva en todo el ciclo de vida normal. La edición administrativa no puede cambiarlo. Tampoco cambian `public_id` publicar, despublicar, finalizar ni republicar. Renombrar el torneo conserva la URL.
 - Un torneo nace sin publicar (`published_at = null`). Los torneos ya existentes quedan sin publicar al migrar y reciben un `public_id`.
 - `POST /api/v1/tournaments/{tournament}/publish` y `POST /api/v1/tournaments/{tournament}/unpublish` exigen `tournaments.manage`. Son independientes de `status`: se puede publicar y despublicar un torneo `draft`, `in_progress` o `finished`.
 - Publicar no inicia el torneo. Despublicar no lo detiene. Finalizar no lo despublica. Ninguna de las dos operaciones modifica competencias, inscripciones, grupos, resultados, llaves, rankings ni mesas.
 - Repetir la operación vigente no cambia `published_at` ni agrega otra auditoría. Despublicar y volver a publicar conserva `public_id` y graba un `published_at` nuevo.
-- La consulta pública, los QR y las pantallas del portal quedan pendientes.
+- `GET /api/v1/public/tournaments/{publicId}` no exige autenticación. Busca por `public_id`, no por el id administrativo. Exige `published_at` no nulo. Si el UUID es inválido, no existe o el torneo no está publicado, responde 404 con el mismo mensaje. Un administrador autenticado no omite ese control. La respuesta pública incluye solo `public_id`, `name`, `location`, `start_date`, `end_date` y `status`. Lleva `Cache-Control: no-store, private`.
+- La SPA abre esa consulta en `/p/:publicId` sin iniciar Keycloak. Por ahora no hay competencias, grupos, resultados, participantes, rankings, QR ni actualización automática. Una pantalla que permanece abierta conserva la última información hasta una nueva consulta.
 
 ---
 
@@ -1017,8 +1018,9 @@ En singles y dobles también se pueden crear partidos manuales directamente en l
 | GET | `/api/v1/tournaments/{tournament}` | Ver torneo |
 | PUT/PATCH | `/api/v1/tournaments/{tournament}` | Actualizar torneo |
 | POST | `/api/v1/tournaments/{tournament}/close` | Cerrar torneo administrativamente |
-| POST | `/api/v1/tournaments/{tournament}/publish` | Publicar el torneo (`tournaments.manage`). No inicia el torneo ni abre el portal |
-| POST | `/api/v1/tournaments/{tournament}/unpublish` | Despublicar el torneo (`tournaments.manage`). Conserva `public_id` |
+| POST | `/api/v1/tournaments/{tournament}/publish` | Publicar el torneo (`tournaments.manage`). No inicia el torneo. Habilita la consulta pública de la información general |
+| POST | `/api/v1/tournaments/{tournament}/unpublish` | Despublicar el torneo (`tournaments.manage`). Conserva `public_id` y revoca la consulta pública |
+| GET | `/api/v1/public/tournaments/{publicId}` | Información general de un torneo publicado, sin autenticación. 404 si no está publicado |
 | GET | `/api/v1/tournaments/{tournament}/playing-tables` | Catálogo de mesas autenticado con `tournaments.view`. Sigue con el motor apagado |
 | POST/PATCH/DELETE | `/api/v1/tournaments/{tournament}/playing-tables/...` | Administrar el catálogo (`tournaments.manage`). Sigue con el motor apagado |
 | GET | `/api/v1/tournaments/{tournament}/table-allocation` | Tablero de mesas en juego (`groups.manage`). 404 si el motor está apagado |
