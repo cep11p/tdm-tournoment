@@ -35,6 +35,17 @@ describe('isPublicRoute', () => {
 })
 
 describe('arranque público', () => {
+  it('la ficha de competencia es pública y no exige autenticación', () => {
+    const router = readFileSync(join(dir, 'index.js'), 'utf8')
+    const start = router.indexOf("path: '/p/:publicId/competitions/:competitionId'")
+    const block = router.slice(start, start + 320)
+
+    assert.notEqual(start, -1)
+    assert.match(block, /name: 'public-competition'/)
+    assert.match(block, /public: true/)
+    assert.match(block, /requiresAuth: false/)
+  })
+
   it('inicializa Keycloak solo si la entrada no es pública', () => {
     const main = readFileSync(join(dir, '../main.js'), 'utf8')
 

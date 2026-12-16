@@ -96,6 +96,141 @@ export function emptyFilterMessage(modality) {
   return 'No hay competencias para este filtro.'
 }
 
+export function modalityQueryValue(value) {
+  const candidate = Array.isArray(value) ? value[0] : value
+
+  if (candidate === 'singles' || candidate === 'doubles') {
+    return candidate
+  }
+
+  return 'all'
+}
+
+export function modalitySearch(modality) {
+  const value = modalityQueryValue(modality)
+
+  if (value === 'all') {
+    return {}
+  }
+
+  return { modality: value }
+}
+
+export function publicTournamentLocation(publicId, modality) {
+  return {
+    name: 'public-tournament',
+    params: { publicId: String(publicId ?? '') },
+    query: modalitySearch(modality),
+  }
+}
+
+export function publicCompetitionLocation(publicId, competitionId, modality) {
+  return {
+    name: 'public-competition',
+    params: {
+      publicId: String(publicId ?? ''),
+      competitionId: String(competitionId ?? ''),
+    },
+    query: modalitySearch(modality),
+  }
+}
+
+export function visibleCategory(competition) {
+  const category = typeof competition?.category === 'string' ? competition.category.trim() : ''
+  const name = typeof competition?.name === 'string' ? competition.name.trim() : ''
+
+  if (!category) {
+    return ''
+  }
+
+  if (category.localeCompare(name, 'es', { sensitivity: 'accent' }) === 0) {
+    return ''
+  }
+
+  return category
+}
+
+export function formatSummary(competition) {
+  const label = competition?.format?.label
+
+  return typeof label === 'string' ? label.trim() : ''
+}
+
+export function pointsPerSetLabel(competition) {
+  const points = Number(competition?.rules?.points_per_set)
+
+  if (!Number.isInteger(points) || points < 0) {
+    return ''
+  }
+
+  return points === 1 ? '1 punto por set' : `${points} puntos por set`
+}
+
+export function qualifiedPerGroupLabel(competition) {
+  if (competition?.format?.has_group_stage !== true) {
+    return ''
+  }
+
+  const count = Number(competition?.rules?.qualified_per_group)
+
+  if (!Number.isInteger(count) || count < 1) {
+    return ''
+  }
+
+  if (competition?.type === 'doubles') {
+    return count === 1 ? '1 pareja clasifica por grupo' : `${count} parejas clasifican por grupo`
+  }
+
+  return count === 1 ? '1 jugador clasifica por grupo' : `${count} jugadores clasifican por grupo`
+}
+
+function bestOfLabel(value) {
+  const count = Number(value)
+
+  if (!Number.isInteger(count) || count < 1) {
+    return ''
+  }
+
+  return count === 1 ? 'Mejor de 1 set' : `Mejor de ${count} sets`
+}
+
+export function matchFormatLines(competition) {
+  const rules = competition?.rules
+
+  if (!rules || typeof rules !== 'object') {
+    return []
+  }
+
+  const lines = []
+  const phases = []
+
+  if (competition?.format?.has_group_stage === true) {
+    phases.push(['group_stage_best_of', 'Fase de grupos'])
+  }
+
+  phases.push(
+    ['knockout_stage_best_of', 'Eliminatorias'],
+    ['semifinal_best_of', 'Semifinales'],
+    ['final_best_of', 'Final'],
+  )
+
+  for (const [key, phase] of phases) {
+    const label = bestOfLabel(rules[key])
+
+    if (label) {
+      lines.push({ phase, label })
+    }
+  }
+
+  const thirdPlace = rules.third_place_mode?.label
+
+  if (typeof thirdPlace === 'string' && thirdPlace.trim()) {
+    lines.push({ phase: 'Tercer puesto', label: thirdPlace.trim() })
+  }
+
+  return lines
+}
+
 const MONTHS = [
   'enero',
   'febrero',

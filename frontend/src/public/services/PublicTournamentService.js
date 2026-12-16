@@ -14,6 +14,14 @@ const PublicTournamentService = {
 
     return Array.isArray(data) ? data : []
   },
+
+  async competition(publicId, competitionId) {
+    const response = await publicHttpClient.get(
+      `/public/tournaments/${publicId}/competitions/${competitionId}`,
+    )
+
+    return unwrap(response) ?? null
+  },
 }
 
 export default PublicTournamentService

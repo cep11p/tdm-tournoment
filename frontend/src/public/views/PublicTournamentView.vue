@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
   CalendarIcon,
   ExclamationTriangleIcon,
@@ -17,8 +17,11 @@ import {
   formatPublicDateRange,
   modalityFilterOptions,
   modalityLabel,
+  modalityQueryValue,
   participantCountLabel,
+  publicCompetitionLocation,
   publicStatusBadgeClasses,
+  publicTournamentLocation,
   publicTournamentStatusClasses,
   visibleStageLabel,
 } from '../utils/publicCompetitionDisplay'
@@ -28,14 +31,15 @@ const UNAVAILABLE = 'Este torneo no está disponible para consulta pública.'
 const NO_PUBLIC_COMPETITIONS = 'Todavía no hay competencias públicas para consultar.'
 
 const route = useRoute()
+const router = useRouter()
 const tournament = ref(null)
 const competitions = ref([])
 const errorKind = ref('')
 const isLoadingTournament = ref(false)
 const isLoadingCompetitions = ref(false)
-const selectedModality = ref('all')
 
 const publicId = computed(() => String(route.params.publicId ?? ''))
+const requestedModality = computed(() => modalityQueryValue(route.query.modality))
 const loader = createPublicTournamentLoader({
   show: (id) => PublicTournamentService.show(id),
   listCompetitions: (id) => PublicTournamentService.competitions(id),
@@ -52,7 +56,7 @@ const apply = (state) => {
 const load = () => loader.load(publicId.value, apply)
 
 const filterOptions = computed(() => modalityFilterOptions(competitions.value))
-const modality = computed(() => activeModality(competitions.value, selectedModality.value))
+const modality = computed(() => activeModality(competitions.value, requestedModality.value))
 const visibleCompetitions = computed(() => filterCompetitions(competitions.value, modality.value))
 const dateRange = computed(() =>
   formatPublicDateRange(tournament.value?.start_date, tournament.value?.end_date),
@@ -75,13 +79,39 @@ const statusClasses = (competition) => publicStatusBadgeClasses(competition?.sta
 const tournamentStatusClasses = computed(() => publicTournamentStatusClasses(tournament.value?.status?.code))
 
 const selectModality = (value) => {
-  selectedModality.value = value
+  router.replace(publicTournamentLocation(publicId.value, modalityQueryValue(value)))
 }
 
+const competitionLocation = (competition) =>
+  publicCompetitionLocation(publicId.value, competition.id, modality.value)
+
 watch(publicId, () => {
-  selectedModality.value = 'all'
   load()
 }, { immediate: true })
+
+watch(
+  () => [isLoadingCompetitions.value, errorKind.value, route.query.modality, competitions.value],
+  () => {
+    if (isLoadingCompetitions.value || errorKind.value !== '') {
+      return
+    }
+
+    const raw = route.query.modality
+
+    if (raw == null || raw === '') {
+      return
+    }
+
+    const value = modalityQueryValue(raw)
+    const offered = modalityFilterOptions(competitions.value).some((option) => option.value === value)
+
+    if (offered && !Array.isArray(raw) && (raw === 'singles' || raw === 'doubles')) {
+      return
+    }
+
+    router.replace(publicTournamentLocation(publicId.value, 'all'))
+  },
+)
 </script>
 
 <template>
@@ -263,7 +293,11 @@ watch(publicId, () => {
 
         <ul v-else class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
           <li v-for="competition in visibleCompetitions" :key="competition.id" class="min-w-0">
-            <article class="h-full min-w-0 rounded-lg border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+            <article class="h-full min-w-0 rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+              <RouterLink
+                :to="competitionLocation(competition)"
+                class="block h-full min-w-0 rounded-lg p-3.5 text-inherit no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-inset dark:focus-visible:ring-sky-300"
+              >
               <h3 class="break-words text-base font-semibold leading-snug text-slate-900 dark:text-slate-100">
                 {{ competition.name }}
               </h3>
@@ -289,6 +323,7 @@ watch(publicId, () => {
                   {{ participantCountLabel(competition) }}
                 </p>
               </div>
+              </RouterLink>
             </article>
           </li>
         </ul>

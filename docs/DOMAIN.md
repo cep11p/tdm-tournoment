@@ -241,7 +241,7 @@ La finalización deportiva de cada competencia sigue siendo derivada (`status_su
 
 #### Publicación del torneo
 
-La publicación habilita la consulta anónima del torneo: la información general y el resumen de competencias de singles y dobles. No abre la API administrativa.
+La publicación habilita la consulta anónima del torneo: la información general, el resumen y el detalle de competencias de singles y dobles. No abre la API administrativa.
 
 - `public_id` se genera al crear el torneo y se conserva en todo el ciclo de vida normal. La edición administrativa no puede cambiarlo. Tampoco cambian `public_id` publicar, despublicar, finalizar ni republicar. Renombrar el torneo conserva la URL.
 - Un torneo nace sin publicar (`published_at = null`). Los torneos ya existentes quedan sin publicar al migrar y reciben un `public_id`.
@@ -250,7 +250,8 @@ La publicación habilita la consulta anónima del torneo: la información genera
 - Repetir la operación vigente no cambia `published_at` ni agrega otra auditoría. Despublicar y volver a publicar conserva `public_id` y graba un `published_at` nuevo.
 - `GET /api/v1/public/tournaments/{publicId}` no exige autenticación. Busca por `public_id`, no por el id administrativo. Exige `published_at` no nulo. Si el UUID es inválido, no existe o el torneo no está publicado, responde 404 con el mismo mensaje. Un administrador autenticado no omite ese control. La respuesta pública incluye solo `public_id`, `name`, `location`, `start_date`, `end_date` y `status`. `status` es `{ code, label }`: `draft` se muestra «Próximamente», `in_progress` «En curso» y `finished` «Finalizado». El estado persistido no cambia y el recurso administrativo sigue exponiendo el código. Lleva `Cache-Control: no-store, private`.
 - `GET /api/v1/public/tournaments/{publicId}/competitions` usa el mismo control de publicación y el mismo 404. No existe un listado global de competencias. La respuesta, incluida la 404, lleva `Cache-Control: no-store, private`. El límite es el mismo `throttle:120,1` por IP.
-- La SPA abre `/p/:publicId` sin iniciar Keycloak. Muestra la información general y el resumen de competencias. No muestra grupos, resultados, nombres de participantes, rankings ni QR, y no actualiza sola. Si una de las dos consultas responde 404, la pantalla deja de mostrar lo que ya tenía. Una respuesta tardía no pisa una navegación posterior.
+- `GET /api/v1/public/tournaments/{publicId}/competitions/{competitionId}` resuelve primero el torneo con la misma puerta. Si el torneo no está publicado, el UUID es inválido o no existe, el 404 y el mensaje son los del torneo. Si el torneo está publicado y la competencia no es una de singles o dobles de ese torneo, responde 404 con «Esta competencia no está disponible para consulta pública.» El identificador es el `id` numérico, sin ceros a la izquierda. No hay `public_id` de competencia. La respuesta, incluida la 404, lleva `Cache-Control: no-store, private` y el mismo `throttle:120,1`.
+- La SPA abre `/p/:publicId` y `/p/:publicId/competitions/:competitionId` sin iniciar Keycloak. La home muestra la información general y el resumen de competencias. El detalle muestra la ficha pública de una competencia y el nombre del torneo. No muestra grupos, resultados, nombres de participantes, rankings ni QR, y no actualiza sola. Si la consulta del torneo responde 404, la pantalla deja de mostrar lo que ya tenía. Una respuesta tardía no pisa una navegación posterior.
 
 #### Resumen público de competencias
 
@@ -277,6 +278,48 @@ La publicación habilita la consulta anónima del torneo: la información genera
 - El orden es `id` ascendente. No hay columna de orden en el dominio. El listado administrativo sigue en `latest('id')` y sigue usando `status_summary`.
 - No se exponen flags administrativos, motivos de bloqueo, nombres, notas, acreditaciones, configuración interna, usuarios ni auditoría.
 
+#### Detalle público de competencia
+
+`PublicCompetitionDetailResource` no reutiliza `CompetitionResource`. Repite el resumen y agrega solo `category`, `format` y `rules`:
+
+```json
+{
+  "id": 1,
+  "name": "Primera",
+  "type": "singles",
+  "category": "Primera",
+  "status": { "code": "in_progress", "label": "En curso" },
+  "stage": { "code": "group_stage", "label": "Fase de grupos" },
+  "participants_count": 24,
+  "format": {
+    "code": "groups_knockout",
+    "label": "Fase de grupos + eliminatoria",
+    "has_group_stage": true
+  },
+  "rules": {
+    "points_per_set": 11,
+    "group_stage_best_of": 3,
+    "qualified_per_group": 2,
+    "knockout_stage_best_of": 5,
+    "semifinal_best_of": 5,
+    "final_best_of": 7,
+    "third_place_mode": { "code": "playoff", "label": "Partido por tercer puesto" }
+  }
+}
+```
+
+- `category` es el nombre visible de la categoría, o `null` si no hay categoría asociada. No se publica el slug.
+- `format.code` sale de `CompetitionFormat::normalized()`. `manual` se presenta como `groups_knockout` y no aparece como formato propio. `label` es el del enum: «Fase de grupos + eliminatoria» o «Eliminación directa». `has_group_stage` sigue a `hasGroupStage()`.
+- No hay un formato de solo fase de grupos. «Fase de grupos» sigue siendo una etapa del resumen, no un formato.
+- `rules` es la configuración persistida de la competencia, no el snapshot de cada partido. No se publica `sets_to_win`.
+- En `groups_knockout`, `rules` incluye `group_stage_best_of` y `qualified_per_group` cuando están persistidos. En `knockout_direct` esos dos campos se omiten aunque sigan guardados. `has_group_stage` es `false`.
+- `third_place_mode.label` sale de `ThirdPlaceMode`: «Compartido», «Partido por tercer puesto» o «Sin tercer puesto».
+- `status`, `stage` y `participants_count` usan la misma presentación y la misma semántica que el resumen. El detalle no recalcula reglas ni estados.
+- El listado público no incorpora estos campos.
+- No se publican nombres, notas, acreditaciones, `tournament_id`, `next_action`, `status_summary`, `result_summary`, `team_size`, `team_tie_format_id` ni el resto del recurso administrativo.
+
+La pantalla filtra por modalidad en el navegador, sobre la lista ya recibida. Si el torneo tiene una sola modalidad, no muestra el filtro. La modalidad elegida viaja en `?modality=singles` o `?modality=doubles`, también al abrir una competencia, y se conserva al recargar o usar atrás y adelante. `modality` ausente significa todas. Un valor distinto no filtra y se retira de la URL de la home.
+
 #### Pendientes de la consulta pública
 
 No se resuelven en PUB-002. PERF-001 y PERF-002 se evalúan antes de PUB-008.
@@ -286,8 +329,6 @@ No se resuelven en PUB-002. PERF-001 y PERF-002 se evalúan antes de PUB-008.
 | MEM-001 | PHPUnit acumula memoria en un solo proceso. `phpunit.xml` fija `memory_limit=512M` solo para esa suite. La investigación de ese consumo queda pendiente. No cambia el PHP de producción ni el de los contenedores. |
 | PERF-001 | Optimizar la resolución masiva de estados y eliminar consultas redundantes. `CompetitionStatusResolver` consulta por competencia y, si hay grupos, por grupo. En eliminatoria directa vuelve a contar inscripciones que el listado ya trajo. |
 | PERF-002 | Medir el portal público en MariaDB con torneos completos. La medición actual es SQLite en memoria. |
-
-La pantalla filtra por modalidad en el navegador, sobre la lista ya recibida. Si el torneo tiene una sola modalidad, no muestra el filtro.
 
 ---
 
@@ -1056,10 +1097,11 @@ En singles y dobles también se pueden crear partidos manuales directamente en l
 | GET | `/api/v1/tournaments/{tournament}` | Ver torneo |
 | PUT/PATCH | `/api/v1/tournaments/{tournament}` | Actualizar torneo |
 | POST | `/api/v1/tournaments/{tournament}/close` | Cerrar torneo administrativamente |
-| POST | `/api/v1/tournaments/{tournament}/publish` | Publicar el torneo (`tournaments.manage`). No inicia el torneo. Habilita la consulta pública de la información general y del resumen de competencias |
+| POST | `/api/v1/tournaments/{tournament}/publish` | Publicar el torneo (`tournaments.manage`). No inicia el torneo. Habilita la consulta pública de la información general, del resumen y del detalle de competencias de singles y dobles |
 | POST | `/api/v1/tournaments/{tournament}/unpublish` | Despublicar el torneo (`tournaments.manage`). Conserva `public_id` y revoca la consulta pública |
 | GET | `/api/v1/public/tournaments/{publicId}` | Información general de un torneo publicado, sin autenticación. 404 si no está publicado |
 | GET | `/api/v1/public/tournaments/{publicId}/competitions` | Resumen de competencias singles y dobles de un torneo publicado, sin autenticación. 404 si el torneo no está publicado. Excluye equipos |
+| GET | `/api/v1/public/tournaments/{publicId}/competitions/{competitionId}` | Detalle público de una competencia singles o dobles del torneo publicado, sin autenticación. 404 de torneo si no está publicado. 404 de competencia si no pertenece a ese torneo, es de equipos, no existe o el id no es válido |
 | GET | `/api/v1/tournaments/{tournament}/playing-tables` | Catálogo de mesas autenticado con `tournaments.view`. Sigue con el motor apagado |
 | POST/PATCH/DELETE | `/api/v1/tournaments/{tournament}/playing-tables/...` | Administrar el catálogo (`tournaments.manage`). Sigue con el motor apagado |
 | GET | `/api/v1/tournaments/{tournament}/table-allocation` | Tablero de mesas en juego (`groups.manage`). 404 si el motor está apagado |
