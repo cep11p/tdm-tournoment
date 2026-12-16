@@ -241,7 +241,7 @@ La finalización deportiva de cada competencia sigue siendo derivada (`status_su
 
 #### Publicación del torneo
 
-La publicación habilita la consulta anónima del torneo: la información general, el resumen y el detalle de competencias de singles y dobles. No abre la API administrativa.
+La publicación habilita la consulta anónima del torneo: la información general, el resumen, el detalle y los grupos de competencias de singles y dobles. No abre la API administrativa.
 
 - `public_id` se genera al crear el torneo y se conserva en todo el ciclo de vida normal. La edición administrativa no puede cambiarlo. Tampoco cambian `public_id` publicar, despublicar, finalizar ni republicar. Renombrar el torneo conserva la URL.
 - Un torneo nace sin publicar (`published_at = null`). Los torneos ya existentes quedan sin publicar al migrar y reciben un `public_id`.
@@ -251,7 +251,8 @@ La publicación habilita la consulta anónima del torneo: la información genera
 - `GET /api/v1/public/tournaments/{publicId}` no exige autenticación. Busca por `public_id`, no por el id administrativo. Exige `published_at` no nulo. Si el UUID es inválido, no existe o el torneo no está publicado, responde 404 con el mismo mensaje. Un administrador autenticado no omite ese control. La respuesta pública incluye solo `public_id`, `name`, `location`, `start_date`, `end_date` y `status`. `status` es `{ code, label }`: `draft` se muestra «Próximamente», `in_progress` «En curso» y `finished` «Finalizado». El estado persistido no cambia y el recurso administrativo sigue exponiendo el código. Lleva `Cache-Control: no-store, private`.
 - `GET /api/v1/public/tournaments/{publicId}/competitions` usa el mismo control de publicación y el mismo 404. No existe un listado global de competencias. La respuesta, incluida la 404, lleva `Cache-Control: no-store, private`. El límite es el mismo `throttle:120,1` por IP.
 - `GET /api/v1/public/tournaments/{publicId}/competitions/{competitionId}` resuelve primero el torneo con la misma puerta. Si el torneo no está publicado, el UUID es inválido o no existe, el 404 y el mensaje son los del torneo. Si el torneo está publicado y la competencia no es una de singles o dobles de ese torneo, responde 404 con «Esta competencia no está disponible para consulta pública.» El identificador es el `id` numérico, sin ceros a la izquierda. No hay `public_id` de competencia. La respuesta, incluida la 404, lleva `Cache-Control: no-store, private` y el mismo `throttle:120,1`.
-- La SPA abre `/p/:publicId` y `/p/:publicId/competitions/:competitionId` sin iniciar Keycloak. La home muestra la información general y el resumen de competencias. El detalle muestra la ficha pública de una competencia y el nombre del torneo. No muestra grupos, resultados, nombres de participantes, rankings ni QR, y no actualiza sola. Si la consulta del torneo responde 404, la pantalla deja de mostrar lo que ya tenía. Una respuesta tardía no pisa una navegación posterior.
+- `GET /api/v1/public/tournaments/{publicId}/competitions/{competitionId}/groups` usa la misma puerta de torneo y de competencia. La respuesta, incluida la 404, lleva `Cache-Control: no-store, private` y el mismo `throttle:120,1`. El contrato está en [Grupos públicos](#grupos-públicos-de-una-competencia).
+- La SPA abre `/p/:publicId` y `/p/:publicId/competitions/:competitionId` sin iniciar Keycloak. La home muestra la información general y el resumen de competencias. El detalle muestra la ficha pública de una competencia y el nombre del torneo. Todavía no muestra grupos, resultados ni posiciones: el agregado público ya existe, la pantalla no. No muestra rankings ni QR, y no actualiza sola. Si la consulta del torneo responde 404, la pantalla deja de mostrar lo que ya tenía. Una respuesta tardía no pisa una navegación posterior.
 
 #### Resumen público de competencias
 
@@ -316,19 +317,113 @@ La publicación habilita la consulta anónima del torneo: la información genera
 - `third_place_mode.label` sale de `ThirdPlaceMode`: «Compartido», «Partido por tercer puesto» o «Sin tercer puesto».
 - `status`, `stage` y `participants_count` usan la misma presentación y la misma semántica que el resumen. El detalle no recalcula reglas ni estados.
 - El listado público no incorpora estos campos.
-- No se publican nombres, notas, acreditaciones, `tournament_id`, `next_action`, `status_summary`, `result_summary`, `team_size`, `team_tie_format_id` ni el resto del recurso administrativo.
+- No se publican nombres, notas, acreditaciones, `tournament_id`, `next_action`, `status_summary`, `result_summary`, `team_size`, `team_tie_format_id` ni el resto del recurso administrativo. Los nombres de los participantes salen en el agregado de grupos, no en esta ficha.
 
 La pantalla filtra por modalidad en el navegador, sobre la lista ya recibida. Si el torneo tiene una sola modalidad, no muestra el filtro. La modalidad elegida viaja en `?modality=singles` o `?modality=doubles`, también al abrir una competencia, y se conserva al recargar o usar atrás y adelante. `modality` ausente significa todas. Un valor distinto no filtra y se retira de la URL de la home.
 
+#### Grupos públicos de una competencia
+
+`GET /api/v1/public/tournaments/{publicId}/competitions/{competitionId}/groups` devuelve el agregado de grupos de esa competencia. `PublicCompetitionGroupResource` no reutiliza `GroupResource`, `GroupPlayerResource`, `GameResource` ni `CompetitionStandingResource`.
+
+La puerta es la misma que el detalle: `ShowPublicTournamentCompetitionAction`. Esa acción no calcula la presentación del detalle. El agregado no la ejecuta y no cambia el contrato de PUB-003.
+
+En `knockout_direct` la respuesta es `{ "data": [] }`, aunque existan grupos residuales. Esos grupos no se consultan. En `groups_knockout` sin grupos, la respuesta también es `{ "data": [] }` y no es un error. `manual` se trata como fase de grupos.
+
+Los grupos salen por `id` ascendente. Cada uno trae `participants`, `games` y `standings`.
+
+```json
+{
+  "data": [
+    {
+      "id": 4,
+      "name": "Grupo A",
+      "participants": [
+        {
+          "entry_id": 15,
+          "display_name": "Carlos Pérez",
+          "status": { "code": "active", "label": "Activo" }
+        }
+      ],
+      "games": [
+        {
+          "id": 90,
+          "round": 1,
+          "match": 1,
+          "entry1_id": 15,
+          "entry2_id": 16,
+          "status": { "code": "finished", "label": "Finalizado" },
+          "winner_entry_id": 15,
+          "best_of": 5,
+          "sets_to_win": 3,
+          "sets": [
+            { "number": 1, "entry1_score": 11, "entry2_score": 8 }
+          ]
+        }
+      ],
+      "standings": {
+        "provisional": false,
+        "pending_tiebreak": false,
+        "qualified_per_group": 2,
+        "rows": [
+          {
+            "entry_id": 15,
+            "position": 1,
+            "played": 1,
+            "won": 1,
+            "lost": 0,
+            "eligible_for_qualification": true,
+            "qualification": "qualified"
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+**Participantes.** El orden es `GroupEntry.sheet_position` y, en empate de datos, `id`. `entry_id` es el id de `CompetitionEntry`. El nombre se arma con nombre y apellido de cada integrante, en `member_order`, unidos con ` / `. No se usa `CompetitionEntry.display_name` persistido ni el apodo: un texto guardado distinto de esos nombres no se publica. El estado es `GroupEntry.status`: `active` (Activo), `withdrawn` (Retirado), `disqualified` (Descalificado).
+
+No se publican `player_id`, apodo, club, categoría personal, acreditación, `checked_in_at`, motivo de baja, notas, mesas, timestamps ni usuarios.
+
+**Partidos.** El orden es `GroupFixtureOrder`: `group_round` ascendente con nulos al final, luego `group_match` e `id`. En el JSON son `round` y `match`. Los lados son `entry1_id` y `entry2_id`. El nombre se lee en `participants`. El ganador es `winner_entry_id` y nada más: no se infiere contando sets. `best_of` y `sets_to_win` son el snapshot de `Game`, no `Competition.sets_to_win`. Los sets salen por `set_number` como `number`, `entry1_score` y `entry2_score`. Un partido cerrado por baja puede no tener sets, o conservar sets que no coinciden con el ganador. No se inventan sets ni un walkover.
+
+Estados públicos del partido: `pending` (Pendiente), `in_progress` (En juego), `finished` (Finalizado). `not_needed` no se publica en este agregado.
+
+**Posiciones.** Una sola llamada a `GroupStandingsResolver` por grupo, que en singles y dobles usa `GroupStandingsCalculator`. No hay otro algoritmo. El orden, ganados, perdidos y `eligible_for_qualification` son los de ese resultado. No se publican sets ni puntos de la fila: en singles y dobles el cálculo los deja en cero y solo usa sets y puntos dentro de la mini tabla. No se publican notas ni motivos de desempate. No se usa `CompetitionFinalStanding` ni el listado general de la competencia.
+
+`provisional` no copia siempre `standings_are_provisional`. El calculador marca provisoria una tabla sin partidos, también cuando el grupo ya no tiene que jugar. El flag público queda en falso si `GroupActiveEntries` no exige fixture y `GroupScheduleCompletion` lo da por completo: un solo activo, o ninguno, con el calendario resuelto. Sigue en verdadero si faltan partidos entre activos o hay partidos abiertos.
+
+`pending_tiebreak` es `requiresManualTiebreak()`: hay un empate automático sin resolver y la tabla ya no es provisoria para el calculador. No significa, por sí solo, que el corte de clasificación esté bloqueado.
+
+`qualified_per_group` es el valor vigente de la competencia, no el snapshot de la llave.
+
+**Clasificación.** `qualification` es presentación. No se persiste y no entra al dominio. El corte usa la misma cuenta que `GroupQualifiersCollector`: los elegibles, en el orden del calculador, hasta `min(qualified_per_group, elegibles)`. Si un desempate cruza ese corte se detecta con `GroupBracketReadiness::manualTieCrossesQualifierCutoff`. No se genera la llave.
+
+| Código | Cuándo |
+|---|---|
+| `ineligible` | `eligible_for_qualification` es falso. Retirado o descalificado. |
+| `pending` | El grupo tiene menos de dos integrantes, el round robin de activos no está completo, o un desempate guardado quedó desactualizado y esta fila no está dentro de un empate que cruza el corte. Tampoco es la zona provisoria. |
+| `qualifying_zone` | El fixture de activos está completo, todavía hay partidos abiertos y la fila está dentro del corte. No es clasificación definitiva. |
+| `pending_tiebreak` | La tabla ya no es provisoria, el desempate pendiente cruza el corte y esta fila forma parte de ese empate. |
+| `qualified` | El calendario está cerrado, no hay desempate desactualizado ni un empate que cruce el corte para esta fila, y está dentro del corte. |
+| `not_qualified` | Las mismas condiciones, fuera del corte. |
+
+`provisional: false` no alcanza para `qualified`. Un desempate que cruza el corte deja en `pending_tiebreak` a los empatados; quien está claramente por encima puede seguir en `qualified` y quien está por debajo en `not_qualified`. Un empate que no cruza el corte no cambia ese resultado: `pending_tiebreak` del grupo puede ser verdadero y las filas, `qualified` o `not_qualified`. Un desempate guardado que ya no coincide bloquea `qualified` y `not_qualified`.
+
+Un grupo con un solo activo y al menos dos integrantes, sin partidos pendientes, publica a ese activo como `qualified`. Un grupo con menos de dos integrantes no: su único activo queda en `pending`. Un grupo sin activos no aporta clasificados; las filas quedan `ineligible`.
+
+**Rendimiento.** El agregado carga integrantes, partidos y sets en bloque. El calculador, el calendario y los desempates igual consultan por grupo: es el costo de reutilizarlos, no un segundo algoritmo. No se cachea. La medición de ese costo en la suite es SQLite en memoria y no describe MariaDB. PERF-001 no se toca. PERF-002 sigue pendiente.
+
 #### Pendientes de la consulta pública
 
-No se resuelven en PUB-002. PERF-001 y PERF-002 se evalúan antes de PUB-008.
+No se resuelven en PUB-002. PERF-001 y PERF-002 se evalúan antes de PUB-008. PRIV-001 se resuelve antes de publicar nombres reales en producción.
 
 | Id | Pendiente |
 |---|---|
 | MEM-001 | PHPUnit acumula memoria en un solo proceso. `phpunit.xml` fija `memory_limit=512M` solo para esa suite. La investigación de ese consumo queda pendiente. No cambia el PHP de producción ni el de los contenedores. |
 | PERF-001 | Optimizar la resolución masiva de estados y eliminar consultas redundantes. `CompetitionStatusResolver` consulta por competencia y, si hay grupos, por grupo. En eliminatoria directa vuelve a contar inscripciones que el listado ya trajo. |
 | PERF-002 | Medir el portal público en MariaDB con torneos completos. La medición actual es SQLite en memoria. |
+| PRIV-001 | Gestión de autorización para la publicación de participantes, incluyendo menores. El agregado de grupos ya muestra nombre y apellido. No hay consentimiento ni fecha de nacimiento. Hay que resolverlo antes de publicar nombres reales en producción. |
 
 ---
 
@@ -1097,11 +1192,12 @@ En singles y dobles también se pueden crear partidos manuales directamente en l
 | GET | `/api/v1/tournaments/{tournament}` | Ver torneo |
 | PUT/PATCH | `/api/v1/tournaments/{tournament}` | Actualizar torneo |
 | POST | `/api/v1/tournaments/{tournament}/close` | Cerrar torneo administrativamente |
-| POST | `/api/v1/tournaments/{tournament}/publish` | Publicar el torneo (`tournaments.manage`). No inicia el torneo. Habilita la consulta pública de la información general, del resumen y del detalle de competencias de singles y dobles |
+| POST | `/api/v1/tournaments/{tournament}/publish` | Publicar el torneo (`tournaments.manage`). No inicia el torneo. Habilita la consulta pública de la información general, del resumen, del detalle y de los grupos de competencias de singles y dobles |
 | POST | `/api/v1/tournaments/{tournament}/unpublish` | Despublicar el torneo (`tournaments.manage`). Conserva `public_id` y revoca la consulta pública |
 | GET | `/api/v1/public/tournaments/{publicId}` | Información general de un torneo publicado, sin autenticación. 404 si no está publicado |
 | GET | `/api/v1/public/tournaments/{publicId}/competitions` | Resumen de competencias singles y dobles de un torneo publicado, sin autenticación. 404 si el torneo no está publicado. Excluye equipos |
 | GET | `/api/v1/public/tournaments/{publicId}/competitions/{competitionId}` | Detalle público de una competencia singles o dobles del torneo publicado, sin autenticación. 404 de torneo si no está publicado. 404 de competencia si no pertenece a ese torneo, es de equipos, no existe o el id no es válido |
+| GET | `/api/v1/public/tournaments/{publicId}/competitions/{competitionId}/groups` | Agregado público de grupos, participantes, fixture, sets y posiciones. Misma puerta que el detalle. En eliminación directa, o si todavía no hay grupos, `data` es una lista vacía |
 | GET | `/api/v1/tournaments/{tournament}/playing-tables` | Catálogo de mesas autenticado con `tournaments.view`. Sigue con el motor apagado |
 | POST/PATCH/DELETE | `/api/v1/tournaments/{tournament}/playing-tables/...` | Administrar el catálogo (`tournaments.manage`). Sigue con el motor apagado |
 | GET | `/api/v1/tournaments/{tournament}/table-allocation` | Tablero de mesas en juego (`groups.manage`). 404 si el motor está apagado |

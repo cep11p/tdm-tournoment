@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\Tournament\ListPublicTournamentCompetitionGroupsAction;
 use App\Actions\Tournament\ListPublicTournamentCompetitionsAction;
 use App\Actions\Tournament\ShowPublicTournamentAction;
 use App\Actions\Tournament\ShowPublicTournamentCompetitionAction;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Competition\PublicCompetitionDetailResource;
+use App\Http\Resources\Competition\PublicCompetitionGroupResource;
 use App\Http\Resources\Competition\PublicCompetitionSummaryResource;
 use App\Http\Resources\Tournament\PublicTournamentResource;
 use Illuminate\Http\JsonResponse;
@@ -50,6 +52,22 @@ class PublicTournamentController extends Controller
         }
 
         return (new PublicCompetitionDetailResource($competition))
+            ->response()
+            ->header('Cache-Control', 'no-store, private');
+    }
+
+    public function groups(
+        string $publicId,
+        string $competitionId,
+        ListPublicTournamentCompetitionGroupsAction $list,
+    ): JsonResponse {
+        try {
+            $groups = $list($publicId, $competitionId);
+        } catch (NotFoundHttpException $exception) {
+            return $this->unavailable($exception);
+        }
+
+        return PublicCompetitionGroupResource::collection($groups)
             ->response()
             ->header('Cache-Control', 'no-store, private');
     }

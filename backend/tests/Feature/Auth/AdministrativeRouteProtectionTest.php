@@ -266,7 +266,12 @@ class AdministrativeRouteProtectionTest extends TestCase
     {
         $this->app->make(Kernel::class);
 
-        foreach (['public.tournaments.show', 'public.tournaments.competitions', 'public.tournaments.competitions.show'] as $name) {
+        foreach ([
+            'public.tournaments.show',
+            'public.tournaments.competitions',
+            'public.tournaments.competitions.show',
+            'public.tournaments.competitions.groups',
+        ] as $name) {
             $route = Route::getRoutes()->getByName($name);
 
             $this->assertNotNull($route);
