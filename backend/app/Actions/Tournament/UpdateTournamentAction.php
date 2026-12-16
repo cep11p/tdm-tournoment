@@ -41,6 +41,8 @@ final class UpdateTournamentAction
 
     public function __invoke(Tournament $tournament, array $payload): Tournament
     {
+        unset($payload['public_id'], $payload['published_at']);
+
         return DB::transaction(function () use ($tournament, $payload): Tournament {
             $tournament = Tournament::query()->lockForUpdate()->findOrFail($tournament->id);
 

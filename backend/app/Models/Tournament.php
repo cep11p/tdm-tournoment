@@ -6,12 +6,22 @@ use App\Enums\TournamentStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 class Tournament extends Model
 {
     use HasFactory;
 
     protected $guarded = [];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Tournament $tournament): void {
+            if (! filled($tournament->public_id)) {
+                $tournament->public_id = (string) Str::uuid();
+            }
+        });
+    }
 
     protected function casts(): array
     {
@@ -20,8 +30,14 @@ class Tournament extends Model
             'end_date' => 'date',
             'status' => TournamentStatus::class,
             'closed_at' => 'datetime',
+            'published_at' => 'datetime',
             'table_assignment_paused_at' => 'datetime',
         ];
+    }
+
+    public function isPublished(): bool
+    {
+        return $this->published_at !== null;
     }
 
     public function competitions(): HasMany

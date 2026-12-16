@@ -66,6 +66,12 @@ Route::prefix(config('api.version_prefix', 'v1'))
                 Route::middleware('permission:tournaments.manage')
                     ->post('tournaments/{tournament}/close', [TournamentController::class, 'close'])
                     ->name('tournaments.close');
+                Route::middleware('permission:tournaments.manage')
+                    ->post('tournaments/{tournament}/publish', [TournamentController::class, 'publish'])
+                    ->name('tournaments.publish');
+                Route::middleware('permission:tournaments.manage')
+                    ->post('tournaments/{tournament}/unpublish', [TournamentController::class, 'unpublish'])
+                    ->name('tournaments.unpublish');
 
                 Route::middleware('permission:tournaments.manage')
                     ->scopeBindings()

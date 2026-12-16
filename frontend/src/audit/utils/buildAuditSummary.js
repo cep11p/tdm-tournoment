@@ -215,6 +215,16 @@ export function buildAuditSummary(auditLog) {
       return parts.filter(Boolean).join(' · ')
     }
 
+    case 'tournament.published': {
+      const name = summary.tournament_name ?? displayName(auditLog, 'Torneo')
+      return `Torneo "${name}" publicado`
+    }
+
+    case 'tournament.unpublished': {
+      const name = summary.tournament_name ?? displayName(auditLog, 'Torneo')
+      return `Torneo "${name}" despublicado`
+    }
+
     case 'competition.created': {
       const name = summary.competition_name ?? displayName(auditLog, 'Competencia')
       return `Competencia "${name}" creada`

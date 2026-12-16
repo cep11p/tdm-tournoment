@@ -22,6 +22,9 @@ class TournamentResource extends JsonResource
             'start_date' => optional($this->start_date)->toDateString(),
             'end_date' => optional($this->end_date)->toDateString(),
             'status' => $status,
+            'public_id' => $this->public_id,
+            'published_at' => optional($this->published_at)->toIso8601String(),
+            'is_published' => $this->resource->isPublished(),
             'closed_at' => optional($this->closed_at)->toIso8601String(),
             'results_summary' => $this->when(
                 $status === TournamentStatus::Finished->value,

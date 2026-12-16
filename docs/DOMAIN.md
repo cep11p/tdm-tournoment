@@ -71,6 +71,8 @@ Representa un torneo general.
 | end_date     | date     | Fecha de fin (nullable).                 |
 | status       | enum     | `draft`, `in_progress`, `finished`.      |
 | closed_at    | timestamp| Nullable. Momento del cierre administrativo explícito. |
+| public_id    | uuid     | Identificador público permanente. Único, no nulo e independiente del `id` y del nombre. No cambia al editar, publicar, despublicar ni finalizar. |
+| published_at | timestamp| Nullable. `null` significa no publicado. No hay un booleano persistido. |
 | table_assignment_paused_at | timestamp | Nullable. Pausa de la asignación automática. Persiste aunque el motor esté apagado. |
 
 Un torneo puede contener una o más competencias.
@@ -236,6 +238,17 @@ Requisitos de cierre:
 - las competencias **sin uso** (0 inscripciones y 0 partidos) no bloquean el cierre.
 
 La finalización deportiva de cada competencia sigue siendo derivada (`status_summary.code = completed`) y **no** requiere botón manual.
+
+#### Publicación del torneo
+
+La publicación prepara un torneo para el portal público. No abre consultas anónimas: esas rutas todavía no existen.
+
+- `public_id` se genera al crear el torneo y se conserva en todo el ciclo de vida normal. La edición administrativa no puede cambiarlo. Tampoco cambian `public_id` publicar, despublicar, finalizar ni republicar.
+- Un torneo nace sin publicar (`published_at = null`). Los torneos ya existentes quedan sin publicar al migrar y reciben un `public_id`.
+- `POST /api/v1/tournaments/{tournament}/publish` y `POST /api/v1/tournaments/{tournament}/unpublish` exigen `tournaments.manage`. Son independientes de `status`: se puede publicar y despublicar un torneo `draft`, `in_progress` o `finished`.
+- Publicar no inicia el torneo. Despublicar no lo detiene. Finalizar no lo despublica. Ninguna de las dos operaciones modifica competencias, inscripciones, grupos, resultados, llaves, rankings ni mesas.
+- Repetir la operación vigente no cambia `published_at` ni agrega otra auditoría. Despublicar y volver a publicar conserva `public_id` y graba un `published_at` nuevo.
+- La consulta pública, los QR y las pantallas del portal quedan pendientes.
 
 ---
 
@@ -1004,6 +1017,8 @@ En singles y dobles también se pueden crear partidos manuales directamente en l
 | GET | `/api/v1/tournaments/{tournament}` | Ver torneo |
 | PUT/PATCH | `/api/v1/tournaments/{tournament}` | Actualizar torneo |
 | POST | `/api/v1/tournaments/{tournament}/close` | Cerrar torneo administrativamente |
+| POST | `/api/v1/tournaments/{tournament}/publish` | Publicar el torneo (`tournaments.manage`). No inicia el torneo ni abre el portal |
+| POST | `/api/v1/tournaments/{tournament}/unpublish` | Despublicar el torneo (`tournaments.manage`). Conserva `public_id` |
 | GET | `/api/v1/tournaments/{tournament}/playing-tables` | Catálogo de mesas autenticado con `tournaments.view`. Sigue con el motor apagado |
 | POST/PATCH/DELETE | `/api/v1/tournaments/{tournament}/playing-tables/...` | Administrar el catálogo (`tournaments.manage`). Sigue con el motor apagado |
 | GET | `/api/v1/tournaments/{tournament}/table-allocation` | Tablero de mesas en juego (`groups.manage`). 404 si el motor está apagado |

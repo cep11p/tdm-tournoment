@@ -27,6 +27,16 @@ const TournamentService = {
     const response = await httpClient.post(`/tournaments/${id}/close`)
     return unwrap(response) ?? null
   },
+
+  async publish(id) {
+    const response = await httpClient.post(`/tournaments/${id}/publish`)
+    return unwrap(response) ?? null
+  },
+
+  async unpublish(id) {
+    const response = await httpClient.post(`/tournaments/${id}/unpublish`)
+    return unwrap(response) ?? null
+  },
 }
 
 export default TournamentService

@@ -243,12 +243,12 @@ Los permisos **no reemplazan** los Domain Guards ni viceversa.
 
 **La API administrativa no posee lecturas ni escrituras anónimas** bajo `/api/v1`. Las lecturas exigen `auth.keycloak` y el permiso de lectura correspondiente, salvo rankings y `/me`, que exigen solo autenticación. Las mutaciones exigen `auth.keycloak` y el permiso de escritura vigente.
 
-Excepciones deliberadas fuera de esa política: `GET /up` y las rutas web de infraestructura. El grupo futuro `/api/v1/public` queda fuera de la autenticación administrativa y todavía no tiene endpoints.
+Excepciones deliberadas fuera de esa política: `GET /up` y las rutas web de infraestructura. El grupo futuro `/api/v1/public` queda fuera de la autenticación administrativa y todavía no tiene endpoints. Publicar un torneo (`published_at`) no crea esas rutas ni habilita lecturas anónimas.
 
 | Área | Lecturas autenticadas | Permiso de lectura | Mutaciones protegidas | Permiso de escritura |
 | ---- | --------------------- | ------------------ | --------------------- | -------------------- |
 | **Autenticación** | `GET /api/v1/me` | Solo autenticación | — | — |
-| **Torneos** | `GET /tournaments`, `GET /tournaments/{tournament}` | `tournaments.view` | `POST /tournaments`, `PUT/PATCH /tournaments/{tournament}`, `POST /tournaments/{tournament}/close` | `tournaments.manage` |
+| **Torneos** | `GET /tournaments`, `GET /tournaments/{tournament}` | `tournaments.view` | `POST /tournaments`, `PUT/PATCH /tournaments/{tournament}`, `POST /tournaments/{tournament}/close`, `POST /tournaments/{tournament}/publish`, `POST /tournaments/{tournament}/unpublish` | `tournaments.manage` |
 | **Mesas** | `GET /tournaments/{t}/playing-tables` | `tournaments.view` | `POST /tournaments/{t}/playing-tables`, `PUT/PATCH /tournaments/{t}/playing-tables/{table}`, `DELETE /tournaments/{t}/playing-tables/{table}` | `tournaments.manage` |
 | **Competencias** | `GET /tournaments/{t}/competitions`, `GET /competitions/{c}` | `competitions.view` | `POST /tournaments/{t}/competitions`, `PUT/PATCH /competitions/{c}` | `competitions.manage` |
 | **Posiciones** | `GET /competitions/{c}/standings`, `GET /competitions/{c}/final-standings`, `GET /groups/{g}/standings` | `standings.view` | — | — |

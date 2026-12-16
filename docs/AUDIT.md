@@ -82,6 +82,8 @@ El campo `description` de Spatie almacena el **código estable** (`AuditAction`)
 | `tournament.created` | Creación de torneo |
 | `tournament.updated` | Actualización de torneo |
 | `tournament.closed` | Cierre de torneo |
+| `tournament.published` | Publicación de torneo |
+| `tournament.unpublished` | Despublicación de torneo |
 | `competition.created` | Creación de competencia |
 | `competition.updated` | Actualización de competencia |
 | `player.created` | Creación de jugador |
@@ -405,6 +407,8 @@ Los intentos fallidos no deben auditarse.
   }
 }
 ```
+
+`tournament.published` y `tournament.unpublished` se registran solo cuando `published_at` cambia. `logName` es `tournaments` y el sujeto es el torneo. `old`/`new` contienen `published_at`. `summary` incluye `tournament_id`, `tournament_name` y `public_id`. Repetir publicar sobre un torneo ya publicado, o despublicar uno que no lo está, no agrega otra fila. El actor queda en `properties.actor.keycloak_id`. No se guardan tokens.
 
 ### Ejemplo: `game.result_corrected`
 

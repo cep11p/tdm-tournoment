@@ -7,6 +7,8 @@ enum AuditAction: string
     case TOURNAMENT_CREATED = 'tournament.created';
     case TOURNAMENT_UPDATED = 'tournament.updated';
     case TOURNAMENT_CLOSED = 'tournament.closed';
+    case TOURNAMENT_PUBLISHED = 'tournament.published';
+    case TOURNAMENT_UNPUBLISHED = 'tournament.unpublished';
     case TOURNAMENT_PLAYING_TABLE_FAILURE_REPORTED = 'tournament.playing_table_failure_reported';
     case TOURNAMENT_TABLE_ALLOCATION_PAUSED = 'tournament.table_allocation_paused';
     case TOURNAMENT_TABLE_ALLOCATION_RESUMED = 'tournament.table_allocation_resumed';
@@ -65,6 +67,8 @@ enum AuditAction: string
             self::TOURNAMENT_CREATED => 'Creación de torneo',
             self::TOURNAMENT_UPDATED => 'Actualización de torneo',
             self::TOURNAMENT_CLOSED => 'Cierre de torneo',
+            self::TOURNAMENT_PUBLISHED => 'Publicación de torneo',
+            self::TOURNAMENT_UNPUBLISHED => 'Despublicación de torneo',
             self::TOURNAMENT_PLAYING_TABLE_FAILURE_REPORTED => 'Falla de mesa',
             self::TOURNAMENT_TABLE_ALLOCATION_PAUSED => 'Pausa de asignación de mesas',
             self::TOURNAMENT_TABLE_ALLOCATION_RESUMED => 'Reanudación de asignación de mesas',
@@ -125,6 +129,8 @@ enum AuditAction: string
             self::TOURNAMENT_CREATED,
             self::TOURNAMENT_UPDATED,
             self::TOURNAMENT_CLOSED,
+            self::TOURNAMENT_PUBLISHED,
+            self::TOURNAMENT_UNPUBLISHED,
             self::TOURNAMENT_PLAYING_TABLE_FAILURE_REPORTED,
             self::TOURNAMENT_TABLE_ALLOCATION_PAUSED,
             self::TOURNAMENT_TABLE_ALLOCATION_RESUMED => 'Torneos',

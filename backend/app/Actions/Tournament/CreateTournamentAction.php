@@ -10,6 +10,7 @@ use App\Support\Audit\AuditChangeResolver;
 use App\Support\Audit\AuditContextBuilder;
 use App\Support\Audit\AuditLogger;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 final class CreateTournamentAction
 {
@@ -20,6 +21,7 @@ final class CreateTournamentAction
     public function __invoke(array $payload): Tournament
     {
         $payload['status'] ??= TournamentStatus::Draft;
+        $payload['public_id'] ??= (string) Str::uuid();
 
         return DB::transaction(function () use ($payload): Tournament {
             $tournament = Tournament::query()->create($payload);

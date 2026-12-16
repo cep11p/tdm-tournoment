@@ -2,6 +2,7 @@
 import {
   Cog6ToothIcon,
   EyeIcon,
+  GlobeAltIcon,
   PencilSquareIcon,
   PlusIcon,
   TableCellsIcon,
@@ -41,6 +42,10 @@ import {
   tournamentTablesContext,
   tournamentTablesSummary,
 } from '../utils/tournamentTablesSection'
+import {
+  publicationSummary,
+  runPublicationChange,
+} from '../utils/tournamentPublication'
 import TournamentService from '../services/TournamentService'
 import {
   getTournamentStatusBadgeClasses,
@@ -145,6 +150,78 @@ const tableModalMode = ref('create')
 const editingTable = ref(null)
 const tablesSectionOpen = ref(true)
 const tablesSectionContext = ref(null)
+const portalSectionOpen = ref(true)
+const portalSectionContext = ref(null)
+const publicationBusy = ref(false)
+const publicationMessage = ref('')
+const publicationError = ref('')
+const confirmingUnpublish = ref(false)
+
+const portalSummary = computed(() => publicationSummary(tournament.value))
+const isPublished = computed(() => Boolean(tournament.value?.published_at))
+
+const currentPortalContext = () => (isPublished.value ? 'published' : 'unpublished')
+
+const applyPortalSectionState = ({ preserveIfSameContext = false } = {}) => {
+  if (!tournament.value) {
+    return
+  }
+
+  const context = currentPortalContext()
+
+  if (preserveIfSameContext && portalSectionContext.value === context) {
+    return
+  }
+
+  portalSectionOpen.value = resolveSectionOpen({
+    stored: readSectionPreference('tournament', route.params.id, 'portal'),
+    context,
+    defaultOpen: true,
+  })
+  portalSectionContext.value = context
+}
+
+const togglePortalSection = () => {
+  portalSectionOpen.value = !portalSectionOpen.value
+  writeSectionPreference(
+    'tournament',
+    route.params.id,
+    'portal',
+    portalSectionOpen.value,
+    currentPortalContext(),
+  )
+}
+
+const changePublication = async ({ request, successMessage }) => {
+  publicationError.value = ''
+  const outcome = await runPublicationChange({
+    isBusy: () => publicationBusy.value,
+    setBusy: (value) => {
+      publicationBusy.value = value
+    },
+    request,
+    apply: (updated) => {
+      tournament.value = updated
+    },
+  })
+
+  if (outcome.ignored) {
+    return
+  }
+
+  if (!outcome.ok) {
+    publicationMessage.value = ''
+    publicationError.value = extractApiErrorMessage(
+      outcome.error,
+      'No se pudo actualizar la publicación del torneo.',
+    )
+    return
+  }
+
+  confirmingUnpublish.value = false
+  publicationMessage.value = successMessage
+  applyPortalSectionState({ preserveIfSameContext: true })
+}
 
 const tablesSummary = computed(() => tournamentTablesSummary(playingTables.value))
 
@@ -259,14 +336,18 @@ const loadPlayingTables = async () => {
 onMounted(async () => {
   await Promise.all([loadTournament(), loadCompetitions(), loadPlayingTables()])
   applyTablesSectionState()
+  applyPortalSectionState()
 })
 
 watch(
   () => route.params.id,
   async () => {
     tablesSectionContext.value = null
+    portalSectionContext.value = null
+    confirmingUnpublish.value = false
     await Promise.all([loadTournament(), loadCompetitions(), loadPlayingTables()])
     applyTablesSectionState()
+    applyPortalSectionState()
   },
 )
 
@@ -472,6 +553,17 @@ const handleDeleteTable = async (table) => {
       class="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-100"
     >
       {{ tableSuccessMessage }}
+    </p>
+
+    <p
+      v-if="publicationMessage"
+      class="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-100"
+    >
+      {{ publicationMessage }}
+    </p>
+
+    <p v-if="publicationError" class="text-sm text-red-600 dark:text-red-400" role="alert">
+      {{ publicationError }}
     </p>
 
     <p v-if="tableActionError" class="text-sm text-red-600 dark:text-red-400" role="alert">
@@ -752,6 +844,86 @@ const handleDeleteTable = async (table) => {
           </table>
         </div>
       </div>
+
+      <CollapsibleSection
+        title="Portal público"
+        :summary="portalSummary"
+        :expanded="portalSectionOpen"
+        panel-id="tournament-portal-panel"
+        @toggle="togglePortalSection"
+      >
+        <template #icon>
+          <GlobeAltIcon class="h-5 w-5 text-slate-600 dark:text-slate-300" aria-hidden="true" />
+        </template>
+
+        <div class="space-y-3 px-4 py-4">
+          <p class="text-sm text-slate-600 dark:text-slate-400">
+            Publicar prepara el torneo para el portal. En esta etapa no hay consulta pública ni códigos QR.
+          </p>
+
+          <p class="text-sm text-slate-900 dark:text-slate-100" data-testid="portal-publication-status">
+            <span
+              class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium"
+              :class="isPublished
+                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
+                : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'"
+            >
+              {{ portalSummary }}
+            </span>
+            <span v-if="isPublished" class="ml-2 text-slate-600 dark:text-slate-400">
+              Publicado el {{ formatClosedAt(tournament.published_at) }}
+            </span>
+          </p>
+
+          <div v-if="canManageTournaments" class="flex flex-wrap gap-2">
+            <button
+              v-if="!isPublished"
+              type="button"
+              class="rounded-md bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-70 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+              :disabled="publicationBusy"
+              @click="changePublication({
+                request: () => TournamentService.publish(route.params.id),
+                successMessage: 'Torneo publicado. El portal público todavía no está disponible.',
+              })"
+            >
+              {{ publicationBusy ? 'Publicando...' : 'Publicar torneo' }}
+            </button>
+
+            <template v-else>
+              <button
+                v-if="!confirmingUnpublish"
+                type="button"
+                class="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-70 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                :disabled="publicationBusy"
+                @click="confirmingUnpublish = true"
+              >
+                Despublicar torneo
+              </button>
+              <template v-else>
+                <button
+                  type="button"
+                  class="rounded-md bg-amber-700 px-3 py-2 text-sm font-medium text-white hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-70 dark:bg-amber-600 dark:hover:bg-amber-500"
+                  :disabled="publicationBusy"
+                  @click="changePublication({
+                    request: () => TournamentService.unpublish(route.params.id),
+                    successMessage: 'Torneo despublicado. El identificador público se conserva.',
+                  })"
+                >
+                  {{ publicationBusy ? 'Despublicando...' : 'Confirmar despublicación' }}
+                </button>
+                <button
+                  type="button"
+                  class="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-70 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  :disabled="publicationBusy"
+                  @click="confirmingUnpublish = false"
+                >
+                  Cancelar
+                </button>
+              </template>
+            </template>
+          </div>
+        </div>
+      </CollapsibleSection>
 
       <CollapsibleSection
         title="Mesas del torneo"

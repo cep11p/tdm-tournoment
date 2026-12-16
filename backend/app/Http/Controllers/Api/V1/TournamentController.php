@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Tournament\CloseTournamentAction;
 use App\Actions\Tournament\CreateTournamentAction;
+use App\Actions\Tournament\PublishTournamentAction;
+use App\Actions\Tournament\UnpublishTournamentAction;
 use App\Actions\Tournament\UpdateTournamentAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tournament\StoreTournamentRequest;
@@ -57,6 +59,24 @@ class TournamentController extends Controller
     ): TournamentResource {
         return new TournamentResource(
             $closeTournament($tournament)
+        );
+    }
+
+    public function publish(
+        Tournament $tournament,
+        PublishTournamentAction $publishTournament,
+    ): TournamentResource {
+        return new TournamentResource(
+            $publishTournament($tournament)
+        );
+    }
+
+    public function unpublish(
+        Tournament $tournament,
+        UnpublishTournamentAction $unpublishTournament,
+    ): TournamentResource {
+        return new TournamentResource(
+            $unpublishTournament($tournament)
         );
     }
 }

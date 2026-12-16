@@ -13,6 +13,8 @@ const AUDIT_ACTIONS = [
   { value: '', label: 'Todas las acciones' },
   { value: 'tournament.created', label: 'Creación de torneo' },
   { value: 'tournament.updated', label: 'Actualización de torneo' },
+  { value: 'tournament.published', label: 'Publicación de torneo' },
+  { value: 'tournament.unpublished', label: 'Despublicación de torneo' },
   { value: 'tournament.playing_table_failure_reported', label: 'Falla de mesa' },
   { value: 'tournament.table_allocation_paused', label: 'Pausa de asignación de mesas' },
   { value: 'tournament.table_allocation_resumed', label: 'Reanudación de asignación de mesas' },

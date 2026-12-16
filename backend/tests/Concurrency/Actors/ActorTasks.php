@@ -22,6 +22,10 @@ final class ActorTasks
         'set-lineup' => SetTeamTieLineupTask::class,
         'pause' => PauseAllocationTask::class,
         'resume' => ResumeAllocationTask::class,
+        'publish-tournament' => PublishTournamentTask::class,
+        'unpublish-tournament' => UnpublishTournamentTask::class,
+        'rename-tournament' => RenameTournamentTask::class,
+        'close-tournament' => CloseTournamentTask::class,
     ];
 
     public static function resolve(string $name): ActorTask

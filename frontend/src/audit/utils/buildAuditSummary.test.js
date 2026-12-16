@@ -207,4 +207,21 @@ describe('resúmenes de asignación de mesas', () => {
       'Asignación de mesas reanudada · 2 mesas asignadas',
     )
   })
+
+  it('resume la publicación del torneo', () => {
+    assert.equal(
+      buildAuditSummary({
+        action: 'tournament.published',
+        summary: { tournament_name: 'Apertura' },
+      }),
+      'Torneo "Apertura" publicado',
+    )
+    assert.equal(
+      buildAuditSummary({
+        action: 'tournament.unpublished',
+        summary: { tournament_name: 'Apertura' },
+      }),
+      'Torneo "Apertura" despublicado',
+    )
+  })
 })

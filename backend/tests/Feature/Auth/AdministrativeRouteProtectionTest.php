@@ -104,6 +104,8 @@ class AdministrativeRouteProtectionTest extends TestCase
             'audit-logs.index' => 'permission:audit.view',
             'audit-logs.show' => 'permission:audit.view',
             'rating-systems.index' => 'permission:ratings.manage',
+            'tournaments.publish' => 'permission:tournaments.manage',
+            'tournaments.unpublish' => 'permission:tournaments.manage',
             'tournaments.table-allocation.show' => 'permission:groups.manage',
             'groups.table-status.show' => 'permission:groups.manage',
         ];
