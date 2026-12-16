@@ -265,19 +265,22 @@ class AdministrativeRouteProtectionTest extends TestCase
     public function test_public_tournament_route_is_anonymous_read_only_and_throttled(): void
     {
         $this->app->make(Kernel::class);
-        $route = Route::getRoutes()->getByName('public.tournaments.show');
 
-        $this->assertNotNull($route);
-        $this->assertSame(['GET', 'HEAD'], $route->methods());
-        $this->assertTrue($this->isReservedPublicRoute($route->uri()));
+        foreach (['public.tournaments.show', 'public.tournaments.competitions'] as $name) {
+            $route = Route::getRoutes()->getByName($name);
 
-        $middleware = implode("\n", $this->app->make('router')->gatherRouteMiddleware($route));
+            $this->assertNotNull($route);
+            $this->assertSame(['GET', 'HEAD'], $route->methods());
+            $this->assertTrue($this->isReservedPublicRoute($route->uri()));
 
-        $this->assertStringNotContainsString('auth.keycloak', $middleware);
-        $this->assertStringNotContainsString(AuthenticateKeycloak::class, $middleware);
-        $this->assertTrue(
-            str_contains($middleware, 'throttle:120,1') || str_contains($middleware, 'ThrottleRequests:120,1'),
-        );
+            $middleware = implode("\n", $this->app->make('router')->gatherRouteMiddleware($route));
+
+            $this->assertStringNotContainsString('auth.keycloak', $middleware);
+            $this->assertStringNotContainsString(AuthenticateKeycloak::class, $middleware);
+            $this->assertTrue(
+                str_contains($middleware, 'throttle:120,1') || str_contains($middleware, 'ThrottleRequests:120,1'),
+            );
+        }
     }
 
     private function isAdministrativeApiRoute(string $uri): bool

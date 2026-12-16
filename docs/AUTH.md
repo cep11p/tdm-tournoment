@@ -9,7 +9,8 @@ La API administrativa actual vive bajo `/api/v1` y exige autenticación. La aute
 | Superficie | Acceso |
 |------------|--------|
 | `/api/v1/...` | API administrativa autenticada |
-| `/api/v1/public/tournaments/{publicId}` | Lectura anónima de la información general de un torneo publicado. El resto de `/api/v1/public/...` sigue sin endpoints |
+| `/api/v1/public/tournaments/{publicId}` | Lectura anónima de la información general de un torneo publicado |
+| `/api/v1/public/tournaments/{publicId}/competitions` | Lectura anónima del resumen de competencias singles y dobles de un torneo publicado. El resto de `/api/v1/public/...` sigue sin endpoints |
 | `GET /up` | Health check sin autenticación |
 | Rutas web de infraestructura | Fuera de la política de la API administrativa |
 
@@ -243,7 +244,7 @@ Los permisos **no reemplazan** los Domain Guards ni viceversa.
 
 **La API administrativa no posee lecturas ni escrituras anónimas** bajo `/api/v1`. Las lecturas exigen `auth.keycloak` y el permiso de lectura correspondiente, salvo rankings y `/me`, que exigen solo autenticación. Las mutaciones exigen `auth.keycloak` y el permiso de escritura vigente.
 
-Excepciones deliberadas fuera de esa política: `GET /up`, las rutas web de infraestructura y `GET /api/v1/public/tournaments/{publicId}`. Esa lectura no usa `auth.keycloak`, no acepta escrituras y responde 404 con el mismo mensaje si el UUID no existe, es inválido o el torneo no está publicado. Un token administrativo no omite ese control. Publicar no abre el resto de la API. El prefijo público está delimitado: `api/v1/publicity` sigue siendo administrativo. El límite inicial es `throttle:120,1` por IP. Hay que reevaluarlo en PUB-008, cuando varios participantes puedan compartir la misma red. La respuesta, incluida la 404, envía `Cache-Control: no-store, private`: un navegador o un intermediario no reutiliza un torneo ya despublicado. No hay caché de aplicación. Una pantalla que permanece abierta sigue mostrando la última consulta hasta que se vuelve a pedir.
+Excepciones deliberadas fuera de esa política: `GET /up`, las rutas web de infraestructura, `GET /api/v1/public/tournaments/{publicId}` y `GET /api/v1/public/tournaments/{publicId}/competitions`. Esas lecturas no usan `auth.keycloak`, no aceptan escrituras y responden 404 con el mismo mensaje si el UUID no existe, es inválido o el torneo no está publicado. Un token administrativo no omite ese control. El listado de competencias no incluye equipos ni nombres de participantes. Publicar no abre el resto de la API. El prefijo público está delimitado: `api/v1/publicity` sigue siendo administrativo. El límite inicial es `throttle:120,1` por IP. Hay que reevaluarlo en PUB-008, cuando varios participantes puedan compartir la misma red. La respuesta, incluida la 404, envía `Cache-Control: no-store, private`: un navegador o un intermediario no reutiliza un torneo ya despublicado. No hay caché de aplicación. Una pantalla que permanece abierta sigue mostrando la última consulta hasta que se vuelve a pedir.
 
 | Área | Lecturas autenticadas | Permiso de lectura | Mutaciones protegidas | Permiso de escritura |
 | ---- | --------------------- | ------------------ | --------------------- | -------------------- |

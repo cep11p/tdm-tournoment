@@ -30,8 +30,12 @@ class PublicTournamentAccessTest extends TestCase
             ->assertJsonPath('data.location', 'Club Central')
             ->assertJsonPath('data.start_date', '2026-08-01')
             ->assertJsonPath('data.end_date', '2026-08-03')
-            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.status.code', 'draft')
+            ->assertJsonPath('data.status.label', 'Próximamente')
             ->assertJsonPath('data.id', null);
+
+        $this->assertSame(['code', 'label'], array_keys($this->getJson($this->publicUrl($tournament))->json('data.status')));
+        $this->assertStringNotContainsString('Borrador', $this->getJson($this->publicUrl($tournament))->getContent());
     }
 
     public function test_published_in_progress_and_finished_tournaments_stay_readable(): void
@@ -39,8 +43,14 @@ class PublicTournamentAccessTest extends TestCase
         $inProgress = $this->publish($this->tournament('En juego', TournamentStatus::InProgress));
         $finished = $this->publish($this->tournament('Cerrado', TournamentStatus::Finished));
 
-        $this->getJson($this->publicUrl($inProgress))->assertOk()->assertJsonPath('data.status', 'in_progress');
-        $this->getJson($this->publicUrl($finished))->assertOk()->assertJsonPath('data.status', 'finished');
+        $this->getJson($this->publicUrl($inProgress))
+            ->assertOk()
+            ->assertJsonPath('data.status.code', 'in_progress')
+            ->assertJsonPath('data.status.label', 'En curso');
+        $this->getJson($this->publicUrl($finished))
+            ->assertOk()
+            ->assertJsonPath('data.status.code', 'finished')
+            ->assertJsonPath('data.status.label', 'Finalizado');
     }
 
     public function test_public_payload_exposes_only_the_allowed_attributes(): void
