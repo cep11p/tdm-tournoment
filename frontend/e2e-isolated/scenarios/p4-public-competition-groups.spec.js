@@ -416,6 +416,8 @@ test('P4: grupos públicos de una competencia', async ({ page, browser }) => {
   await expect(visitor.getByRole('heading', { level: 1, name: SINGLES })).toBeVisible()
   await expect(visitor.getByRole('heading', { name: 'Reglas de juego' })).toBeVisible()
   await expect(visitor.getByRole('tab', { name: 'Resumen' })).toHaveAttribute('aria-selected', 'true')
+  await expect(visitor.getByRole('heading', { name: 'Posiciones' })).toHaveCount(0)
+  await expect(visitor.getByRole('heading', { name: 'Partidos' })).toHaveCount(0)
   await expect(visitor.getByText(ZONE)).toHaveCount(0)
   await expect(visitor.getByText(ANA)).toHaveCount(0)
   expect(callsFor(singlesId)).toBe(0)
@@ -438,7 +440,7 @@ test('P4: grupos públicos de una competencia', async ({ page, browser }) => {
   await expect(visitor.getByText(DIEGO).first()).toBeVisible()
   await expect(visitor.getByText('Descalificado', { exact: true }).first()).toBeVisible()
   await expect(visitor.getByText('Activo', { exact: true })).toHaveCount(0)
-  await expect(visitor.getByText('Posición', { exact: true })).toHaveCount(0)
+  await expect(visitor.getByRole('heading', { level: 3, name: 'Posiciones' })).toBeVisible()
   await expect(visitor.getByRole('combobox', { name: 'Grupo' })).toBeVisible()
   expect(callsFor(singlesId)).toBe(1)
 
@@ -453,6 +455,8 @@ test('P4: grupos públicos de una competencia', async ({ page, browser }) => {
   await visitor.keyboard.press('Enter')
   await expect(visitor).not.toHaveURL(/section=/)
   await expect(visitor.getByRole('heading', { name: 'Reglas de juego' })).toBeVisible()
+  await expect(visitor.getByRole('heading', { name: 'Posiciones' })).toHaveCount(0)
+  await expect(visitor.getByRole('heading', { name: 'Partidos' })).toHaveCount(0)
   await expect(visitor.getByText(ANA)).toHaveCount(0)
   expect(groupRequests.length).toBe(marked)
 

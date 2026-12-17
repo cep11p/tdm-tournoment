@@ -422,7 +422,7 @@ La consulta del agregado ocurre al abrir Grupos, no en el resumen. El resultado 
 
 Abrir o cerrar la sección agrega una entrada al historial. Cambiar de grupo reemplaza la entrada actual. Un valor inválido de `section` vuelve al resumen. `group` sin `section=groups` se elimina. Un id inválido, con ceros a la izquierda o que ya no existe —por ejemplo, después de regenerar— se resuelve al primer grupo del orden recibido en la siguiente carga. Si no hay grupos, la URL conserva `section=groups` y no lleva `group`. La pantalla no se actualiza sola cuando los grupos se regeneran.
 
-De cada grupo muestra el nombre, la cantidad de `participants`, la cantidad de `games` y `standings.qualified_per_group`. No recalcula cupos ni afirma quién clasificó. El participante activo no lleva etiqueta. Retirado y descalificado muestran `status.label`. El nombre es `display_name`. Con dos o más grupos, la elección es un `select` con los nombres y el orden recibidos. Debajo van los partidos de ese grupo. Las posiciones siguen sin renderizarse.
+De cada grupo muestra el nombre, la cantidad de `participants`, la cantidad de `games` y `standings.qualified_per_group`. No recalcula cupos. El participante activo no lleva etiqueta. Retirado y descalificado muestran `status.label`. El nombre es `display_name`. Con dos o más grupos, la elección es un `select` con los nombres y el orden recibidos. Debajo van las posiciones y, después, los partidos de ese grupo. Cambiar de grupo reutiliza el agregado ya cargado.
 
 #### Fixture público del grupo
 
@@ -433,6 +433,18 @@ El marcador visual cuenta los sets recibidos: suma el set al lado con mayor punt
 `best_of` y `sets_to_win` del partido son la regla visible, por ejemplo «Mejor de 3 sets · Gana con 2 sets». Si todos los partidos del grupo tienen la misma pareja de valores válidos, la línea aparece una vez bajo Partidos. Si difieren, o alguno no tiene snapshot válido, no se afirma una regla común: cada tarjeta muestra solo lo que tiene. No se usa el formato de la competencia como reemplazo.
 
 Los lados se leen en `participants` por `entry_id`. Un id ausente o un lado nulo se muestra como «—», sin tratarlo como BYE. El orden de los lados no se invierte. Retirado y descalificado pueden verse en la tarjeta y no cambian el resultado. Si `games` está vacío, el texto es «Todavía no hay partidos para consultar.» Eso no es el grupo sin participantes. El portal no ofrece generar partidos.
+
+#### Posiciones públicas del grupo
+
+Las posiciones salen de `standings.rows` en el orden recibido. No se reordenan ni se recalculan desde `games`. La posición publicada se muestra tal cual; si no es un entero positivo, se ve «—» y no se reemplaza por cero ni por el índice de la fila. PJ, PG y PP son `played`, `won` y `lost`. Un cero se muestra. Un valor ausente se muestra como «—». No se publican sets, puntos ni diferencias.
+
+El nombre de cada fila se lee en `participants` por `entry_id`. En dobles es el nombre público de la pareja. Una referencia ausente se muestra como «—». `qualified_per_group` sigue siendo solo el cupo del encabezado: no dibuja una línea de corte ni decide quién clasificó. `eligible_for_qualification` tampoco se usa como equivalente de `qualified`.
+
+`qualification` es la etiqueta de la fila: `pending` («Por definir»), `qualifying_zone` («Zona de clasificación»), `pending_tiebreak` («Desempate pendiente»), `qualified` («Clasificado») y `not_qualified` («No clasificado»). `ineligible` muestra Retirado o Descalificado, el estado del participante, y no agrega otra etiqueta. Si ese estado no se puede resolver, el texto es «No elegible». Un código desconocido no genera una clasificación. La etiqueta va bajo el nombre. El color acompaña al texto.
+
+`provisional: true` muestra «Tabla provisoria.» aunque algunas filas ya tengan otro estado. `provisional: false` no se presenta como posiciones definitivas. `pending_tiebreak: true` muestra «Hay un desempate pendiente.» Puede convivir con la tabla provisoria, con filas clasificadas o no clasificadas, y con «Clasificación definida.» Ese último texto aparece solo cuando hay al menos una fila y todas son `qualified`, `not_qualified` o `ineligible`. Resume esos códigos; no calcula el corte ni afirma que el orden esté cerrado. Si la tabla no es provisoria y queda algún estado fuera de ese conjunto que el aviso de desempate no cubre, el texto es «La clasificación todavía no está definida.» No se muestran motivos, notas ni acciones de desempate.
+
+Un grupo sin participantes conserva «Este grupo no tiene participantes.» y no agrega una tabla vacía. Si hay participantes y `rows` está vacío, el texto es «Todavía no hay posiciones para consultar.» No se arman filas desde `participants`. Un clasificado con PJ 0, un único integrante en «Por definir» o un grupo entero `ineligible` se muestran como llegan.
 
 #### Pendientes de la consulta pública
 
