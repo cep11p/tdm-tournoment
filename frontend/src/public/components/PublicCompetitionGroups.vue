@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { ExclamationTriangleIcon, InformationCircleIcon, SignalSlashIcon } from '@heroicons/vue/24/outline'
 
+import PublicGroupGames from './PublicGroupGames.vue'
 import {
   groupHeadline,
   groupQualificationLabel,
@@ -160,5 +161,6 @@ const chooseGroup = (event) => {
         </span>
       </li>
     </ul>
+    <PublicGroupGames :group="selected" />
   </section>
 </template>

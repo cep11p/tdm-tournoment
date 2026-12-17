@@ -422,7 +422,17 @@ La consulta del agregado ocurre al abrir Grupos, no en el resumen. El resultado 
 
 Abrir o cerrar la sección agrega una entrada al historial. Cambiar de grupo reemplaza la entrada actual. Un valor inválido de `section` vuelve al resumen. `group` sin `section=groups` se elimina. Un id inválido, con ceros a la izquierda o que ya no existe —por ejemplo, después de regenerar— se resuelve al primer grupo del orden recibido en la siguiente carga. Si no hay grupos, la URL conserva `section=groups` y no lleva `group`. La pantalla no se actualiza sola cuando los grupos se regeneran.
 
-De cada grupo muestra el nombre, la cantidad de `participants`, la cantidad de `games` y `standings.qualified_per_group`. No recalcula cupos ni afirma quién clasificó. El participante activo no lleva etiqueta. Retirado y descalificado muestran `status.label`. El nombre es `display_name`. Con dos o más grupos, la elección es un `select` con los nombres y el orden recibidos. El agregado completo permanece en memoria para etapas posteriores; esta pantalla no renderiza fixture, marcadores ni posiciones.
+De cada grupo muestra el nombre, la cantidad de `participants`, la cantidad de `games` y `standings.qualified_per_group`. No recalcula cupos ni afirma quién clasificó. El participante activo no lleva etiqueta. Retirado y descalificado muestran `status.label`. El nombre es `display_name`. Con dos o más grupos, la elección es un `select` con los nombres y el orden recibidos. Debajo van los partidos de ese grupo. Las posiciones siguen sin renderizarse.
+
+#### Fixture público del grupo
+
+Los partidos salen del `games` ya cargado. Cambiar de grupo, o recorrer sus partidos, no hace otra solicitud. El orden recibido se conserva. Los partidos consecutivos con el mismo `round` forman un bloque. Un entero positivo se titula «Ronda N». `round` nulo se titula «Sin ronda asignada» y no se convierte en cero. «Partido N» solo aparece cuando `match` es un entero positivo. No se reordena por estado ni se dejan huecos para igualar rondas.
+
+El marcador visual cuenta los sets recibidos: suma el set al lado con mayor puntaje. Un set con puntajes iguales no suma y sus puntos siguen visibles. No se completan sets faltantes ni se muestra 0-0 si no hay sets. El primer número de cada set es `entry1_score` y el segundo `entry2_score`. El ganador deportivo es `winner_entry_id`. Si el partido está finalizado y ese id está entre los participantes, se indica «Ganó» junto a ese nombre. Un finalizado sin sets dice «Sin sets registrados» y no inventa un marcador. Si los sets no coinciden con el ganador, se muestran los dos datos tal como llegaron. No se publica el motivo de una baja ni un walkover.
+
+`best_of` y `sets_to_win` del partido son la regla visible, por ejemplo «Mejor de 3 sets · Gana con 2 sets». Si todos los partidos del grupo tienen la misma pareja de valores válidos, la línea aparece una vez bajo Partidos. Si difieren, o alguno no tiene snapshot válido, no se afirma una regla común: cada tarjeta muestra solo lo que tiene. No se usa el formato de la competencia como reemplazo.
+
+Los lados se leen en `participants` por `entry_id`. Un id ausente o un lado nulo se muestra como «—», sin tratarlo como BYE. El orden de los lados no se invierte. Retirado y descalificado pueden verse en la tarjeta y no cambian el resultado. Si `games` está vacío, el texto es «Todavía no hay partidos para consultar.» Eso no es el grupo sin participantes. El portal no ofrece generar partidos.
 
 #### Pendientes de la consulta pública
 
