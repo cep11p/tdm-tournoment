@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Api\V1;
 use App\Actions\Tournament\ListPublicTournamentCompetitionGroupsAction;
 use App\Actions\Tournament\ListPublicTournamentCompetitionsAction;
 use App\Actions\Tournament\ShowPublicTournamentAction;
+use App\Actions\Tournament\ShowPublicTournamentBracketAction;
 use App\Actions\Tournament\ShowPublicTournamentCompetitionAction;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\Competition\PublicBracketResource;
 use App\Http\Resources\Competition\PublicCompetitionDetailResource;
 use App\Http\Resources\Competition\PublicCompetitionGroupResource;
 use App\Http\Resources\Competition\PublicCompetitionSummaryResource;
@@ -68,6 +70,22 @@ class PublicTournamentController extends Controller
         }
 
         return PublicCompetitionGroupResource::collection($groups)
+            ->response()
+            ->header('Cache-Control', 'no-store, private');
+    }
+
+    public function bracket(
+        string $publicId,
+        string $competitionId,
+        ShowPublicTournamentBracketAction $show,
+    ): JsonResponse {
+        try {
+            $payload = $show($publicId, $competitionId);
+        } catch (NotFoundHttpException $exception) {
+            return $this->unavailable($exception);
+        }
+
+        return (new PublicBracketResource($payload))
             ->response()
             ->header('Cache-Control', 'no-store, private');
     }

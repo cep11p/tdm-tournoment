@@ -56,6 +56,8 @@ Route::prefix(config('api.version_prefix', 'v1'))
                 ->name('public.tournaments.competitions.show');
             Route::get('public/tournaments/{publicId}/competitions/{competitionId}/groups', [PublicTournamentController::class, 'groups'])
                 ->name('public.tournaments.competitions.groups');
+            Route::get('public/tournaments/{publicId}/competitions/{competitionId}/bracket', [PublicTournamentController::class, 'bracket'])
+                ->name('public.tournaments.competitions.bracket');
         });
 
         Route::middleware('auth.keycloak')
