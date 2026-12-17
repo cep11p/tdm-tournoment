@@ -16,6 +16,51 @@ function positiveInteger(value) {
   return Number.isInteger(number) && number > 0 ? number : null
 }
 
+export function standingsCoverParticipants(group) {
+  const participants = Array.isArray(group?.participants) ? group.participants : []
+  const rows = Array.isArray(group?.standings?.rows) ? group.standings.rows : []
+
+  if (participants.length === 0 || rows.length === 0) {
+    return false
+  }
+
+  const participantIds = []
+
+  for (const participant of participants) {
+    const key = positiveInteger(participant?.entry_id)
+
+    if (!key) {
+      return false
+    }
+
+    participantIds.push(key)
+  }
+
+  const rowIds = []
+
+  for (const row of rows) {
+    const key = positiveInteger(row?.entry_id)
+
+    if (!key) {
+      return false
+    }
+
+    rowIds.push(key)
+  }
+
+  if (new Set(participantIds).size !== participantIds.length || new Set(rowIds).size !== rowIds.length) {
+    return false
+  }
+
+  if (participantIds.length !== rowIds.length) {
+    return false
+  }
+
+  const covered = new Set(rowIds)
+
+  return participantIds.every((id) => covered.has(id))
+}
+
 function participantIndex(participants) {
   const index = new Map()
 

@@ -27,8 +27,8 @@ const DIEGO = 'Diego Suárez'
 const NORA = 'Nora Sola'
 const PAIR_ONE = 'Valentina Fernández del Valle / Martina Alonso de los Ríos'
 const PAIR_TWO = 'Sofía Benítez / Lucía Castro'
-const RULES_3 = 'Mejor de 3 sets · Gana con 2 sets'
-const RULES_7 = 'Mejor de 7 sets · Gana con 4 sets'
+const RULES_3 = 'Mejor de 3 sets'
+const RULES_7 = 'Mejor de 7 sets'
 const GROUPS_ROUTE = /\/api\/v1\/public\/tournaments\/[^/]+\/competitions\/\d+\/groups(?:\?|$)/
 
 const VIEWPORTS = [
@@ -489,7 +489,8 @@ test('P5: fixture y resultados públicos de un grupo', async ({ page, browser })
 
   await visitor.setViewportSize({ width: 390, height: 844 })
   await visitor.goto(`${singlesPath}?section=groups&group=${zoneId}`)
-  await expect(visitor.getByRole('heading', { level: 2, name: ZONE })).toBeVisible()
+  await expect(visitor.getByRole('heading', { level: 2, name: 'Fase de grupos' })).toBeVisible()
+  await expect(visitor.getByRole('combobox', { name: 'Grupo' })).toHaveValue(String(zoneId))
   await expect(visitor.getByRole('heading', { level: 3, name: 'Partidos' })).toBeVisible()
   const roundHeadings = await visitor.getByRole('heading', { level: 4 }).allTextContents()
   const roundNumbers = roundHeadings.map((label) => Number(/^Ronda (\d+)$/.exec(label)?.[1]))
@@ -507,8 +508,8 @@ test('P5: fixture y resultados públicos de un grupo', async ({ page, browser })
   await expect(visitor.getByText('3-0')).toHaveCount(0)
   await expect(visitor.getByText('walkover')).toHaveCount(0)
   await expect(visitor.getByRole('heading', { level: 3, name: 'Posiciones' })).toBeVisible()
-  await expect(visitor.getByText(BETO).first()).toBeVisible()
-  await expect(visitor.getByText('Retirado', { exact: true }).first()).toBeVisible()
+  await expect(visitor.getByRole('table', { name: 'Posiciones' }).getByText(BETO)).toBeVisible()
+  await expect(visitor.getByRole('table', { name: 'Posiciones' }).getByText('Retirado', { exact: true })).toBeVisible()
 
   for (const points of [...finishedPoints, livePoints, mismatchPoints]) {
     await expect(visitor.getByText(points, { exact: true }).first()).toBeVisible()
@@ -540,10 +541,11 @@ test('P5: fixture y resultados públicos de un grupo', async ({ page, browser })
   expect(callsFor(singlesId)).toBe(1)
   const marked = groupRequests.length
   await visitor.getByRole('combobox', { name: 'Grupo' }).selectOption({ label: EMPTY_GROUP })
-  await expect(visitor.getByRole('heading', { level: 2, name: EMPTY_GROUP })).toBeVisible()
+  await expect(visitor.getByRole('heading', { level: 2, name: 'Fase de grupos' })).toBeVisible()
+  await expect(visitor.getByRole('combobox', { name: 'Grupo' })).toHaveValue(String(emptyGroupId))
   await expect(visitor.getByText('Todavía no hay partidos para consultar.')).toBeVisible()
   await expect(visitor.getByText('Este grupo no tiene participantes.')).toHaveCount(0)
-  await expect(visitor.getByRole('region', { name: EMPTY_GROUP }).getByRole('list').getByText(NORA)).toBeVisible()
+  await expect(visitor.getByRole('table', { name: 'Posiciones' }).getByText(NORA)).toBeVisible()
   expect(groupRequests.length).toBe(marked)
 
   await visitor.getByRole('combobox', { name: 'Grupo' }).selectOption({ label: ZONE })
@@ -584,8 +586,8 @@ test('P5: fixture y resultados públicos de un grupo', async ({ page, browser })
 
   await visitor.setViewportSize({ width: 390, height: 844 })
   await visitor.goto(`/p/${publicId}/competitions/${doublesId}?section=groups`)
-  await expect(visitor.getByText(PAIR_ONE).first()).toBeVisible()
-  await expect(visitor.getByText(PAIR_TWO).first()).toBeVisible()
+  await expect(visitor.getByRole('table', { name: 'Posiciones' }).getByText(PAIR_ONE)).toBeVisible()
+  await expect(visitor.getByRole('table', { name: 'Posiciones' }).getByText(PAIR_TWO)).toBeVisible()
   await expect(visitor.getByText('11-9', { exact: true })).toBeVisible()
   await expect(visitor.getByText('18-16', { exact: true })).toBeVisible()
   await expect(visitor.getByText('Ganó', { exact: true })).toHaveCount(1)
@@ -620,7 +622,8 @@ test('P5: fixture y resultados públicos de un grupo', async ({ page, browser })
 
   await visitor.setViewportSize({ width: 390, height: 844 })
   await visitor.goto(`${singlesPath}?section=groups&group=${zoneId}`)
-  await expect(visitor.getByRole('heading', { level: 2, name: ZONE })).toBeVisible()
+  await expect(visitor.getByRole('heading', { level: 2, name: 'Fase de grupos' })).toBeVisible()
+  await expect(visitor.getByRole('combobox', { name: 'Grupo' })).toHaveValue(String(zoneId))
   const beforeMock = groupRequests.length
 
   await visitor.route(GROUPS_ROUTE, async (route) => {
@@ -692,7 +695,7 @@ test('P5: fixture y resultados públicos de un grupo', async ({ page, browser })
   await expect(visitor.getByText('Ganó', { exact: true })).toHaveCount(0)
   await expect(visitor.getByText('Sin sets registrados')).toHaveCount(0)
   await expect(visitor.getByText('0-0')).toHaveCount(0)
-  await expect(visitor.getByText('Mejor de 5 sets · Gana con 3 sets')).toBeVisible()
+  await expect(visitor.getByText('Mejor de 5 sets', { exact: true })).toBeVisible()
   await expect(visitor.getByText(RULES_7)).toBeVisible()
   await expect(visitor.getByText(RULES_3)).toHaveCount(0)
 

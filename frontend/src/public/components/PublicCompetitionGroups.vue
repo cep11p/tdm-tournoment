@@ -12,6 +12,7 @@ import {
   showsGroupSelector,
   visibleParticipantName,
 } from '../utils/publicCompetitionDisplay'
+import { presentPublicGroupStandings, standingsCoverParticipants } from '../utils/publicGroupStandings.js'
 
 const props = defineProps({
   competitionType: {
@@ -40,6 +41,7 @@ const emit = defineEmits(['select', 'retry'])
 
 const selected = computed(() => selectedPublicGroup(props.groups, props.selectedGroupId))
 const showSelector = computed(() => showsGroupSelector(props.groups))
+const heading = computed(() => (showSelector.value ? 'Fase de grupos' : selected.value?.name || ''))
 const headline = computed(() => groupHeadline(selected.value, props.competitionType))
 const qualification = computed(() => groupQualificationLabel(selected.value?.standings?.qualified_per_group))
 const participants = computed(() => {
@@ -51,6 +53,8 @@ const participants = computed(() => {
     badge: publicParticipantBadge(participant.status),
   }))
 })
+const standingsVisible = computed(() => presentPublicGroupStandings(selected.value).visible)
+const showParticipantList = computed(() => participants.value.length > 0 && !standingsCoverParticipants(selected.value))
 const isRateLimit = computed(() => props.errorKind === 'rate_limit')
 const isFailure = computed(() => props.errorKind === 'network' || props.errorKind === 'malformed')
 
@@ -117,52 +121,53 @@ const chooseGroup = (event) => {
     <p class="mt-1 text-sm leading-5 text-slate-600 dark:text-slate-400">Todavía no hay grupos para consultar.</p>
   </div>
 
-  <section
-    v-else-if="selected"
-    aria-labelledby="public-group-heading"
-    class="min-w-0 rounded-lg border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900"
-  >
-    <h2 id="public-group-heading" class="break-words text-lg font-semibold leading-snug text-slate-900 dark:text-slate-100">
-      {{ selected.name }}
-    </h2>
-    <select
-      v-if="showSelector"
-      class="mt-3 block w-full min-h-11 rounded-md border border-slate-300 bg-white px-3 text-base text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus-visible:ring-sky-300"
-      aria-label="Grupo"
-      :value="String(selected.id)"
-      @change="chooseGroup"
-    >
-      <option v-for="group in groups" :key="group.id" :value="String(group.id)">
-        {{ group.name }}
-      </option>
-    </select>
-    <p class="mt-3 break-words text-sm font-medium text-slate-700 dark:text-slate-200">{{ headline }}</p>
-    <p v-if="qualification" class="mt-1 break-words text-sm text-slate-600 dark:text-slate-400">{{ qualification }}</p>
-    <p
-      v-if="participants.length === 0"
-      class="mt-3 text-sm leading-5 text-slate-600 dark:text-slate-400"
-    >
-      Este grupo no tiene participantes.
-    </p>
-    <ul v-else class="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
-      <li
-        v-for="participant in participants"
-        :key="participant.entryId"
-        class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2 first:pt-0 last:pb-0"
+  <section v-else-if="selected" aria-labelledby="public-group-heading" class="min-w-0 space-y-3">
+    <div class="rounded-lg border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+      <h2 id="public-group-heading" class="break-words text-lg font-semibold leading-snug text-slate-900 dark:text-slate-100">
+        {{ heading }}
+      </h2>
+      <select
+        v-if="showSelector"
+        class="mt-3 block w-full min-h-11 rounded-md border border-slate-300 bg-white px-3 text-base text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus-visible:ring-sky-300"
+        aria-label="Grupo"
+        :title="selected.name"
+        :value="String(selected.id)"
+        @change="chooseGroup"
       >
-        <span class="min-w-0 break-words text-sm font-medium text-slate-900 dark:text-slate-100">
-          {{ participant.name }}
-        </span>
-        <span
-          v-if="participant.badge"
-          class="shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold"
-          :class="badgeClass(participant.badge.code)"
+        <option v-for="group in groups" :key="group.id" :value="String(group.id)">
+          {{ group.name }}
+        </option>
+      </select>
+      <p class="mt-3 break-words text-sm text-slate-600 dark:text-slate-300">
+        {{ headline }}<span v-if="qualification"> · {{ qualification }}</span>
+      </p>
+      <p v-if="participants.length === 0" class="mt-3 text-sm leading-5 text-slate-600 dark:text-slate-400">
+        Este grupo no tiene participantes.
+      </p>
+      <ul v-else-if="showParticipantList" aria-label="Participantes" class="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+        <li
+          v-for="participant in participants"
+          :key="participant.entryId"
+          class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2 first:pt-0 last:pb-0"
         >
-          {{ participant.badge.label }}
-        </span>
-      </li>
-    </ul>
-    <PublicGroupStandings :group="selected" />
-    <PublicGroupGames :group="selected" />
+          <span class="min-w-0 break-words text-sm font-medium text-slate-900 dark:text-slate-100">
+            {{ participant.name }}
+          </span>
+          <span
+            v-if="participant.badge"
+            class="shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold"
+            :class="badgeClass(participant.badge.code)"
+          >
+            {{ participant.badge.label }}
+          </span>
+        </li>
+      </ul>
+    </div>
+    <div class="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,0.45fr)_minmax(0,0.55fr)]">
+      <PublicGroupStandings :group="selected" />
+      <div class="min-w-0" :class="standingsVisible ? '' : 'lg:col-span-2'">
+        <PublicGroupGames :group="selected" />
+      </div>
+    </div>
   </section>
 </template>

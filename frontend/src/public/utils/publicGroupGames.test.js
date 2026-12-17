@@ -211,9 +211,9 @@ describe('marcadores', () => {
 describe('reglas efectivas', () => {
   it('resume una sola vez la configuración común', () => {
     for (const [bestOf, setsToWin, label] of [
-      [3, 2, 'Mejor de 3 sets · Gana con 2 sets'],
-      [5, 3, 'Mejor de 5 sets · Gana con 3 sets'],
-      [7, 4, 'Mejor de 7 sets · Gana con 4 sets'],
+      [3, 2, 'Mejor de 3 sets'],
+      [5, 3, 'Mejor de 5 sets'],
+      [7, 4, 'Mejor de 7 sets'],
     ]) {
       const view = presented([
         game({ id: 1, best_of: bestOf, sets_to_win: setsToWin }),
@@ -239,11 +239,12 @@ describe('reglas efectivas', () => {
 
     assert.equal(mixed.sharedRules, '')
     assert.deepEqual(mixed.rounds[0].games.map((item) => item.rulesLabel), [
-      'Mejor de 3 sets · Gana con 2 sets',
-      'Mejor de 7 sets · Gana con 4 sets',
+      'Mejor de 3 sets',
+      'Mejor de 7 sets',
     ])
     assert.equal(partial.sharedRules, '')
-    assert.equal(partial.rounds[0].games[0].rulesLabel, 'Mejor de 5 sets · Gana con 3 sets')
+    assert.equal(partial.rounds[0].games[0].rulesLabel, 'Mejor de 5 sets')
+    assert.equal(presented([game({ best_of: 5, sets_to_win: 2 })]).sharedRules, 'Mejor de 5 sets · Gana con 2 sets')
     assert.equal(partial.rounds[0].games[1].rulesLabel, '')
     assert.equal(unknown.sharedRules, '')
     assert.equal(unknown.rounds[0].games[0].rulesLabel, '')

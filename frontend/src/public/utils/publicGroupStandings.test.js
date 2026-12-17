@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { presentPublicGroupStandings } from './publicGroupStandings.js'
+import { presentPublicGroupStandings, standingsCoverParticipants } from './publicGroupStandings.js'
 
 const ana = { entry_id: 1, display_name: 'Ana García', status: { code: 'active', label: 'Activo' } }
 const beto = { entry_id: 2, display_name: 'Beto López', status: { code: 'withdrawn', label: 'Retirado' } }
@@ -189,5 +189,24 @@ describe('presentPublicGroupStandings', () => {
     assert.deepEqual(inside.notices, ['Clasificación definida.', 'Hay un desempate pendiente.'])
     assert.deepEqual(outside.notices, ['Clasificación definida.', 'Hay un desempate pendiente.'])
     assert.equal(crossing.rows.every((item) => item.qualification === 'Desempate pendiente'), true)
+  })
+
+  it('cubre a los participantes solo cuando cada entry_id coincide una vez', () => {
+    const people = [ana, beto, pair]
+
+    assert.equal(standingsCoverParticipants({ participants: people, standings: { rows: [
+      { entry_id: 2 },
+      { entry_id: 8 },
+      { entry_id: 1 },
+    ] } }), true)
+    assert.equal(standingsCoverParticipants({ participants: people, standings: { rows: [{ entry_id: 1 }, { entry_id: 2 }] } }), false)
+    assert.equal(standingsCoverParticipants({ participants: people, standings: { rows: [
+      { entry_id: 1 },
+      { entry_id: 2 },
+      { entry_id: 99 },
+    ] } }), false)
+    assert.equal(standingsCoverParticipants({ participants: [{ entry_id: null, display_name: 'Ana' }], standings: { rows: [{ entry_id: 1 }] } }), false)
+    assert.equal(standingsCoverParticipants({ participants: [], standings: { rows: [] } }), false)
+    assert.equal(standingsCoverParticipants({ participants: [ana], standings: { rows: [] } }), false)
   })
 })

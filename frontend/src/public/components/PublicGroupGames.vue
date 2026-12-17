@@ -36,15 +36,15 @@ const scoreGridClass = (game) => {
   const hasWinner = game.sides.some((side) => side.won)
 
   if (hasWinner && game.showScore) {
-    return 'grid-cols-[minmax(0,1fr)_2.5rem_1.75rem]'
+    return 'grid-cols-[minmax(0,1fr)_2.75rem_2.25rem]'
   }
 
   if (hasWinner) {
-    return 'grid-cols-[minmax(0,1fr)_2.5rem]'
+    return 'grid-cols-[minmax(0,1fr)_2.75rem]'
   }
 
   if (game.showScore) {
-    return 'grid-cols-[minmax(0,1fr)_1.75rem]'
+    return 'grid-cols-[minmax(0,1fr)_2.25rem]'
   }
 
   return 'grid-cols-1'
@@ -52,7 +52,10 @@ const scoreGridClass = (game) => {
 </script>
 
 <template>
-  <section aria-labelledby="public-games-heading" class="mt-4 border-t border-slate-100 pt-3 dark:border-slate-800">
+  <section
+    aria-labelledby="public-games-heading"
+    class="min-w-0 rounded-lg border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900"
+  >
     <h3 id="public-games-heading" class="text-base font-semibold text-slate-900 dark:text-slate-100">
       Partidos
     </h3>
@@ -110,7 +113,7 @@ const scoreGridClass = (game) => {
                 </span>
                 <span
                   v-if="game.showScore"
-                  class="text-right text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100"
+                  class="text-right text-lg font-bold leading-5 tabular-nums text-slate-950 dark:text-white"
                 >
                   {{ side.setsLabel }}
                 </span>
@@ -118,7 +121,7 @@ const scoreGridClass = (game) => {
             </div>
             <p
               v-if="game.points.length > 0"
-              class="mt-1.5 flex flex-wrap gap-x-1.5 gap-y-0.5 text-xs leading-4 text-slate-600 dark:text-slate-400"
+              class="mt-1.5 flex flex-wrap gap-x-1.5 gap-y-0.5 text-sm leading-5 text-slate-700 dark:text-slate-200"
             >
               <span>Sets:</span>
               <template v-for="(score, index) in game.points" :key="`${game.id}-set-${index}`">

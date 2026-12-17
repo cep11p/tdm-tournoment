@@ -37,7 +37,7 @@ const toneClass = (tone) => {
   <section
     v-if="view.visible"
     aria-labelledby="public-standings-heading"
-    class="mt-4 border-t border-slate-100 pt-3 dark:border-slate-800"
+    class="min-w-0 rounded-lg border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900"
   >
     <h3 id="public-standings-heading" class="text-base font-semibold text-slate-900 dark:text-slate-100">
       Posiciones
@@ -45,7 +45,7 @@ const toneClass = (tone) => {
     <p
       v-for="notice in view.notices"
       :key="notice"
-      class="mt-1 break-words text-sm text-slate-600 dark:text-slate-400"
+      class="mt-1 break-words text-sm font-medium text-slate-700 dark:text-slate-200"
     >
       {{ notice }}
     </p>

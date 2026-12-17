@@ -74,7 +74,15 @@ function countLabel(value) {
   return value === 1 ? '1 set' : `${value} sets`
 }
 
+function standardMatch(bestOf, setsToWin) {
+  return bestOf % 2 === 1 && setsToWin === Math.floor(bestOf / 2) + 1
+}
+
 function rulesLabel(bestOf, setsToWin) {
+  if (bestOf && setsToWin && standardMatch(bestOf, setsToWin)) {
+    return `Mejor de ${countLabel(bestOf)}`
+  }
+
   const parts = []
 
   if (bestOf) {

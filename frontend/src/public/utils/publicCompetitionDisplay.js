@@ -259,7 +259,7 @@ export function groupQualificationLabel(value) {
     return ''
   }
 
-  return `Cupos de clasificación: ${count}`
+  return count === 1 ? '1 cupo de clasificación' : `${count} cupos de clasificación`
 }
 
 export function showsGroupSelector(groups) {

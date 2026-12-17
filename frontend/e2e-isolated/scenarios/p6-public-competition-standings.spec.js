@@ -480,6 +480,7 @@ test('P6: posiciones y clasificación públicas de un grupo', async ({ page, bro
   await expect(headers.nth(3)).toHaveAccessibleName('Partidos ganados')
   await expect(headers.nth(4)).toHaveAccessibleName('Partidos perdidos')
   await expect(visitor.getByText('Tabla provisoria.')).toBeVisible()
+  await expect(visitor.getByRole('list', { name: 'Participantes' })).toHaveCount(0)
   await expect(table().getByText('Zona de clasificación')).toHaveCount(
     open.standings.rows.filter((row) => row.qualification === 'qualifying_zone').length,
   )
@@ -636,6 +637,7 @@ test('P6: posiciones y clasificación públicas de un grupo', async ({ page, bro
   })
   await visitor.reload()
   await expect(visitor.getByText('La clasificación todavía no está definida.')).toBeVisible()
+  await expect(visitor.getByRole('list', { name: 'Participantes' }).getByText('Ana Fernández')).toBeVisible()
   await expect(visitor.getByText('Clasificación definida.')).toHaveCount(0)
   await expect(table().getByRole('rowheader', { name: '—', exact: true })).toHaveCount(2)
   await expect(table().getByText('No elegible')).toBeVisible()
