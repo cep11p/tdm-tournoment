@@ -30,6 +30,14 @@ const PublicTournamentService = {
 
     return response?.data?.data
   },
+
+  async bracket(publicId, competitionId) {
+    const response = await publicHttpClient.get(
+      `/public/tournaments/${publicId}/competitions/${competitionId}/bracket`,
+    )
+
+    return response?.data?.data
+  },
 }
 
 export default PublicTournamentService

@@ -138,10 +138,14 @@ export function publicCompetitionLocation(publicId, competitionId, modality) {
 export function sectionQueryValue(value) {
   const candidate = Array.isArray(value) ? value[0] : value
 
-  return candidate === 'groups' ? 'groups' : ''
+  if (candidate === 'groups' || candidate === 'knockout') {
+    return candidate
+  }
+
+  return ''
 }
 
-export function groupQueryValue(value) {
+function positiveQueryId(value) {
   const candidate = Array.isArray(value) ? value[0] : value
 
   if (typeof candidate !== 'string' && typeof candidate !== 'number') {
@@ -151,6 +155,40 @@ export function groupQueryValue(value) {
   const text = String(candidate)
 
   return /^[1-9]\d*$/.test(text) ? text : ''
+}
+
+export function groupQueryValue(value) {
+  return positiveQueryId(value)
+}
+
+export function roundQueryValue(value) {
+  return positiveQueryId(value)
+}
+
+export function defaultPublicRound(rounds) {
+  const list = Array.isArray(rounds) ? rounds : []
+  let first = ''
+  let lastPersisted = ''
+
+  for (const round of list) {
+    const number = roundQueryValue(round?.number)
+
+    if (!number) {
+      continue
+    }
+
+    if (!first) {
+      first = number
+    }
+
+    const matches = Array.isArray(round?.matches) ? round.matches : []
+
+    if (matches.some((match) => match?.persistence === 'persisted')) {
+      lastPersisted = number
+    }
+  }
+
+  return lastPersisted || first
 }
 
 function queryField(source, key) {
@@ -166,25 +204,37 @@ function queryField(source, key) {
 }
 
 export function samePublicCompetitionQuery(current, next) {
-  return ['modality', 'section', 'group'].every((key) => queryField(current, key) === queryField(next, key))
+  return ['modality', 'section', 'group', 'round'].every((key) => queryField(current, key) === queryField(next, key))
 }
 
 export function resolvePublicCompetitionNavigation({
   modality,
   section,
   group,
+  round,
   hasGroupStage = false,
   groups = null,
+  rounds = null,
 } = {}) {
   const modalityValue = modalityQueryValue(modality)
-  const sectionValue = hasGroupStage ? sectionQueryValue(section) : ''
+  const requested = sectionQueryValue(section)
+  const sectionValue = requested === 'groups' && !hasGroupStage ? '' : requested
   let groupValue = sectionValue === 'groups' ? groupQueryValue(group) : ''
+  let roundValue = sectionValue === 'knockout' ? roundQueryValue(round) : ''
 
   if (sectionValue === 'groups' && Array.isArray(groups)) {
     const ids = groups.map((item) => groupQueryValue(item?.id)).filter(Boolean)
 
     if (ids.length === 0 || !ids.includes(groupValue)) {
       groupValue = ids[0] ?? ''
+    }
+  }
+
+  if (sectionValue === 'knockout' && Array.isArray(rounds)) {
+    const numbers = rounds.map((item) => roundQueryValue(item?.number)).filter(Boolean)
+
+    if (!numbers.includes(roundValue)) {
+      roundValue = defaultPublicRound(rounds)
     }
   }
 
@@ -198,10 +248,19 @@ export function resolvePublicCompetitionNavigation({
     }
   }
 
+  if (sectionValue === 'knockout') {
+    query.section = 'knockout'
+
+    if (roundValue) {
+      query.round = roundValue
+    }
+  }
+
   return {
     modality: modalityValue,
     section: sectionValue,
     group: groupValue,
+    round: roundValue,
     query,
   }
 }
@@ -218,6 +277,21 @@ export function publicGroupsLocation(publicId, competitionId, modality, groupId)
       section: 'groups',
       group: groupId,
       hasGroupStage: true,
+    }).query,
+  }
+}
+
+export function publicKnockoutLocation(publicId, competitionId, modality, roundId) {
+  return {
+    name: 'public-competition',
+    params: {
+      publicId: String(publicId ?? ''),
+      competitionId: String(competitionId ?? ''),
+    },
+    query: resolvePublicCompetitionNavigation({
+      modality,
+      section: 'knockout',
+      round: roundId,
     }).query,
   }
 }

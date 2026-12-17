@@ -463,7 +463,7 @@ test('P6: posiciones y clasificación públicas de un grupo', async ({ page, bro
 
   await visitor.setViewportSize({ width: 390, height: 844 })
   await visitor.goto(`/p/${publicId}/competitions/${mainId}`)
-  await expect(visitor.getByRole('heading', { name: 'Posiciones' })).toHaveCount(0)
+  await expect(visitor.getByRole('heading', { name: 'Posiciones', exact: true })).toHaveCount(0)
   await expect(visitor.getByRole('heading', { name: 'Partidos' })).toHaveCount(0)
   await visitor.goto(pathFor(mainId, openId))
   await expect(visitor.getByRole('heading', { level: 3, name: 'Posiciones' })).toBeVisible()

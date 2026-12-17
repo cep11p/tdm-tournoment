@@ -8,9 +8,11 @@ import {
   SignalSlashIcon,
 } from '@heroicons/vue/24/outline'
 
+import PublicCompetitionBracket from '../components/PublicCompetitionBracket.vue'
 import PublicCompetitionGroups from '../components/PublicCompetitionGroups.vue'
 import PublicTournamentService from '../services/PublicTournamentService'
 import {
+  defaultPublicRound,
   formatSummary,
   matchFormatLines,
   modalityLabel,
@@ -19,6 +21,7 @@ import {
   pointsPerSetLabel,
   publicCompetitionLocation,
   publicGroupsLocation,
+  publicKnockoutLocation,
   publicStatusBadgeClasses,
   publicTournamentLocation,
   qualifiedPerGroupLabel,
@@ -28,6 +31,7 @@ import {
   visibleCategory,
   visibleStageLabel,
 } from '../utils/publicCompetitionDisplay'
+import { createPublicBracketLoader } from '../utils/publicBracketLoad'
 import { createPublicCompetitionLoader } from '../utils/publicCompetitionLoad'
 import { createPublicGroupsLoader } from '../utils/publicGroupsLoad'
 
@@ -43,6 +47,9 @@ const isLoading = ref(false)
 const groups = ref(null)
 const groupsError = ref('')
 const groupsLoading = ref(false)
+const bracket = ref(null)
+const bracketError = ref('')
+const bracketLoading = ref(false)
 
 const publicId = computed(() => String(route.params.publicId ?? ''))
 const competitionId = computed(() => String(route.params.competitionId ?? ''))
@@ -52,6 +59,9 @@ const loader = createPublicCompetitionLoader({
 })
 const groupsLoader = createPublicGroupsLoader({
   listGroups: (id, competitionKey) => PublicTournamentService.groups(id, competitionKey),
+})
+const bracketLoader = createPublicBracketLoader({
+  showBracket: (id, competitionKey) => PublicTournamentService.bracket(id, competitionKey),
 })
 
 const apply = (state) => {
@@ -66,6 +76,13 @@ const resetGroups = () => {
   groups.value = null
   groupsError.value = ''
   groupsLoading.value = false
+}
+
+const resetBracket = () => {
+  bracketLoader.invalidate()
+  bracket.value = null
+  bracketError.value = ''
+  bracketLoading.value = false
 }
 
 const applyGroups = (state) => {
@@ -91,8 +108,29 @@ const loadGroups = ({ force = false } = {}) => groupsLoader.load(
   { force },
 )
 
+const applyBracket = (state) => {
+  if (state.errorKind === 'unavailable') {
+    resetBracket()
+    competition.value = null
+    errorKind.value = 'unavailable_competition'
+
+    return
+  }
+
+  bracket.value = state.bracket
+  bracketError.value = state.errorKind
+  bracketLoading.value = state.isLoading
+}
+
+const loadBracket = ({ force = false } = {}) => bracketLoader.load(
+  publicId.value,
+  competitionId.value,
+  applyBracket,
+  { force },
+)
+
 const openSummary = () => {
-  if (section.value !== 'groups') {
+  if (section.value === '') {
     return
   }
 
@@ -131,6 +169,34 @@ const selectGroup = (groupId) => {
   ))
 }
 
+const openKnockout = () => {
+  if (section.value === 'knockout') {
+    return
+  }
+
+  const round = bracket.value?.available ? defaultPublicRound(bracket.value.rounds) : ''
+
+  router.push(publicKnockoutLocation(
+    publicId.value,
+    competitionId.value,
+    modalityQueryValue(route.query.modality),
+    round,
+  ))
+}
+
+const selectRound = (roundNumber) => {
+  if (String(roundNumber) === selectedRound.value) {
+    return
+  }
+
+  router.replace(publicKnockoutLocation(
+    publicId.value,
+    competitionId.value,
+    modalityQueryValue(route.query.modality),
+    roundNumber,
+  ))
+}
+
 const backTo = computed(() => publicTournamentLocation(publicId.value, modalityQueryValue(route.query.modality)))
 const category = computed(() => visibleCategory(competition.value))
 const stageLabel = computed(() => visibleStageLabel(competition.value))
@@ -148,16 +214,24 @@ const navigation = computed(() => {
     return null
   }
 
+  const knockoutReady = sectionQueryValue(route.query.section) === 'knockout'
+    && !bracketLoading.value
+    && !bracketError.value
+    && bracket.value != null
+
   return resolvePublicCompetitionNavigation({
     modality: route.query.modality,
     section: route.query.section,
     group: route.query.group,
+    round: route.query.round,
     hasGroupStage: hasGroupStage.value,
     groups: hasGroupStage.value && sectionQueryValue(route.query.section) === 'groups' ? groups.value : null,
+    rounds: knockoutReady ? (bracket.value.available ? bracket.value.rounds : []) : null,
   })
 })
 const section = computed(() => navigation.value?.section ?? '')
 const selectedGroupId = computed(() => navigation.value?.group ?? '')
+const selectedRound = computed(() => navigation.value?.round ?? '')
 
 const pageErrorTitle = computed(() => (errorKind.value === 'rate_limit' ? 'Demasiadas consultas' : 'Sin conexión'))
 const pageErrorMessage = computed(() => {
@@ -170,6 +244,7 @@ const pageErrorMessage = computed(() => {
 
 watch([publicId, competitionId], () => {
   resetGroups()
+  resetBracket()
   load()
 }, { immediate: true })
 
@@ -203,8 +278,24 @@ watch(
   },
 )
 
+watch(
+  () => [
+    publicId.value,
+    competitionId.value,
+    sheetReady.value && sectionQueryValue(route.query.section) === 'knockout',
+  ],
+  ([, , shouldLoad]) => {
+    if (!shouldLoad) {
+      return
+    }
+
+    loadBracket()
+  },
+)
+
 onUnmounted(() => {
   groupsLoader.invalidate()
+  bracketLoader.invalidate()
 })
 </script>
 
@@ -353,7 +444,6 @@ onUnmounted(() => {
 
       <template v-else-if="competition">
         <div
-          v-if="hasGroupStage"
           class="inline-flex max-w-full flex-wrap rounded-lg bg-slate-200/80 p-1 dark:bg-slate-800"
           role="tablist"
           aria-label="Secciones de la competencia"
@@ -362,15 +452,16 @@ onUnmounted(() => {
             type="button"
             role="tab"
             class="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-100 dark:focus-visible:ring-sky-300 dark:focus-visible:ring-offset-slate-950"
-            :class="section !== 'groups'
+            :class="section === ''
               ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-slate-100'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100'"
-            :aria-selected="section !== 'groups'"
+            :aria-selected="section === ''"
             @click="openSummary"
           >
             Resumen
           </button>
           <button
+            v-if="hasGroupStage"
             type="button"
             role="tab"
             class="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-100 dark:focus-visible:ring-sky-300 dark:focus-visible:ring-offset-slate-950"
@@ -381,6 +472,18 @@ onUnmounted(() => {
             @click="openGroups"
           >
             Grupos
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-100 dark:focus-visible:ring-sky-300 dark:focus-visible:ring-offset-slate-950"
+            :class="section === 'knockout'
+              ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-slate-100'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100'"
+            :aria-selected="section === 'knockout'"
+            @click="openKnockout"
+          >
+            Eliminatorias
           </button>
         </div>
 
@@ -393,6 +496,16 @@ onUnmounted(() => {
           :error-kind="groupsError"
           @select="selectGroup"
           @retry="loadGroups({ force: true })"
+        />
+
+        <PublicCompetitionBracket
+          v-else-if="section === 'knockout'"
+          :bracket="bracket"
+          :selected-round="selectedRound"
+          :is-loading="bracketLoading"
+          :error-kind="bracketError"
+          @select="selectRound"
+          @retry="loadBracket({ force: true })"
         />
 
       <div

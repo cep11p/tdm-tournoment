@@ -18,14 +18,17 @@ import {
   modalitySearch,
   participantCountLabel,
   pointsPerSetLabel,
+  defaultPublicRound,
   publicCompetitionLocation,
   publicGroupsLocation,
+  publicKnockoutLocation,
   publicParticipantBadge,
   publicStatusBadgeClasses,
   publicTournamentLocation,
   publicTournamentStatusClasses,
   qualifiedPerGroupLabel,
   resolvePublicCompetitionNavigation,
+  roundQueryValue,
   samePublicCompetitionQuery,
   sectionQueryValue,
   selectedPublicGroup,
@@ -347,5 +350,90 @@ describe('presentación pública de competencias', () => {
     assert.equal(formatPublicDateRange('2026-12-30', '2027-01-02'), '30 de diciembre de 2026 al 2 de enero de 2027')
     assert.equal(formatPublicDateRange('2026-08-01', null), '1 de agosto de 2026')
     assert.equal(formatPublicDateRange(null, null), '')
+  })
+
+  it('elige la última ronda persistida y conserva una ronda futura válida', () => {
+    const rounds = [
+      { number: 1, label: 'Cuartos de final', matches: [{ persistence: 'persisted' }] },
+      { number: 2, label: 'Semifinal', matches: [{ persistence: 'projected' }] },
+      { number: 3, label: 'Final', matches: [{ persistence: 'projected' }] },
+    ]
+
+    assert.equal(sectionQueryValue('knockout'), 'knockout')
+    assert.equal(sectionQueryValue(['knockout', 'groups']), 'knockout')
+    assert.equal(roundQueryValue('2'), '2')
+    assert.equal(roundQueryValue(2), '2')
+    assert.equal(roundQueryValue('02'), '')
+    assert.equal(roundQueryValue(['3', '1']), '3')
+    assert.equal(defaultPublicRound(rounds), '1')
+    assert.equal(defaultPublicRound([
+      { number: 1, matches: [{ persistence: 'persisted' }] },
+      { number: 2, matches: [{ persistence: 'persisted' }, { persistence: 'projected' }] },
+    ]), '2')
+    assert.equal(defaultPublicRound([{ number: 4, matches: [{ persistence: 'projected' }] }]), '4')
+    assert.equal(defaultPublicRound([]), '')
+
+    const future = resolvePublicCompetitionNavigation({
+      modality: 'doubles',
+      section: 'knockout',
+      round: '3',
+      group: '15',
+      hasGroupStage: false,
+      rounds,
+    })
+    const missing = resolvePublicCompetitionNavigation({
+      section: ['knockout', 'groups'],
+      round: ['99', '1'],
+      hasGroupStage: true,
+      rounds,
+    })
+    const pending = resolvePublicCompetitionNavigation({
+      modality: ['singles', 'doubles'],
+      section: 'knockout',
+      round: '3',
+      rounds: null,
+    })
+    const empty = resolvePublicCompetitionNavigation({
+      section: 'knockout',
+      round: '2',
+      rounds: [],
+    })
+    const groups = resolvePublicCompetitionNavigation({
+      modality: 'singles',
+      section: 'groups',
+      group: '8',
+      round: '2',
+      hasGroupStage: true,
+      groups: [{ id: 8, name: 'Grupo A' }],
+      rounds,
+    })
+
+    assert.equal(future.section, 'knockout')
+    assert.equal(future.round, '3')
+    assert.equal(future.group, '')
+    assert.deepEqual(future.query, { modality: 'doubles', section: 'knockout', round: '3' })
+    assert.equal(missing.round, '1')
+    assert.deepEqual(missing.query, { section: 'knockout', round: '1' })
+    assert.equal(pending.round, '3')
+    assert.equal(pending.modality, 'singles')
+    assert.equal(empty.round, '')
+    assert.deepEqual(empty.query, { section: 'knockout' })
+    assert.equal(groups.section, 'groups')
+    assert.equal(groups.round, '')
+    assert.deepEqual(groups.query, { modality: 'singles', section: 'groups', group: '8' })
+    assert.equal(samePublicCompetitionQuery(
+      { modality: 'doubles', section: 'knockout', round: ['3', '1'] },
+      future.query,
+    ), false)
+    assert.deepEqual(publicKnockoutLocation('abc', 4, 'doubles', 3), {
+      name: 'public-competition',
+      params: { publicId: 'abc', competitionId: '4' },
+      query: { modality: 'doubles', section: 'knockout', round: '3' },
+    })
+    assert.deepEqual(publicKnockoutLocation('abc', 4, 'all', ''), {
+      name: 'public-competition',
+      params: { publicId: 'abc', competitionId: '4' },
+      query: { section: 'knockout' },
+    })
   })
 })
