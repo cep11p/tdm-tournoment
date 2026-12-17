@@ -135,6 +135,165 @@ export function publicCompetitionLocation(publicId, competitionId, modality) {
   }
 }
 
+export function sectionQueryValue(value) {
+  const candidate = Array.isArray(value) ? value[0] : value
+
+  return candidate === 'groups' ? 'groups' : ''
+}
+
+export function groupQueryValue(value) {
+  const candidate = Array.isArray(value) ? value[0] : value
+
+  if (typeof candidate !== 'string' && typeof candidate !== 'number') {
+    return ''
+  }
+
+  const text = String(candidate)
+
+  return /^[1-9]\d*$/.test(text) ? text : ''
+}
+
+function queryField(source, key) {
+  if (!source || source[key] == null || source[key] === '') {
+    return ''
+  }
+
+  if (Array.isArray(source[key])) {
+    return `array:${source[key].map((item) => String(item)).join('\0')}`
+  }
+
+  return String(source[key])
+}
+
+export function samePublicCompetitionQuery(current, next) {
+  return ['modality', 'section', 'group'].every((key) => queryField(current, key) === queryField(next, key))
+}
+
+export function resolvePublicCompetitionNavigation({
+  modality,
+  section,
+  group,
+  hasGroupStage = false,
+  groups = null,
+} = {}) {
+  const modalityValue = modalityQueryValue(modality)
+  const sectionValue = hasGroupStage ? sectionQueryValue(section) : ''
+  let groupValue = sectionValue === 'groups' ? groupQueryValue(group) : ''
+
+  if (sectionValue === 'groups' && Array.isArray(groups)) {
+    const ids = groups.map((item) => groupQueryValue(item?.id)).filter(Boolean)
+
+    if (ids.length === 0 || !ids.includes(groupValue)) {
+      groupValue = ids[0] ?? ''
+    }
+  }
+
+  const query = modalitySearch(modalityValue)
+
+  if (sectionValue === 'groups') {
+    query.section = 'groups'
+
+    if (groupValue) {
+      query.group = groupValue
+    }
+  }
+
+  return {
+    modality: modalityValue,
+    section: sectionValue,
+    group: groupValue,
+    query,
+  }
+}
+
+export function publicGroupsLocation(publicId, competitionId, modality, groupId) {
+  return {
+    name: 'public-competition',
+    params: {
+      publicId: String(publicId ?? ''),
+      competitionId: String(competitionId ?? ''),
+    },
+    query: resolvePublicCompetitionNavigation({
+      modality,
+      section: 'groups',
+      group: groupId,
+      hasGroupStage: true,
+    }).query,
+  }
+}
+
+function countedLabel(count, singular, plural) {
+  const value = Number(count)
+  const safe = Number.isInteger(value) && value >= 0 ? value : 0
+
+  return safe === 1 ? `1 ${singular}` : `${safe} ${plural}`
+}
+
+export function groupParticipantCountLabel(count, type) {
+  if (type === 'doubles') {
+    return countedLabel(count, 'pareja', 'parejas')
+  }
+
+  return countedLabel(count, 'jugador', 'jugadores')
+}
+
+export function groupMatchCountLabel(count) {
+  return countedLabel(count, 'partido', 'partidos')
+}
+
+export function groupHeadline(group, type) {
+  const participants = Array.isArray(group?.participants) ? group.participants.length : 0
+  const matches = Array.isArray(group?.games) ? group.games.length : 0
+
+  return `${groupParticipantCountLabel(participants, type)} · ${groupMatchCountLabel(matches)}`
+}
+
+export function groupQualificationLabel(value) {
+  if (value == null || value === '') {
+    return ''
+  }
+
+  const count = Number(value)
+
+  if (!Number.isInteger(count) || count < 0) {
+    return ''
+  }
+
+  return `Cupos de clasificación: ${count}`
+}
+
+export function showsGroupSelector(groups) {
+  return Array.isArray(groups) && groups.length > 1
+}
+
+export function selectedPublicGroup(groups, groupId) {
+  if (!Array.isArray(groups) || groups.length === 0) {
+    return null
+  }
+
+  const wanted = groupQueryValue(groupId)
+
+  return groups.find((group) => groupQueryValue(group?.id) === wanted) ?? groups[0]
+}
+
+export function publicParticipantBadge(status) {
+  const code = status?.code
+
+  if (code !== 'withdrawn' && code !== 'disqualified') {
+    return null
+  }
+
+  const label = typeof status?.label === 'string' ? status.label.trim() : ''
+
+  return label ? { code, label } : null
+}
+
+export function visibleParticipantName(name) {
+  const text = typeof name === 'string' ? name.trim() : ''
+
+  return text || '—'
+}
+
 export function visibleCategory(competition) {
   const category = typeof competition?.category === 'string' ? competition.category.trim() : ''
   const name = typeof competition?.name === 'string' ? competition.name.trim() : ''

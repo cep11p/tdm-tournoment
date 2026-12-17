@@ -22,6 +22,14 @@ const PublicTournamentService = {
 
     return unwrap(response) ?? null
   },
+
+  async groups(publicId, competitionId) {
+    const response = await publicHttpClient.get(
+      `/public/tournaments/${publicId}/competitions/${competitionId}/groups`,
+    )
+
+    return response?.data?.data
+  },
 }
 
 export default PublicTournamentService

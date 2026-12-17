@@ -7,6 +7,10 @@ import {
   filterCompetitions,
   formatPublicDateRange,
   formatSummary,
+  groupHeadline,
+  groupParticipantCountLabel,
+  groupQualificationLabel,
+  groupQueryValue,
   matchFormatLines,
   modalityFilterOptions,
   modalityLabel,
@@ -15,11 +19,19 @@ import {
   participantCountLabel,
   pointsPerSetLabel,
   publicCompetitionLocation,
+  publicGroupsLocation,
+  publicParticipantBadge,
   publicStatusBadgeClasses,
   publicTournamentLocation,
   publicTournamentStatusClasses,
   qualifiedPerGroupLabel,
+  resolvePublicCompetitionNavigation,
+  samePublicCompetitionQuery,
+  sectionQueryValue,
+  selectedPublicGroup,
+  showsGroupSelector,
   visibleCategory,
+  visibleParticipantName,
   visibleStageLabel,
 } from './publicCompetitionDisplay.js'
 
@@ -184,6 +196,147 @@ describe('presentación pública de competencias', () => {
     ])
     assert.equal(matchFormatLines(direct)[1].label, 'Mejor de 1 set')
     assert.equal(matchFormatLines(direct).some((line) => line.phase === 'Fase de grupos'), false)
+  })
+
+  it('normaliza la sección y el grupo sin perder la modalidad', () => {
+    assert.equal(sectionQueryValue(undefined), '')
+    assert.equal(sectionQueryValue('summary'), '')
+    assert.equal(sectionQueryValue(['groups', 'summary']), 'groups')
+    assert.equal(groupQueryValue('15'), '15')
+    assert.equal(groupQueryValue(15), '15')
+    assert.equal(groupQueryValue('015'), '')
+    assert.equal(groupQueryValue('0'), '')
+    assert.equal(groupQueryValue(['99', '4']), '99')
+    assert.equal(groupQueryValue('4a'), '')
+
+    const summary = resolvePublicCompetitionNavigation({
+      modality: 'doubles',
+      section: 'resumen',
+      group: '15',
+      hasGroupStage: true,
+    })
+
+    assert.equal(summary.section, '')
+    assert.equal(summary.group, '')
+    assert.deepEqual(summary.query, { modality: 'doubles' })
+
+    const kept = resolvePublicCompetitionNavigation({
+      modality: ['doubles', 'singles'],
+      section: ['groups', 'no'],
+      group: '15',
+      hasGroupStage: true,
+    })
+
+    assert.equal(kept.modality, 'doubles')
+    assert.equal(kept.section, 'groups')
+    assert.equal(kept.group, '15')
+    assert.deepEqual(kept.query, { modality: 'doubles', section: 'groups', group: '15' })
+    assert.equal(samePublicCompetitionQuery(
+      { modality: ['doubles', 'singles'], section: 'groups', group: '15' },
+      kept.query,
+    ), false)
+
+    const direct = resolvePublicCompetitionNavigation({
+      modality: 'singles',
+      section: 'groups',
+      group: '15',
+      hasGroupStage: false,
+      groups: [{ id: 15, name: 'Grupo A' }],
+    })
+
+    assert.equal(direct.section, '')
+    assert.deepEqual(direct.query, { modality: 'singles' })
+  })
+
+  it('elige el primer grupo recibido y descarta un id viejo o ausente', () => {
+    const groups = [
+      { id: 8, name: 'Zona norte' },
+      { id: 3, name: 'Grupo 27' },
+    ]
+    const missing = resolvePublicCompetitionNavigation({
+      modality: 'all',
+      section: 'groups',
+      group: '999',
+      hasGroupStage: true,
+      groups,
+    })
+    const stale = resolvePublicCompetitionNavigation({
+      section: 'groups',
+      group: '015',
+      hasGroupStage: true,
+      groups,
+    })
+    const empty = resolvePublicCompetitionNavigation({
+      modality: 'singles',
+      section: 'groups',
+      group: '8',
+      hasGroupStage: true,
+      groups: [],
+    })
+    const pending = resolvePublicCompetitionNavigation({
+      section: 'groups',
+      group: '8',
+      hasGroupStage: true,
+      groups: null,
+    })
+
+    assert.equal(missing.group, '8')
+    assert.deepEqual(missing.query, { section: 'groups', group: '8' })
+    assert.equal(stale.group, '8')
+    assert.equal(empty.section, 'groups')
+    assert.equal(empty.group, '')
+    assert.deepEqual(empty.query, { modality: 'singles', section: 'groups' })
+    assert.equal(pending.group, '8')
+    assert.equal(selectedPublicGroup(groups, '999').name, 'Zona norte')
+    assert.equal(selectedPublicGroup(groups, '3').name, 'Grupo 27')
+    assert.equal(showsGroupSelector(groups), true)
+    assert.equal(showsGroupSelector([groups[0]]), false)
+    assert.equal(showsGroupSelector([]), false)
+    assert.deepEqual(publicGroupsLocation('abc', 4, 'doubles', 8), {
+      name: 'public-competition',
+      params: { publicId: 'abc', competitionId: '4' },
+      query: { modality: 'doubles', section: 'groups', group: '8' },
+    })
+    assert.deepEqual(publicCompetitionLocation('abc', 4, 'doubles').query, { modality: 'doubles' })
+  })
+
+  it('cuenta participantes y partidos y etiqueta solo las bajas', () => {
+    const longPair = 'Valentina Fernández del Valle / Martina Alonso de los Ríos'
+    const group = {
+      id: 4,
+      name: 'Zona norte del club con un nombre manual bastante largo',
+      participants: [
+        { entry_id: 1, display_name: 'Ana García', status: { code: 'active', label: 'Activo' } },
+        { entry_id: 2, display_name: 'Beto López', status: { code: 'withdrawn', label: 'Retirado' } },
+        { entry_id: 3, display_name: 'Carla Díaz', status: { code: 'disqualified', label: 'Descalificado' } },
+      ],
+      games: [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }, { id: 6 }],
+      standings: { qualified_per_group: 2 },
+    }
+    const many = Array.from({ length: 27 }, (_, index) => ({
+      id: index + 1,
+      name: index === 26 ? 'Mesa de honor' : `Zona ${index + 1}`,
+    }))
+
+    assert.equal(groupParticipantCountLabel(1, 'singles'), '1 jugador')
+    assert.equal(groupParticipantCountLabel(0, 'singles'), '0 jugadores')
+    assert.equal(groupParticipantCountLabel(2, 'doubles'), '2 parejas')
+    assert.equal(groupParticipantCountLabel(1, 'doubles'), '1 pareja')
+    assert.equal(groupHeadline(group, 'singles'), '3 jugadores · 6 partidos')
+    assert.equal(groupHeadline({ participants: [], games: [] }, 'doubles'), '0 parejas · 0 partidos')
+    assert.equal(groupHeadline({ participants: [{}, {}], games: [{}] }, 'doubles'), '2 parejas · 1 partido')
+    assert.equal(groupQualificationLabel(2), 'Cupos de clasificación: 2')
+    assert.equal(groupQualificationLabel(1), 'Cupos de clasificación: 1')
+    assert.equal(groupQualificationLabel(null), '')
+    assert.equal(publicParticipantBadge(group.participants[0].status), null)
+    assert.deepEqual(publicParticipantBadge(group.participants[1].status), { code: 'withdrawn', label: 'Retirado' })
+    assert.deepEqual(publicParticipantBadge(group.participants[2].status), { code: 'disqualified', label: 'Descalificado' })
+    assert.equal(visibleParticipantName(longPair), longPair)
+    assert.equal(visibleParticipantName('  '), '—')
+    assert.equal(showsGroupSelector(many), true)
+    assert.equal(selectedPublicGroup(many, 'no-existe').name, 'Zona 1')
+    assert.equal(selectedPublicGroup(many, '27').name, 'Mesa de honor')
+    assert.equal(group.name.includes('nombre manual'), true)
   })
 
   it('formatea el rango de fechas del torneo', () => {

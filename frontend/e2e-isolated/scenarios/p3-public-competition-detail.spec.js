@@ -493,7 +493,7 @@ test('P3: detalle público de una competencia', async ({ page, browser }) => {
   const holdDetail = new Promise((resolve) => {
     releaseDetail = resolve
   })
-  await visitor.route(/\/api\/v1\/public\/tournaments\/[^/]+\/competitions\/\d+/, async (route) => {
+  await visitor.route(/\/api\/v1\/public\/tournaments\/[^/]+\/competitions\/\d+(?:\?|$)/, async (route) => {
     await holdDetail
     await route.fallback()
   })
@@ -505,10 +505,10 @@ test('P3: detalle público de una competencia', async ({ page, browser }) => {
   await shot(visitor, '360x800-light-loading')
   releaseDetail()
   await detailNavigation
-  await visitor.unroute(/\/api\/v1\/public\/tournaments\/[^/]+\/competitions\/\d+/)
+  await visitor.unroute(/\/api\/v1\/public\/tournaments\/[^/]+\/competitions\/\d+(?:\?|$)/)
   await expect(visitor.getByRole('heading', { level: 1, name: GROUPS })).toBeVisible()
 
-  await visitor.route(/\/api\/v1\/public\/tournaments\/[^/]+\/competitions\/\d+/, (route) =>
+  await visitor.route(/\/api\/v1\/public\/tournaments\/[^/]+\/competitions\/\d+(?:\?|$)/, (route) =>
     route.fulfill({
       status: 500,
       contentType: 'application/json',
@@ -520,11 +520,11 @@ test('P3: detalle público de una competencia', async ({ page, browser }) => {
   await expect(visitor.getByRole('button', { name: 'Reintentar' })).toBeVisible()
   await assertNoHorizontalOverflow(visitor)
   await shot(visitor, '390x844-light-error')
-  await visitor.unroute(/\/api\/v1\/public\/tournaments\/[^/]+\/competitions\/\d+/)
+  await visitor.unroute(/\/api\/v1\/public\/tournaments\/[^/]+\/competitions\/\d+(?:\?|$)/)
   await visitor.getByRole('button', { name: 'Reintentar' }).click()
   await expect(visitor.getByRole('heading', { level: 1, name: GROUPS })).toBeVisible()
 
-  await visitor.route(/\/api\/v1\/public\/tournaments\/[^/]+\/competitions\/\d+/, (route) =>
+  await visitor.route(/\/api\/v1\/public\/tournaments\/[^/]+\/competitions\/\d+(?:\?|$)/, (route) =>
     route.fulfill({
       status: 429,
       contentType: 'application/json',
@@ -536,7 +536,7 @@ test('P3: detalle público de una competencia', async ({ page, browser }) => {
   await expect(visitor.getByText('Esperá un momento e intentá de nuevo.')).toBeVisible()
   await assertNoHorizontalOverflow(visitor)
   await shot(visitor, '390x844-light-rate-limit')
-  await visitor.unroute(/\/api\/v1\/public\/tournaments\/[^/]+\/competitions\/\d+/)
+  await visitor.unroute(/\/api\/v1\/public\/tournaments\/[^/]+\/competitions\/\d+(?:\?|$)/)
 
   await apiRequest(page, {
     method: 'POST',

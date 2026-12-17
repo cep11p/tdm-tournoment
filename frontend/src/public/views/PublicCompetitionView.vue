@@ -1,6 +1,6 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { computed, onUnmounted, ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
   ArrowLeftIcon,
   ExclamationTriangleIcon,
@@ -8,6 +8,7 @@ import {
   SignalSlashIcon,
 } from '@heroicons/vue/24/outline'
 
+import PublicCompetitionGroups from '../components/PublicCompetitionGroups.vue'
 import PublicTournamentService from '../services/PublicTournamentService'
 import {
   formatSummary,
@@ -16,28 +17,41 @@ import {
   modalityQueryValue,
   participantCountLabel,
   pointsPerSetLabel,
+  publicCompetitionLocation,
+  publicGroupsLocation,
   publicStatusBadgeClasses,
   publicTournamentLocation,
   qualifiedPerGroupLabel,
+  resolvePublicCompetitionNavigation,
+  samePublicCompetitionQuery,
+  sectionQueryValue,
   visibleCategory,
   visibleStageLabel,
 } from '../utils/publicCompetitionDisplay'
 import { createPublicCompetitionLoader } from '../utils/publicCompetitionLoad'
+import { createPublicGroupsLoader } from '../utils/publicGroupsLoad'
 
 const TOURNAMENT_UNAVAILABLE = 'Este torneo no está disponible para consulta pública.'
 const COMPETITION_UNAVAILABLE = 'Esta competencia no está disponible para consulta pública.'
 
 const route = useRoute()
+const router = useRouter()
 const tournament = ref(null)
 const competition = ref(null)
 const errorKind = ref('')
 const isLoading = ref(false)
+const groups = ref(null)
+const groupsError = ref('')
+const groupsLoading = ref(false)
 
 const publicId = computed(() => String(route.params.publicId ?? ''))
 const competitionId = computed(() => String(route.params.competitionId ?? ''))
 const loader = createPublicCompetitionLoader({
   showTournament: (id) => PublicTournamentService.show(id),
   showCompetition: (id, competitionKey) => PublicTournamentService.competition(id, competitionKey),
+})
+const groupsLoader = createPublicGroupsLoader({
+  listGroups: (id, competitionKey) => PublicTournamentService.groups(id, competitionKey),
 })
 
 const apply = (state) => {
@@ -47,7 +61,75 @@ const apply = (state) => {
   isLoading.value = state.isLoading
 }
 
+const resetGroups = () => {
+  groupsLoader.invalidate()
+  groups.value = null
+  groupsError.value = ''
+  groupsLoading.value = false
+}
+
+const applyGroups = (state) => {
+  if (state.errorKind === 'unavailable') {
+    resetGroups()
+    competition.value = null
+    errorKind.value = 'unavailable_competition'
+
+    return
+  }
+
+  groups.value = state.groups
+  groupsError.value = state.errorKind
+  groupsLoading.value = state.isLoading
+}
+
 const load = () => loader.load(publicId.value, competitionId.value, apply)
+
+const loadGroups = ({ force = false } = {}) => groupsLoader.load(
+  publicId.value,
+  competitionId.value,
+  applyGroups,
+  { force },
+)
+
+const openSummary = () => {
+  if (section.value !== 'groups') {
+    return
+  }
+
+  router.push(publicCompetitionLocation(
+    publicId.value,
+    competitionId.value,
+    modalityQueryValue(route.query.modality),
+  ))
+}
+
+const openGroups = () => {
+  if (section.value === 'groups') {
+    return
+  }
+
+  const first = Array.isArray(groups.value) && groups.value.length > 0 ? groups.value[0].id : ''
+
+  router.push(publicGroupsLocation(
+    publicId.value,
+    competitionId.value,
+    modalityQueryValue(route.query.modality),
+    first,
+  ))
+}
+
+const selectGroup = (groupId) => {
+  if (String(groupId) === selectedGroupId.value) {
+    return
+  }
+
+  router.replace(publicGroupsLocation(
+    publicId.value,
+    competitionId.value,
+    modalityQueryValue(route.query.modality),
+    groupId,
+  ))
+}
 
 const backTo = computed(() => publicTournamentLocation(publicId.value, modalityQueryValue(route.query.modality)))
 const category = computed(() => visibleCategory(competition.value))
@@ -59,6 +141,23 @@ const matchLines = computed(() => matchFormatLines(competition.value))
 const statusClasses = computed(() => publicStatusBadgeClasses(competition.value?.status?.code))
 const showFormat = computed(() => Boolean(formatLabel.value || pointsLabel.value || qualifiedLabel.value))
 const showMatches = computed(() => matchLines.value.length > 0)
+const hasGroupStage = computed(() => competition.value?.format?.has_group_stage === true)
+const sheetReady = computed(() => Boolean(competition.value) && !errorKind.value && !isLoading.value)
+const navigation = computed(() => {
+  if (!sheetReady.value) {
+    return null
+  }
+
+  return resolvePublicCompetitionNavigation({
+    modality: route.query.modality,
+    section: route.query.section,
+    group: route.query.group,
+    hasGroupStage: hasGroupStage.value,
+    groups: hasGroupStage.value && sectionQueryValue(route.query.section) === 'groups' ? groups.value : null,
+  })
+})
+const section = computed(() => navigation.value?.section ?? '')
+const selectedGroupId = computed(() => navigation.value?.group ?? '')
 
 const pageErrorTitle = computed(() => (errorKind.value === 'rate_limit' ? 'Demasiadas consultas' : 'Sin conexión'))
 const pageErrorMessage = computed(() => {
@@ -70,8 +169,43 @@ const pageErrorMessage = computed(() => {
 })
 
 watch([publicId, competitionId], () => {
+  resetGroups()
   load()
 }, { immediate: true })
+
+watch(navigation, (resolved) => {
+  if (!resolved || samePublicCompetitionQuery(route.query, resolved.query)) {
+    return
+  }
+
+  router.replace({
+    name: 'public-competition',
+    params: {
+      publicId: publicId.value,
+      competitionId: competitionId.value,
+    },
+    query: resolved.query,
+  })
+})
+
+watch(
+  () => [
+    publicId.value,
+    competitionId.value,
+    sheetReady.value && hasGroupStage.value && sectionQueryValue(route.query.section) === 'groups',
+  ],
+  ([, , shouldLoad]) => {
+    if (!shouldLoad) {
+      return
+    }
+
+    loadGroups()
+  },
+)
+
+onUnmounted(() => {
+  groupsLoader.invalidate()
+})
 </script>
 
 <template>
@@ -217,8 +351,52 @@ watch([publicId, competitionId], () => {
         </button>
       </div>
 
+      <template v-else-if="competition">
+        <div
+          v-if="hasGroupStage"
+          class="inline-flex max-w-full flex-wrap rounded-lg bg-slate-200/80 p-1 dark:bg-slate-800"
+          role="tablist"
+          aria-label="Secciones de la competencia"
+        >
+          <button
+            type="button"
+            role="tab"
+            class="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-100 dark:focus-visible:ring-sky-300 dark:focus-visible:ring-offset-slate-950"
+            :class="section !== 'groups'
+              ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-slate-100'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100'"
+            :aria-selected="section !== 'groups'"
+            @click="openSummary"
+          >
+            Resumen
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-100 dark:focus-visible:ring-sky-300 dark:focus-visible:ring-offset-slate-950"
+            :class="section === 'groups'
+              ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-slate-100'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100'"
+            :aria-selected="section === 'groups'"
+            @click="openGroups"
+          >
+            Grupos
+          </button>
+        </div>
+
+        <PublicCompetitionGroups
+          v-if="section === 'groups'"
+          :competition-type="competition.type"
+          :groups="groups"
+          :selected-group-id="selectedGroupId"
+          :is-loading="groupsLoading"
+          :error-kind="groupsError"
+          @select="selectGroup"
+          @retry="loadGroups({ force: true })"
+        />
+
       <div
-        v-else-if="competition"
+        v-else
         class="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
       >
         <section
@@ -258,6 +436,7 @@ watch([publicId, competitionId], () => {
           </ul>
         </section>
       </div>
+      </template>
     </template>
   </section>
 </template>
