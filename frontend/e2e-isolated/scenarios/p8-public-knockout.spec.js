@@ -11,13 +11,15 @@ import { DEFAULT_LOCATION, escapeRegExp, executionDate } from '../support/ui.js'
 test.use({ video: 'off' })
 
 const exec = promisify(execFile)
-const REVIEW_DIR = '/home/charss/tdm-review/pub-005d-ui'
+const REVIEW_DIR = '/home/charss/tdm-review/pub-005e-ui'
 const TOURNAMENT = 'Copa pública de eliminatorias'
 const GROUPS = 'Singles con grupos y llave'
 const DIRECT = 'Singles de eliminación directa'
 const BYE = 'Singles con pase directo'
 const DONE = 'Singles finalizada'
 const DOUBLES = 'Dobles con nombres largos'
+const DOUBLES_ORIGIN = 'Dobles con procedencia'
+const WIDE = 'Singles de treinta y dos'
 const EMPTY = 'Singles sin llave'
 const PAIR = 'Valentina Fernández del Valle / Martina Alonso de los Ríos'
 const BRACKET_ROUTE = /\/api\/v1\/public\/tournaments\/[^/]+\/competitions\/\d+\/bracket(?:\?|$)/
@@ -94,6 +96,30 @@ async function ensureLight(page) {
   }
 }
 
+async function matchColumns(page) {
+  return page.locator('[data-match-list]').first().evaluate((list) => {
+    const items = [...list.children]
+
+    if (items.length < 2) {
+      return 1
+    }
+
+    const [first, second] = items.map((item) => item.getBoundingClientRect().top)
+
+    return Math.abs(first - second) < 4 ? 2 : 1
+  })
+}
+
+async function selectedRoundVisible(page) {
+  return page.locator('[data-round-scroller] [aria-selected="true"]').evaluate((element) => {
+    const scroller = element.closest('[data-round-scroller]')
+    const item = element.getBoundingClientRect()
+    const box = scroller.getBoundingClientRect()
+
+    return item.left >= box.left - 1 && item.right <= box.right + 1 && item.width > 0
+  })
+}
+
 async function contrast(page, selector) {
   return page.locator(selector).first().evaluate((element) => {
     const canvas = document.createElement('canvas')
@@ -142,12 +168,12 @@ async function publishReview(dir) {
   const summary = join(dir, 'review-summary')
   await mkdir(summary, { recursive: true })
   const picks = [
-    ['390x844-light-quarters.png', '01-mobile-light-quarters.png'],
-    ['390x844-dark-doubles.png', '02-mobile-dark-doubles.png'],
-    ['360x800-light-bye.png', '03-mobile-bye.png'],
-    ['390x844-light-origin.png', '04-mobile-origin.png'],
-    ['1366x768-light-final.png', '05-desktop-light-final.png'],
-    ['1920x1080-dark-quarters.png', '06-desktop-dark-quarters.png'],
+    ['390x844-light-origin.png', '01-mobile-origin.png'],
+    ['360x800-light-bye.png', '02-mobile-bye.png'],
+    ['390x844-light-known.png', '03-mobile-known.png'],
+    ['390x844-light-seven.png', '04-mobile-seven.png'],
+    ['360x800-light-selector.png', '05-mobile-selector.png'],
+    ['1366x768-light-grid.png', '06-desktop-grid.png'],
   ]
 
   for (const [source, target] of picks) {
@@ -186,12 +212,15 @@ def row(images, path, gap=12, background=(241, 245, 249)):
     canvas.save(path)
 
 stack([
-    fit("390x844-light-quarters.png", 390),
-    fit("390x844-dark-doubles.png", 390),
+    fit("390x844-light-origin.png", 390),
+    fit("360x800-light-bye.png", 360),
+    fit("390x844-light-seven.png", 390),
+    fit("390x844-light-groups.png", 390),
 ], f"{summary}/mobile-review.png")
 row([
-    fit("1366x768-light-final.png", 680),
-    fit("1366x768-dark-quarters.png", 680),
+    fit("1366x768-light-grid.png", 680),
+    fit("1366x768-dark-grid.png", 680),
+    fit("1920x1080-light-rules.png", 720),
 ], f"{summary}/desktop-review.png")
 `, REVIEW_DIR, summary])
 }
@@ -296,7 +325,19 @@ test('P8: eliminatorias públicas', async ({ page, browser }) => {
     third_place_mode: 'playoff',
   })
   const byeId = await createCompetition(BYE, 'singles', { third_place_mode: 'playoff' })
-  const doneId = await createCompetition(DONE, 'singles', { third_place_mode: 'playoff' })
+  const doneId = await createCompetition(DONE, 'singles', {
+    third_place_mode: 'playoff',
+    semifinal_best_of: 5,
+    final_best_of: 7,
+  })
+  const wideId = await createCompetition(WIDE, 'singles', {
+    knockout_stage_best_of: 5,
+    third_place_mode: 'none',
+  })
+  const doublesOriginId = await createCompetition(DOUBLES_ORIGIN, 'doubles', {
+    format: 'groups_knockout',
+    third_place_mode: 'none',
+  })
   const doublesId = await createCompetition(DOUBLES, 'doubles', { third_place_mode: 'shared' })
   const emptyId = await createCompetition(EMPTY, 'singles', { third_place_mode: 'playoff' })
 
@@ -385,7 +426,43 @@ test('P8: eliminatorias públicas', async ({ page, browser }) => {
 
   expect(quarter?.id).toBeTruthy()
   expect(quarter.best_of).toBe(7)
-  await finish(quarter, [[11, 9], [11, 7], [9, 11], [11, 6], [11, 4]])
+  await finish(quarter, [
+    [11, 9],
+    [9, 11],
+    [11, 8],
+    [8, 11],
+    [11, 7],
+    [7, 11],
+    [11, 4],
+  ])
+
+  const liveQuarter = (directBracket.body.data.games ?? []).find((game) => (
+    game.bracket_round === 1 && game.is_bye === false && game.id !== quarter.id
+  ))
+
+  expect(liveQuarter?.id).toBeTruthy()
+  await apiRequest(page, {
+    method: 'POST',
+    path: `/games/${liveQuarter.id}/sets`,
+    expectedStatus: 200,
+    data: {
+      set_number: 1,
+      player1_score: 11,
+      player2_score: 3,
+    },
+  })
+
+  for (let index = 1; index <= 32; index += 1) {
+    const playerId = await createPlayer(`W${String(index).padStart(2, '0')}`, 'Amplio')
+    await register(wideId, playerId)
+  }
+
+  await apiRequest(page, {
+    method: 'POST',
+    path: `/competitions/${wideId}/bracket`,
+    expectedStatus: 201,
+    data: {},
+  })
 
   for (const playerId of [ana, beto, carla]) {
     await register(byeId, playerId)
@@ -409,8 +486,13 @@ test('P8: eliminatorias públicas', async ({ page, browser }) => {
     data: {},
   })
 
-  for (const game of (doneCreated.body.data.games ?? []).filter((item) => item.bracket_round === 1 && item.is_bye === false)) {
-    await finish(game, [[11, 0]])
+  const doneSemis = (doneCreated.body.data.games ?? []).filter((item) => item.bracket_round === 1 && item.is_bye === false)
+
+  expect(doneSemis.length).toBeGreaterThan(0)
+  expect(doneSemis.every((game) => game.best_of === 5)).toBe(true)
+
+  for (const game of doneSemis) {
+    await finish(game, [[11, 0], [11, 0], [11, 0]])
   }
 
   await apiRequest(page, {
@@ -425,8 +507,10 @@ test('P8: eliminatorias públicas', async ({ page, browser }) => {
 
   expect(finalGame?.id).toBeTruthy()
   expect(thirdGame?.id).toBeTruthy()
-  await finish(finalGame, [[11, 8]])
-  await finish(thirdGame, [[11, 5]])
+  expect(finalGame.best_of).toBe(7)
+  expect(thirdGame.best_of).toBe(5)
+  await finish(finalGame, [[11, 9], [11, 7], [11, 6], [11, 8]])
+  await finish(thirdGame, [[11, 6], [9, 11], [11, 4], [11, 5]])
 
   const valentina = await createPlayer('Valentina', 'Fernández del Valle')
   const martina = await createPlayer('Martina', 'Alonso de los Ríos')
@@ -445,6 +529,70 @@ test('P8: eliminatorias públicas', async ({ page, browser }) => {
   await apiRequest(page, {
     method: 'POST',
     path: `/competitions/${doublesId}/bracket`,
+    expectedStatus: 201,
+    data: {},
+  })
+
+  const originPlayers = [
+    [valentina, martina],
+    [sofia, lucia],
+    [await createPlayer('Camila', 'Herrera de la Quintana'), await createPlayer('Renata', 'Sosa Belmonte')],
+    [await createPlayer('Julia', 'Paredes Montenegro'), await createPlayer('Noa', 'Ibarra Castellanos')],
+  ]
+  const originEntries = []
+
+  for (const pair of originPlayers) {
+    const response = await apiRequest(page, {
+      method: 'POST',
+      path: `/competitions/${doublesOriginId}/registrations`,
+      expectedStatus: 201,
+      data: { player_ids: pair },
+    })
+    originEntries.push(response.body.data.id)
+  }
+
+  const originGroup = async (name) => {
+    const response = await apiRequest(page, {
+      method: 'POST',
+      path: `/competitions/${doublesOriginId}/groups`,
+      expectedStatus: 201,
+      data: { name },
+    })
+
+    return response.body.data.id
+  }
+  const originA = await originGroup('Grupo A')
+  const originB = await originGroup('Grupo B')
+
+  for (const [groupId, entryIds] of [[originA, originEntries.slice(0, 2)], [originB, originEntries.slice(2)]]) {
+    for (const entryId of entryIds) {
+      await apiRequest(page, {
+        method: 'POST',
+        path: `/groups/${groupId}/players`,
+        expectedStatus: 201,
+        data: { competition_entry_id: entryId },
+      })
+    }
+
+    await apiRequest(page, {
+      method: 'POST',
+      path: `/groups/${groupId}/round-robin-games`,
+      expectedStatus: 201,
+    })
+  }
+
+  const originGames = await apiRequest(page, {
+    path: `/competitions/${doublesOriginId}/games`,
+    expectedStatus: 200,
+  })
+
+  for (const game of originGames.body.data) {
+    await finish(game, [[11, 0]])
+  }
+
+  await apiRequest(page, {
+    method: 'POST',
+    path: `/competitions/${doublesOriginId}/bracket`,
     expectedStatus: 201,
     data: {},
   })
@@ -511,8 +659,10 @@ test('P8: eliminatorias públicas', async ({ page, browser }) => {
   await visitor.getByRole('tab', { name: 'Final', exact: true }).click()
   await expect(visitor).toHaveURL(/section=knockout&round=2(?:&|$)/)
   await expect(visitor.getByText('Proyectado').first()).toBeVisible()
-  await expect(visitor.getByText('Ganador de semifinal · Partido 1')).toBeVisible()
-  await expect(visitor.getByText('Ganador de semifinal · Partido 2')).toBeVisible()
+  const groupsFinal = visitor.locator('li').filter({ hasText: 'Ganador de semifinal' })
+  await expect(groupsFinal).toContainText('Partido 1')
+  await expect(groupsFinal).toContainText('Partido 2')
+  await expect(groupsFinal).not.toContainText('Ganador de semifinal ·')
   await expect(visitor.getByRole('heading', { name: 'Tercer puesto' })).toHaveCount(0)
   await expect(visitor.getByText('Sets:')).toHaveCount(0)
   expect(calls(bracketRequests, groupsId)).toBe(1)
@@ -574,9 +724,16 @@ test('P8: eliminatorias públicas', async ({ page, browser }) => {
 
   expect(scoreAt('11-9')).toBeGreaterThan(-1)
   expect(scoreAt('9-11')).toBeGreaterThan(scoreAt('11-9'))
-  expect(scoreAt('11-4')).toBeGreaterThan(scoreAt('9-11'))
+  expect(scoreAt('11-8')).toBeGreaterThan(scoreAt('9-11'))
+  expect(scoreAt('7-11')).toBeGreaterThan(scoreAt('11-8'))
+  expect(scoreAt('11-4')).toBeGreaterThan(scoreAt('7-11'))
   await expect(finished).toContainText('Ganó')
-  await expect(finished).toContainText('Mejor de 7 sets')
+  await expect(finished.getByText('Sets', { exact: true })).toBeVisible()
+  await expect(finished).not.toContainText('Mejor de 7 sets')
+  await expect(visitor.getByText('8 partidos · 1 finalizado · Mejor de 7 sets')).toBeVisible()
+  await expect(visitor.getByText('En juego', { exact: true })).toBeVisible()
+  await expect(visitor.getByText('11-3', { exact: true })).toBeVisible()
+  await expect(visitor.getByText('Pendiente', { exact: true }).first()).toBeVisible()
   await expect(visitor.getByText('Proyectado')).toHaveCount(0)
   expect(calls(bracketRequests, directId)).toBe(1)
 
@@ -594,11 +751,13 @@ test('P8: eliminatorias públicas', async ({ page, browser }) => {
   await visitor.goto(`${directPath}?section=knockout&round=4`)
   await expect(visitor).toHaveURL(/round=4(?:&|$)/)
   await expect(visitor.getByRole('heading', { level: 3, name: 'Final', exact: true })).toBeVisible()
-  await expect(visitor.getByText('Ganador de semifinal · Partido 1')).toBeVisible()
-  await expect(visitor.getByText('Ganador de semifinal · Partido 2')).toBeVisible()
+  const directFinal = visitor.locator('li').filter({ hasText: 'Ganador de semifinal' })
+  await expect(directFinal).toContainText('Partido 1')
+  await expect(directFinal).toContainText('Partido 2')
   await expect(visitor.getByRole('heading', { name: 'Tercer puesto' })).toBeVisible()
-  await expect(visitor.getByText('Perdedor de semifinal · Partido 1')).toBeVisible()
-  await expect(visitor.getByText('Perdedor de semifinal · Partido 2')).toBeVisible()
+  const thirdCard = visitor.locator('li').filter({ hasText: 'Perdedor de semifinal' })
+  await expect(thirdCard).toContainText('Partido 1')
+  await expect(thirdCard).toContainText('Partido 2')
   await expect(visitor.getByText('Proyectado').first()).toBeVisible()
   await expect(visitor.getByText('Sets:')).toHaveCount(0)
   expect(calls(bracketRequests, directId)).toBe(2)
@@ -624,8 +783,10 @@ test('P8: eliminatorias públicas', async ({ page, browser }) => {
   await shot(visitor, '360x800-light-bye')
   const byeCard = visitor.locator('li').filter({ hasText: 'Pase directo' })
   await expect(byeCard).toContainText('Ganó')
+  await expect(byeCard).toContainText('Avanza a la siguiente ronda')
   await expect(byeCard).not.toContainText('Sets:')
   await expect(byeCard).not.toContainText('Mejor de')
+  await expect(visitor.getByText(/1 partido · 1 pase directo/)).toBeVisible()
   await expect(visitor.getByText('1.º ·')).toHaveCount(0)
   await visitor.getByRole('tab', { name: 'Final', exact: true }).click()
   await expect(visitor.getByRole('heading', { name: 'Tercer puesto' })).toHaveCount(0)
@@ -644,7 +805,9 @@ test('P8: eliminatorias públicas', async ({ page, browser }) => {
   await expect(visitor).toHaveURL(/round=2(?:&|$)/)
   await expect(visitor.getByRole('heading', { level: 3, name: 'Final', exact: true })).toBeVisible()
   await expect(visitor.getByText('11-8')).toBeVisible()
+  await expect(visitor.getByText('1 partido · Mejor de 7 sets')).toBeVisible()
   await expect(visitor.getByRole('heading', { name: 'Tercer puesto' })).toBeVisible()
+  await expect(visitor.getByText('1 partido · Mejor de 5 sets')).toBeVisible()
   await expect(visitor.getByText('11-5')).toBeVisible()
   await expect(visitor.getByText('Ganó').first()).toBeVisible()
   await expect(visitor.getByText('Proyectado')).toHaveCount(0)
@@ -664,14 +827,39 @@ test('P8: eliminatorias públicas', async ({ page, browser }) => {
     await visitor.setViewportSize({ width: viewport.width, height: viewport.height })
     await ensureLight(visitor)
     await assertNoHorizontalOverflow(visitor)
+    expect(await matchColumns(visitor)).toBe(viewport.width >= 1024 ? 2 : 1)
     await shot(visitor, `${viewport.name}-light-quarters`)
+
+    if (viewport.name === '390x844') {
+      await shot(visitor, '390x844-light-seven')
+    }
+
+    if (viewport.name === '1366x768') {
+      await shot(visitor, '1366x768-light-grid')
+    }
+
     await visitor.getByRole('button', { name: 'Activar modo oscuro', exact: true }).click()
     await assertNoHorizontalOverflow(visitor)
     expect(await contrast(visitor, 'h1')).toBeGreaterThan(4.5)
+    expect(await contrast(visitor, '.tabular-nums')).toBeGreaterThan(4.5)
+
+    if (viewport.name === '1366x768') {
+      await shot(visitor, '1366x768-dark-grid')
+    }
+
     await shot(visitor, `${viewport.name}-dark-quarters`)
     await visitor.getByRole('button', { name: 'Activar modo claro', exact: true }).click()
     expect(await contrast(visitor, 'h1')).toBeGreaterThan(4.5)
   }
+
+  await visitor.setViewportSize({ width: 1023, height: 800 })
+  expect(await matchColumns(visitor)).toBe(1)
+  await assertNoHorizontalOverflow(visitor)
+  await shot(visitor, '1023x800-light-grid')
+  await visitor.setViewportSize({ width: 1024, height: 800 })
+  expect(await matchColumns(visitor)).toBe(2)
+  await assertNoHorizontalOverflow(visitor)
+  await shot(visitor, '1024x800-light-grid')
 
   await visitor.setViewportSize({ width: 360, height: 800 })
   expect((await visitor.getByRole('tab', { name: 'Eliminatorias' }).boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
@@ -700,6 +888,83 @@ test('P8: eliminatorias públicas', async ({ page, browser }) => {
   await expect(visitor.getByRole('heading', { name: 'Tercer puesto' })).toBeVisible()
   await assertNoHorizontalOverflow(visitor)
   await shot(visitor, '1366x768-light-final')
+
+  await visitor.setViewportSize({ width: 390, height: 844 })
+  await ensureLight(visitor)
+  await visitor.goto(`${directPath}?section=knockout&round=2`)
+  const knownCard = visitor.locator('li').filter({ hasText: 'Directo' }).filter({ hasText: 'Ganador de 8vos de final' })
+  await expect(knownCard).toHaveCount(1)
+  await expect(knownCard).toContainText('Proyectado')
+  await expect(knownCard).not.toContainText('Por definir')
+  await expect(knownCard).not.toContainText('Pendiente')
+  const unknownCard = visitor.locator('li').filter({ hasText: 'Ganador de 8vos de final' }).filter({ hasNotText: 'Directo' })
+  await expect(unknownCard.first()).toContainText('Proyectado')
+  await expect(unknownCard.first()).toContainText('Partido')
+  await expect(unknownCard.first()).not.toContainText('Pendiente')
+  await assertNoHorizontalOverflow(visitor)
+  await shot(visitor, '390x844-light-known')
+
+  await visitor.goto(`${directPath}?section=knockout&round=4`)
+  await expect(visitor.getByRole('heading', { level: 3, name: 'Final', exact: true })).toBeVisible()
+  expect(await selectedRoundVisible(visitor)).toBe(true)
+  const unknownFinal = visitor.locator('li').filter({ hasText: 'Ganador de semifinal' })
+  await expect(unknownFinal).toContainText('Partido 1')
+  await expect(unknownFinal).toContainText('Partido 2')
+  await expect(unknownFinal).not.toContainText('Directo')
+  await assertNoHorizontalOverflow(visitor)
+  await shot(visitor, '390x844-light-unknown')
+
+  await visitor.setViewportSize({ width: 360, height: 800 })
+  await visitor.goto(`/p/${publicId}/competitions/${wideId}?section=knockout&round=5`)
+  await expect(visitor.getByRole('heading', { level: 3, name: 'Final', exact: true })).toBeVisible()
+  await expect(visitor.getByRole('tab', { name: '16avos de final', exact: true })).toHaveText('Dieciseisavos')
+  await expect(visitor.locator('[data-round-scroller] [aria-selected="true"]')).toHaveText('Final')
+  await expect.poll(() => selectedRoundVisible(visitor)).toBe(true)
+  const wideScroller = visitor.locator('[data-round-scroller]')
+  expect(await wideScroller.evaluate((node) => node.scrollWidth > node.clientWidth + 1)).toBe(true)
+  await expect(wideScroller).not.toHaveAttribute('data-round-overflow', 'none')
+  await assertNoHorizontalOverflow(visitor)
+  await shot(visitor, '360x800-light-selector')
+  await visitor.getByRole('tab', { name: 'Final', exact: true }).focus()
+  await visitor.keyboard.press('Shift+Tab')
+  const previousRound = visitor.locator('[data-round-scroller] button:focus')
+  await expect(previousRound).toBeFocused()
+  expect((await previousRound.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+
+  await visitor.setViewportSize({ width: 390, height: 844 })
+  await visitor.goto(`/p/${publicId}/competitions/${doublesOriginId}?modality=doubles&section=knockout`)
+  await expect(visitor.getByText(PAIR)).toBeVisible()
+  await expect(visitor.getByText('1.º · Grupo A')).toBeVisible()
+  await expect(visitor.getByText('Herrera de la Quintana')).toBeVisible()
+  await assertNoHorizontalOverflow(visitor)
+  await shot(visitor, '390x844-light-doubles-origin')
+  await visitor.setViewportSize({ width: 1366, height: 768 })
+  expect(await matchColumns(visitor)).toBe(2)
+  await assertNoHorizontalOverflow(visitor)
+  await shot(visitor, '1366x768-light-doubles-origin')
+
+  await visitor.setViewportSize({ width: 390, height: 844 })
+  await visitor.goto(`${groupsPath}&section=groups`)
+  await expect(visitor.getByRole('heading', { name: 'Partidos' })).toBeVisible()
+  await expect(visitor.getByText('11-0', { exact: true }).first()).toBeVisible()
+  await expect(visitor.getByText('Sets', { exact: true }).first()).toBeVisible()
+  await assertNoHorizontalOverflow(visitor)
+  await shot(visitor, '390x844-light-groups')
+  await visitor.getByRole('button', { name: 'Activar modo oscuro', exact: true }).click()
+  await assertNoHorizontalOverflow(visitor)
+  await shot(visitor, '390x844-dark-groups')
+
+  await visitor.setViewportSize({ width: 1920, height: 1080 })
+  await ensureLight(visitor)
+  await visitor.goto(`/p/${publicId}/competitions/${doneId}?section=knockout&round=2`)
+  await expect(visitor.getByText('1 partido · Mejor de 7 sets')).toBeVisible()
+  await expect(visitor.getByText('1 partido · Mejor de 5 sets')).toBeVisible()
+  expect(await matchColumns(visitor)).toBe(1)
+  await assertNoHorizontalOverflow(visitor)
+  await shot(visitor, '1920x1080-light-rules')
+  await visitor.getByRole('button', { name: 'Activar modo oscuro', exact: true }).click()
+  await assertNoHorizontalOverflow(visitor)
+  await shot(visitor, '1920x1080-dark-rules')
 
   expect(observed.some((entry) => /\/realms\/|openid-connect|\/api\/v1\/me/.test(entry.url))).toBe(false)
   expect(observed.length).toBeGreaterThan(0)

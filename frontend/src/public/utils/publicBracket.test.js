@@ -144,7 +144,8 @@ describe('presentPublicBracket', () => {
     assert.deepEqual(game.points, [])
     assert.equal(game.rulesLabel, '')
     assert.equal(game.sides[0].won, false)
-    assert.equal(game.sides[0].name, 'Ganador de cuartos de final · Partido 1')
+    assert.equal(game.sides[0].name, 'Ganador de cuartos de final')
+    assert.equal(game.sides[0].reference, 'Partido 1')
     assert.equal(game.sides[1].name, 'Ana García')
     assert.equal(game.sides[1].origin, '1.º · Grupo A')
     assert.equal(view.thirdPlace, null)
@@ -167,7 +168,8 @@ describe('presentPublicBracket', () => {
       },
     ]), '2')
 
-    assert.equal(qualifier.matches[0].sides[0].name, 'Ganador de ronda clasificatoria · Partido 1')
+    assert.equal(qualifier.matches[0].sides[0].name, 'Ganador de ronda clasificatoria')
+    assert.equal(qualifier.matches[0].sides[0].reference, 'Partido 1')
     assert.equal(qualifier.matches[0].sides[1].name, 'Por definir')
     assert.equal(qualifier.matches[0].sides[0].name.includes('Ana'), false)
   })
@@ -197,6 +199,7 @@ describe('presentPublicBracket', () => {
     assert.equal(game.sides[1].won, false)
     assert.equal(game.showScore, false)
     assert.deepEqual(game.points, [])
+    assert.equal(game.note, '')
     assert.equal(game.rulesLabel, '')
     assert.equal(game.emptySetsLabel, '')
     assert.equal(game.statusLabel, 'Finalizado')
@@ -276,11 +279,205 @@ describe('presentPublicBracket', () => {
     assert.equal(onFinal.rounds.some((round) => round.label === 'Tercer puesto'), false)
     assert.equal(onFinal.thirdPlace.projected, true)
     assert.equal(onFinal.thirdPlace.showScore, false)
-    assert.equal(onFinal.thirdPlace.sides[0].name, 'Perdedor de semifinal · Partido 1')
+    assert.equal(onFinal.thirdPlace.sides[0].name, 'Perdedor de semifinal')
+    assert.equal(onFinal.thirdPlace.sides[0].reference, 'Partido 1')
     assert.equal(onFinal.thirdPlace.sides[1].name, pair.display_name)
     assert.equal(onFinal.thirdPlace.sides[1].origin, '2.º · Grupo B')
     assert.equal(onSemi.thirdPlace, null)
     assert.equal(shared.thirdPlace, null)
     assert.equal(onFinal.roundLabel, 'Final')
+    assert.equal(onFinal.thirdMeta, '1 cruce por definir')
+    assert.equal(onFinal.roundMeta, '1 cruce por definir')
+  })
+})
+
+describe('presentación de la ronda', () => {
+  it('compacta etiquetas conocidas y conserva las desconocidas', () => {
+    const view = presentPublicBracket(payload([
+      { number: 1, label: '16avos de final', matches: [] },
+      { number: 2, label: '8vos de final', matches: [] },
+      { number: 3, label: 'Cuartos de final', matches: [] },
+      { number: 4, label: 'Semifinal', matches: [] },
+      { number: 5, label: 'Final', matches: [] },
+      { number: 6, label: 'Ronda clasificatoria', matches: [] },
+      { number: 7, label: 'Ronda especial', matches: [] },
+    ]), '7')
+
+    assert.deepEqual(view.rounds.map((round) => round.label), [
+      '16avos de final',
+      '8vos de final',
+      'Cuartos de final',
+      'Semifinal',
+      'Final',
+      'Ronda clasificatoria',
+      'Ronda especial',
+    ])
+    assert.deepEqual(view.rounds.map((round) => round.compactLabel), [
+      'Dieciseisavos',
+      'Octavos',
+      'Cuartos',
+      'Semis',
+      'Final',
+      'Clasificatoria',
+      'Ronda especial',
+    ])
+    assert.equal(view.roundLabel, 'Ronda especial')
+    assert.equal(view.rounds[6].selected, true)
+  })
+
+  it('resume la regla común de los partidos reales y deja afuera BYE y cruces', () => {
+    const view = presentPublicBracket(payload([{
+      number: 1,
+      label: '8vos de final',
+      matches: [
+        match({ slot: 'main:1:1', match_number: 1, status: { code: 'finished', label: 'Finalizado' } }),
+        match({ slot: 'main:1:2', match_number: 2, status: { code: 'pending', label: 'Pendiente' } }),
+        match({
+          slot: 'main:1:3',
+          match_number: 3,
+          is_bye: true,
+          status: { code: 'finished', label: 'Finalizado' },
+          winner_entry_id: 1,
+          rules: { source: 'effective', best_of: 5, sets_to_win: 3 },
+          sets: [{ number: 1, entry1_score: 11, entry2_score: 0 }],
+          sides: {
+            entry1: side('confirmed', { entry_id: 1 }),
+            entry2: side('bye'),
+          },
+        }),
+        match({
+          slot: 'main:1:4',
+          match_number: 4,
+          persistence: 'projected',
+          status: null,
+          rules: { source: 'effective', best_of: 3, sets_to_win: 2 },
+          sets: [{ number: 1, entry1_score: 11, entry2_score: 0 }],
+        }),
+      ],
+    }, {
+      number: 2,
+      label: 'Cuartos de final',
+      matches: [],
+    }]), '1')
+
+    assert.equal(view.roundMeta, '2 partidos · 1 pase directo · 1 cruce por definir · 1 finalizado · Mejor de 5 sets')
+    assert.equal(view.matches.every((item) => item.rulesLabel === ''), true)
+    assert.equal(view.matches[2].note, 'Avanza a la siguiente ronda')
+    assert.equal(view.matches[2].showScore, false)
+    assert.deepEqual(view.matches[2].points, [])
+    assert.equal(view.matches[3].marker, 'Proyectado')
+    assert.equal(view.matches[3].showScore, false)
+    assert.equal(view.matches[3].statusLabel, '')
+  })
+
+  it('no inventa una regla común si faltan o difieren', () => {
+    const mixed = presentPublicBracket(payload([{
+      number: 1,
+      label: 'Final',
+      matches: [
+        match({ rules: { source: 'effective', best_of: 7, sets_to_win: 4 } }),
+        match({
+          slot: 'main:1:2',
+          match_number: 2,
+          rules: { source: 'effective', best_of: 5, sets_to_win: 3 },
+        }),
+      ],
+    }]), '1')
+    const missing = presentPublicBracket(payload([{
+      number: 1,
+      label: 'Final',
+      matches: [
+        match({ rules: { source: 'effective', best_of: 5, sets_to_win: 3 } }),
+        match({ slot: 'main:1:2', match_number: 2, rules: null }),
+      ],
+    }]), '1')
+    const foreign = presentPublicBracket(payload([{
+      number: 1,
+      label: 'Final',
+      matches: [
+        match({ rules: { source: 'competition', best_of: 5, sets_to_win: 3 } }),
+        match({
+          slot: 'main:1:2',
+          match_number: 2,
+          rules: { source: 'competition', best_of: 5, sets_to_win: 3 },
+        }),
+      ],
+    }]), '1')
+    const onlyBye = presentPublicBracket(payload([{
+      number: 1,
+      label: 'Semifinal',
+      matches: [match({
+        is_bye: true,
+        rules: null,
+        sides: {
+          entry1: side('confirmed', { entry_id: 1 }),
+          entry2: side('bye'),
+        },
+      })],
+    }]), '1')
+
+    assert.equal(mixed.roundMeta, '2 partidos')
+    assert.deepEqual(mixed.matches.map((item) => item.rulesLabel), ['Mejor de 7 sets', 'Mejor de 5 sets'])
+    assert.equal(missing.roundMeta, '2 partidos')
+    assert.equal(missing.matches[0].rulesLabel, 'Mejor de 5 sets')
+    assert.equal(missing.matches[1].rulesLabel, '')
+    assert.equal(foreign.roundMeta, '2 partidos')
+    assert.equal(foreign.matches[0].rulesLabel, 'Mejor de 5 sets')
+    assert.equal(onlyBye.roundMeta, '1 pase directo')
+    assert.equal(onlyBye.matches[0].note, '')
+    assert.equal(onlyBye.matches[0].rulesLabel, '')
+  })
+
+  it('separa la leyenda de la final y la del tercer puesto', () => {
+    const finalMatch = match({
+      slot: 'main:2:1',
+      status: { code: 'finished', label: 'Finalizado' },
+      winner_entry_id: 1,
+      rules: { source: 'effective', best_of: 7, sets_to_win: 4 },
+      sets: [
+        { number: 1, entry1_score: 11, entry2_score: 8 },
+        { number: 2, entry1_score: 9, entry2_score: 11 },
+        { number: 3, entry1_score: 11, entry2_score: 7 },
+        { number: 4, entry1_score: 11, entry2_score: 5 },
+      ],
+    })
+    const third = match({
+      slot: 'third_place',
+      purpose: 'third_place',
+      rules: { source: 'effective', best_of: 5, sets_to_win: 3 },
+      status: { code: 'pending', label: 'Pendiente' },
+    })
+    const view = presentPublicBracket(payload([
+      { number: 1, label: 'Semifinal', matches: [match()] },
+      { number: 2, label: 'Final', matches: [finalMatch] },
+    ], {
+      third_place: { mode: 'playoff', match: third },
+    }), '2')
+
+    assert.equal(view.roundMeta, '1 partido · Mejor de 7 sets')
+    assert.equal(view.thirdMeta, '1 partido · Mejor de 5 sets')
+    assert.equal(view.matches[0].rulesLabel, '')
+    assert.equal(view.thirdPlace.rulesLabel, '')
+    assert.deepEqual(view.matches[0].points, ['11-8', '9-11', '11-7', '11-5'])
+    assert.equal(view.thirdPlace.note, '')
+  })
+
+  it('muestra un participante conocido junto a la referencia del otro lado', () => {
+    const view = presentPublicBracket(payload([
+      quarters,
+      semis,
+    ]), '2')
+    const game = view.matches[0]
+
+    assert.equal(game.marker, 'Proyectado')
+    assert.equal(game.tone, 'dashed')
+    assert.equal(game.sides[0].name, 'Ganador de cuartos de final')
+    assert.equal(game.sides[0].reference, 'Partido 1')
+    assert.equal(game.sides[0].origin, '')
+    assert.equal(game.sides[1].name, 'Ana García')
+    assert.equal(game.sides[1].origin, '1.º · Grupo A')
+    assert.equal(game.sides[1].reference, '')
+    assert.equal(game.sides[1].name.includes('Ganador'), false)
+    assert.equal(view.roundMeta, '1 cruce por definir')
   })
 })

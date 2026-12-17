@@ -37,28 +37,44 @@ function originLabel(origin) {
   return `${position}.º · ${group}`
 }
 
-function sourceLabel(side, rounds) {
+const COMPACT_ROUND_LABELS = {
+  '16avos de final': 'Dieciseisavos',
+  '8vos de final': 'Octavos',
+  'Cuartos de final': 'Cuartos',
+  'Semifinal': 'Semis',
+  'Final': 'Final',
+  'Ronda clasificatoria': 'Clasificatoria',
+}
+
+function compactRoundLabel(label) {
+  return COMPACT_ROUND_LABELS[label] ?? label
+}
+
+function sourcePresentation(side, rounds) {
   if (side?.source_role !== 'winner' && side?.source_role !== 'loser') {
-    return ''
+    return null
   }
 
   const slot = /^main:([1-9]\d*):([1-9]\d*)$/.exec(String(side?.source_slot ?? ''))
 
   if (!slot) {
-    return ''
+    return null
   }
 
   const round = (Array.isArray(rounds) ? rounds : []).find((item) => roundQueryValue(item?.number) === slot[1])
   const label = typeof round?.label === 'string' ? round.label.trim() : ''
 
   if (!label) {
-    return ''
+    return null
   }
 
   const embedded = label.charAt(0).toLocaleLowerCase('es') + label.slice(1)
   const who = side.source_role === 'winner' ? 'Ganador' : 'Perdedor'
 
-  return `${who} de ${embedded} · Partido ${slot[2]}`
+  return {
+    name: `${who} de ${embedded}`,
+    reference: `Partido ${slot[2]}`,
+  }
 }
 
 function countLabel(value) {
@@ -84,6 +100,93 @@ function rulesLabel(bestOf, setsToWin) {
 
   if (setsToWin) {
     parts.push(`Gana con ${countLabel(setsToWin)}`)
+  }
+
+  return parts.join(' · ')
+}
+
+function phrase(count, one, many) {
+  return `${count} ${count === 1 ? one : many}`
+}
+
+function effectiveSnapshot(match) {
+  const rules = match?.rules
+
+  if (!rules || rules.source !== 'effective') {
+    return null
+  }
+
+  const bestOf = positiveInteger(rules.best_of)
+  const setsToWin = positiveInteger(rules.sets_to_win)
+
+  if (!bestOf || !setsToWin) {
+    return null
+  }
+
+  return { bestOf, setsToWin }
+}
+
+function sharedRulesLabel(matches) {
+  if (matches.length === 0) {
+    return ''
+  }
+
+  const snapshots = matches.map(effectiveSnapshot)
+
+  if (snapshots.some((item) => item == null)) {
+    return ''
+  }
+
+  const first = snapshots[0]
+  const same = snapshots.every((item) => item.bestOf === first.bestOf && item.setsToWin === first.setsToWin)
+
+  return same ? rulesLabel(first.bestOf, first.setsToWin) : ''
+}
+
+function roundMeta(matches, sharedRules) {
+  let real = 0
+  let projected = 0
+  let byes = 0
+  let finished = 0
+
+  for (const match of matches) {
+    if (match?.is_bye === true) {
+      byes += 1
+      continue
+    }
+
+    if (match?.persistence === 'projected') {
+      projected += 1
+      continue
+    }
+
+    real += 1
+
+    if (match?.status?.code === 'finished') {
+      finished += 1
+    }
+  }
+
+  const parts = []
+
+  if (real > 0) {
+    parts.push(phrase(real, 'partido', 'partidos'))
+  }
+
+  if (byes > 0) {
+    parts.push(phrase(byes, 'pase directo', 'pases directos'))
+  }
+
+  if (projected > 0) {
+    parts.push(phrase(projected, 'cruce por definir', 'cruces por definir'))
+  }
+
+  if (real > 0 && finished > 0 && finished < real) {
+    parts.push(phrase(finished, 'finalizado', 'finalizados'))
+  }
+
+  if (sharedRules) {
+    parts.push(sharedRules)
   }
 
   return parts.join(' · ')
@@ -129,13 +232,18 @@ function presentSide(side, match, participants, rounds) {
   let name = 'Por definir'
   let origin = ''
 
+  let reference = ''
+
   if (kind === 'bye') {
     name = 'Pase directo'
   } else if (kind === 'confirmed' || kind === 'projected') {
     name = participant ? visibleParticipantName(participant.display_name) : '—'
     origin = participant ? originLabel(participant.origin) : ''
   } else if (kind === 'unknown') {
-    name = sourceLabel(side, rounds) || 'Por definir'
+    const source = sourcePresentation(side, rounds)
+
+    name = source?.name || 'Por definir'
+    reference = source?.reference || ''
   }
 
   const winner = positiveInteger(match?.winner_entry_id)
@@ -148,12 +256,13 @@ function presentSide(side, match, participants, rounds) {
   return {
     name,
     origin,
+    reference,
     won,
     bye: kind === 'bye',
   }
 }
 
-function presentMatch(match, participants, rounds) {
+function presentMatch(match, participants, rounds, sharedRules, advances) {
   const bye = match?.is_bye === true
   const projected = match?.persistence === 'projected'
   const sets = bye || projected ? { hasSets: false, entry1: 0, entry2: 0, points: [] } : presentSets(match?.sets)
@@ -166,16 +275,30 @@ function presentMatch(match, participants, rounds) {
     matchLabel: positiveInteger(match?.match_number) ? `Partido ${match.match_number}` : '',
     projected,
     bye,
+    marker: projected ? 'Proyectado' : '',
+    tone: projected ? 'dashed' : 'solid',
     statusCode,
     statusLabel,
     showScore: sets.hasSets,
     points: sets.points,
     emptySetsLabel: statusCode === 'finished' && !bye && !sets.hasSets ? 'Sin sets registrados' : '',
-    rulesLabel: rulesLabel(positiveInteger(rules?.best_of), positiveInteger(rules?.sets_to_win)),
+    note: bye && advances ? 'Avanza a la siguiente ronda' : '',
+    rulesLabel: sharedRules ? '' : rulesLabel(positiveInteger(rules?.best_of), positiveInteger(rules?.sets_to_win)),
     sides: ['entry1', 'entry2'].map((key, index) => ({
       ...presentSide(match?.sides?.[key], match, participants, rounds),
       setsLabel: sets.hasSets ? String(index === 0 ? sets.entry1 : sets.entry2) : '',
     })),
+  }
+}
+
+function presentRound(matches, participants, rounds, advances) {
+  const list = Array.isArray(matches) ? matches : []
+  const real = list.filter((match) => match?.is_bye !== true && match?.persistence !== 'projected')
+  const shared = sharedRulesLabel(real)
+
+  return {
+    meta: roundMeta(list, shared),
+    matches: list.map((match) => presentMatch(match, participants, rounds, shared, advances)),
   }
 }
 
@@ -187,17 +310,31 @@ export function presentPublicBracket(payload, roundNumber) {
   const selected = rounds.find((round) => roundQueryValue(round?.number) === selectedNumber) ?? null
   const lastNumber = numbers.length > 0 ? numbers[numbers.length - 1] : ''
   const participants = catalog(payload?.participants)
+  const roundView = presentRound(
+    selected?.matches,
+    participants,
+    rounds,
+    Boolean(selectedNumber) && selectedNumber !== lastNumber,
+  )
   const third = selectedNumber && selectedNumber === lastNumber ? payload?.third_place?.match : null
+  const thirdView = third ? presentRound([third], participants, rounds, false) : null
 
   return {
-    rounds: rounds.map((round) => ({
-      number: roundQueryValue(round?.number),
-      label: typeof round?.label === 'string' ? round.label.trim() : '',
-      selected: roundQueryValue(round?.number) === selectedNumber,
-    })),
+    rounds: rounds.map((round) => {
+      const label = typeof round?.label === 'string' ? round.label.trim() : ''
+
+      return {
+        number: roundQueryValue(round?.number),
+        label,
+        compactLabel: compactRoundLabel(label),
+        selected: roundQueryValue(round?.number) === selectedNumber,
+      }
+    }),
     showSelector: numbers.length > 1,
     roundLabel: typeof selected?.label === 'string' ? selected.label.trim() : '',
-    matches: (Array.isArray(selected?.matches) ? selected.matches : []).map((match) => presentMatch(match, participants, rounds)),
-    thirdPlace: third ? presentMatch(third, participants, rounds) : null,
+    roundMeta: roundView.meta,
+    matches: roundView.matches,
+    thirdPlace: thirdView ? thirdView.matches[0] : null,
+    thirdMeta: thirdView ? thirdView.meta : '',
   }
 }
