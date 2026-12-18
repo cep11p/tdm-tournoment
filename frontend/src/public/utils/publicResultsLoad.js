@@ -1,26 +1,5 @@
 import { isPublicResultsPayload } from './publicResults.js'
-
-function resultsLoadError(error) {
-  if (!error?.response) {
-    return 'network'
-  }
-
-  const status = error.response.status
-
-  if (status === 404 || status === 401) {
-    return 'unavailable'
-  }
-
-  if (status === 429) {
-    return 'rate_limit'
-  }
-
-  if (status === 500) {
-    return 'server'
-  }
-
-  return 'network'
-}
+import { publicTournamentLoadError } from './publicTournamentLoad.js'
 
 export function createPublicResultsLoader({ showResults }) {
   let generation = 0
@@ -85,7 +64,7 @@ export function createPublicResultsLoader({ showResults }) {
       cacheKey = ''
       pendingKey = ''
       state.results = null
-      state.errorKind = resultsLoadError(error)
+      state.errorKind = publicTournamentLoadError(error)
       state.isLoading = false
       publish(token, onChange)
 

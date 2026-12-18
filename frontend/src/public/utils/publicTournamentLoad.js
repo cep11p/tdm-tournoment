@@ -13,7 +13,24 @@ export function publicTournamentLoadError(error) {
     return 'rate_limit'
   }
 
-  return 'network'
+  return 'server'
+}
+
+function isRecord(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function positiveId(value) {
+  return /^[1-9]\d*$/.test(String(value ?? ''))
+}
+
+export function isPublicTournamentPayload(data) {
+  return isRecord(data) && typeof data.name === 'string'
+}
+
+export function isPublicCompetitionListPayload(data) {
+  return Array.isArray(data)
+    && data.every((item) => isRecord(item) && positiveId(item.id) && typeof item.name === 'string')
 }
 
 export function createPublicTournamentLoader({ show, listCompetitions }) {
@@ -53,6 +70,9 @@ export function createPublicTournamentLoader({ show, listCompetitions }) {
     const tournamentRequest = show(publicId)
     const competitionsRequest = listCompetitions(publicId)
 
+    // Si el torneo falla, el listado en curso ya no se espera.
+    competitionsRequest.catch(() => {})
+
     try {
       const tournament = await tournamentRequest
 
@@ -60,8 +80,8 @@ export function createPublicTournamentLoader({ show, listCompetitions }) {
         return snapshot()
       }
 
-      if (tournament == null) {
-        state.errorKind = 'unavailable'
+      if (!isPublicTournamentPayload(tournament)) {
+        state.errorKind = 'malformed'
         state.isLoadingTournament = false
         state.isLoadingCompetitions = false
         publish()
@@ -92,8 +112,13 @@ export function createPublicTournamentLoader({ show, listCompetitions }) {
         return snapshot()
       }
 
-      state.competitions = Array.isArray(list) ? list : []
-      state.errorKind = ''
+      if (isPublicCompetitionListPayload(list)) {
+        state.competitions = list
+        state.errorKind = ''
+      } else {
+        state.competitions = []
+        state.errorKind = 'malformed'
+      }
     } catch (error) {
       if (token !== generation) {
         return snapshot()

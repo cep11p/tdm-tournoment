@@ -124,11 +124,70 @@ describe('createPublicCompetitionLoader', () => {
       },
     })
 
-    assert.equal((await loader.load('abc', '1')).errorKind, 'network')
+    assert.equal((await loader.load('abc', '1')).errorKind, 'server')
     const retried = await loader.load('abc', '1')
 
     assert.equal(retried.errorKind, '')
     assert.equal(retried.competition.name, 'Singles')
     assert.equal(attempts, 2)
+  })
+
+  it('distingue un 500 de un error de conexión en el torneo y en la competencia', async () => {
+    const tournamentDown = createPublicCompetitionLoader({
+      showTournament: async () => {
+        throw httpError(500)
+      },
+      showCompetition: async () => singles,
+    })
+    const competitionDown = createPublicCompetitionLoader({
+      showTournament: async () => tournament,
+      showCompetition: async () => {
+        throw httpError(503)
+      },
+    })
+
+    assert.equal((await tournamentDown.load('abc', '1')).errorKind, 'server')
+    assert.equal(tournamentDown.state.tournament, null)
+    assert.equal((await competitionDown.load('abc', '1')).errorKind, 'server')
+    assert.equal(competitionDown.state.tournament.name, 'Copa')
+    assert.equal(competitionDown.state.competition, null)
+  })
+
+  it('no confunde un payload malformado ni un data nulo con un 404', async () => {
+    const nullTournament = createPublicCompetitionLoader({
+      showTournament: async () => null,
+      showCompetition: async () => singles,
+    })
+    const nullCompetition = createPublicCompetitionLoader({
+      showTournament: async () => tournament,
+      showCompetition: async () => null,
+    })
+    const brokenCompetition = createPublicCompetitionLoader({
+      showTournament: async () => tournament,
+      showCompetition: async () => ({ id: 'x', name: 'Singles', type: 'team' }),
+    })
+
+    assert.equal((await nullTournament.load('abc', '1')).errorKind, 'malformed')
+    assert.equal(nullTournament.state.tournament, null)
+    assert.equal((await nullCompetition.load('abc', '1')).errorKind, 'malformed')
+    assert.equal(nullCompetition.state.tournament.name, 'Copa')
+    assert.equal(nullCompetition.state.competition, null)
+    assert.equal((await brokenCompetition.load('abc', '1')).errorKind, 'malformed')
+  })
+
+  it('invalidate descarta la respuesta en curso', async () => {
+    const pending = deferred()
+    const seen = []
+    const loader = createPublicCompetitionLoader({
+      showTournament: async () => tournament,
+      showCompetition: () => pending.promise,
+    })
+
+    const request = loader.load('abc', '1', (state) => seen.push(state.isLoading))
+    loader.invalidate()
+    pending.resolve(singles)
+    await request
+
+    assert.deepEqual(seen, [true])
   })
 })

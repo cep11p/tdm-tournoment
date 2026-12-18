@@ -517,7 +517,9 @@ test('P3: detalle público de una competencia', async ({ page, browser }) => {
     }),
   )
   await openPublic(visitor, groupsPath)
-  await expect(visitor.getByRole('heading', { name: 'Sin conexión' })).toBeVisible()
+  await expect(visitor.getByRole('heading', { name: 'No se pudo completar la consulta' })).toBeVisible()
+  await expect(visitor.getByText('No se pudo consultar esta competencia.')).toBeVisible()
+  await expect(visitor.getByRole('heading', { name: 'Sin conexión' })).toHaveCount(0)
   await expect(visitor.getByRole('button', { name: 'Reintentar' })).toBeVisible()
   await assertNoHorizontalOverflow(visitor)
   await shot(visitor, '390x844-light-error')

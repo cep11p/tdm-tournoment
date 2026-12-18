@@ -164,7 +164,7 @@ describe('createPublicBracketLoader', () => {
       },
     })
 
-    assert.equal((await loader.load('abc', '1')).errorKind, 'network')
+    assert.equal((await loader.load('abc', '1')).errorKind, 'server')
     const empty = await loader.load('abc', '1', () => {}, { force: true })
 
     assert.equal(empty.errorKind, '')
@@ -205,7 +205,7 @@ describe('createPublicBracketLoader', () => {
     assert.equal((await unavailableLoader.load('abc', '1')).errorKind, 'unavailable')
     assert.equal(unavailableLoader.state.bracket, null)
     assert.equal((await limited.load('abc', '1')).errorKind, 'rate_limit')
-    assert.equal((await failed.load('abc', '1')).errorKind, 'network')
+    assert.equal((await failed.load('abc', '1')).errorKind, 'server')
     assert.equal((await offline.load('abc', '1')).errorKind, 'network')
   })
 })

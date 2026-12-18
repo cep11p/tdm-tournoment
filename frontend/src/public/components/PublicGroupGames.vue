@@ -2,12 +2,17 @@
 import { computed } from 'vue'
 
 import { presentPublicGroupGames } from '../utils/publicGroupGames.js'
+import { publicEmptyMessage } from '../utils/publicCompetitionSummary'
 import PublicGameCard from './PublicGameCard.vue'
 
 const props = defineProps({
   group: {
     type: Object,
     required: true,
+  },
+  notPlayed: {
+    type: Boolean,
+    default: false,
   },
 })
 
@@ -26,7 +31,7 @@ const view = computed(() => presentPublicGroupGames(props.group))
       {{ view.sharedRules }}
     </p>
     <p v-if="view.isEmpty" class="mt-2 text-sm leading-5 text-slate-600 dark:text-slate-400">
-      Todavía no hay partidos para consultar.
+      {{ publicEmptyMessage('games', notPlayed) }}
     </p>
     <div v-else class="mt-3 space-y-4">
       <section v-for="round in view.rounds" :key="round.key" class="min-w-0" :aria-label="round.label">

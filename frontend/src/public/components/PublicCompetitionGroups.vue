@@ -1,7 +1,8 @@
 <script setup>
 import { computed } from 'vue'
-import { ExclamationTriangleIcon, InformationCircleIcon, SignalSlashIcon } from '@heroicons/vue/24/outline'
+import { InformationCircleIcon } from '@heroicons/vue/24/outline'
 
+import PublicErrorNotice from './PublicErrorNotice.vue'
 import PublicGroupGames from './PublicGroupGames.vue'
 import PublicGroupStandings from './PublicGroupStandings.vue'
 import {
@@ -12,6 +13,7 @@ import {
   showsGroupSelector,
   visibleParticipantName,
 } from '../utils/publicCompetitionDisplay'
+import { publicEmptyMessage } from '../utils/publicCompetitionSummary'
 import { presentPublicGroupStandings, standingsCoverParticipants } from '../utils/publicGroupStandings.js'
 
 const props = defineProps({
@@ -35,6 +37,10 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  notPlayed: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 const emit = defineEmits(['select', 'retry'])
@@ -55,8 +61,7 @@ const participants = computed(() => {
 })
 const standingsVisible = computed(() => presentPublicGroupStandings(selected.value).visible)
 const showParticipantList = computed(() => participants.value.length > 0 && !standingsCoverParticipants(selected.value))
-const isRateLimit = computed(() => props.errorKind === 'rate_limit')
-const isFailure = computed(() => props.errorKind === 'network' || props.errorKind === 'malformed')
+const hasError = computed(() => props.errorKind !== '')
 
 const badgeClass = (code) => {
   if (code === 'withdrawn') {
@@ -73,7 +78,7 @@ const chooseGroup = (event) => {
 
 <template>
   <div
-    v-if="!isRateLimit && !isFailure && (isLoading || groups == null)"
+    v-if="!hasError && (isLoading || groups == null)"
     class="animate-pulse motion-reduce:animate-none rounded-lg border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900"
     role="status"
     aria-busy="true"
@@ -84,32 +89,7 @@ const chooseGroup = (event) => {
     <div class="mt-4 h-4 w-1/2 rounded bg-slate-200 dark:bg-slate-800" />
   </div>
 
-  <div
-    v-else-if="isFailure || isRateLimit"
-    class="rounded-lg border bg-white p-4 dark:bg-slate-900"
-    :class="isRateLimit ? 'border-amber-200 dark:border-amber-900' : 'border-red-200 dark:border-red-900'"
-    role="alert"
-  >
-    <ExclamationTriangleIcon
-      v-if="isRateLimit"
-      class="h-6 w-6 text-amber-600 dark:text-amber-300"
-      aria-hidden="true"
-    />
-    <SignalSlashIcon v-else class="h-6 w-6 text-red-600 dark:text-red-300" aria-hidden="true" />
-    <h2 class="mt-2 text-base font-semibold text-slate-900 dark:text-slate-100">
-      {{ isRateLimit ? 'Demasiadas consultas' : 'Sin conexión' }}
-    </h2>
-    <p class="mt-1 text-sm leading-5 text-slate-600 dark:text-slate-400">
-      {{ isRateLimit ? 'Esperá un momento e intentá de nuevo.' : 'No se pudieron consultar los grupos.' }}
-    </p>
-    <button
-      type="button"
-      class="mt-3 inline-flex min-h-11 items-center rounded-md bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-300 dark:focus-visible:ring-sky-300"
-      @click="emit('retry')"
-    >
-      Reintentar
-    </button>
-  </div>
+  <PublicErrorNotice v-else-if="hasError" :kind="errorKind" subject="groups" @retry="emit('retry')" />
 
   <div
     v-else-if="groups.length === 0"
@@ -118,17 +98,20 @@ const chooseGroup = (event) => {
   >
     <InformationCircleIcon class="h-6 w-6 text-slate-400" aria-hidden="true" />
     <h2 class="mt-2 text-base font-semibold text-slate-900 dark:text-slate-100">Sin grupos</h2>
-    <p class="mt-1 text-sm leading-5 text-slate-600 dark:text-slate-400">Todavía no hay grupos para consultar.</p>
+    <p class="mt-1 text-sm leading-5 text-slate-600 dark:text-slate-400">{{ publicEmptyMessage('groups', notPlayed) }}</p>
   </div>
 
   <section v-else-if="selected" aria-labelledby="public-group-heading" class="min-w-0 space-y-3">
     <div class="rounded-lg border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
-      <h2 id="public-group-heading" class="break-words text-lg font-semibold leading-snug text-slate-900 dark:text-slate-100">
+      <h2
+        id="public-group-heading"
+        :class="showSelector ? 'sr-only' : 'break-words text-lg font-semibold leading-snug text-slate-900 dark:text-slate-100'"
+      >
         {{ heading }}
       </h2>
       <select
         v-if="showSelector"
-        class="mt-3 block w-full min-h-11 rounded-md border border-slate-300 bg-white px-3 text-base text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus-visible:ring-sky-300"
+        class="block w-full min-h-11 rounded-md border border-slate-300 bg-white px-3 text-base text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus-visible:ring-sky-300"
         aria-label="Grupo"
         :title="selected.name"
         :value="String(selected.id)"
@@ -164,9 +147,9 @@ const chooseGroup = (event) => {
       </ul>
     </div>
     <div class="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,0.45fr)_minmax(0,0.55fr)]">
-      <PublicGroupStandings :group="selected" />
+      <PublicGroupStandings :group="selected" :not-played="notPlayed" />
       <div class="min-w-0" :class="standingsVisible ? '' : 'lg:col-span-2'">
-        <PublicGroupGames :group="selected" />
+        <PublicGroupGames :group="selected" :not-played="notPlayed" />
       </div>
     </div>
   </section>

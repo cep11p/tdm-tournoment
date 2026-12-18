@@ -279,7 +279,7 @@ function presentMatch(match, participants, rounds, sharedRules, advances) {
     matchLabel: positiveInteger(match?.match_number) ? `Partido ${match.match_number}` : '',
     projected,
     bye,
-    marker: projected ? 'Proyectado' : '',
+    marker: projected ? 'Por definir' : '',
     tone: projected ? 'dashed' : 'solid',
     statusCode,
     statusLabel,

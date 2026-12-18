@@ -1,5 +1,20 @@
 import { publicTournamentLoadError } from './publicTournamentLoad.js'
 
+function isRecord(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+export function isPublicGroupsPayload(data) {
+  return Array.isArray(data) && data.every((group) => (
+    isRecord(group)
+    && /^[1-9]\d*$/.test(String(group.id ?? ''))
+    && typeof group.name === 'string'
+    && Array.isArray(group.participants)
+    && Array.isArray(group.games)
+    && isRecord(group.standings)
+  ))
+}
+
 export function createPublicGroupsLoader({ listGroups }) {
   let generation = 0
   let cacheKey = ''
@@ -76,7 +91,7 @@ export function createPublicGroupsLoader({ listGroups }) {
 
     pendingKey = ''
 
-    if (!Array.isArray(data)) {
+    if (!isPublicGroupsPayload(data)) {
       cacheKey = ''
       state.groups = null
       state.errorKind = 'malformed'

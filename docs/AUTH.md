@@ -389,6 +389,18 @@ El entorno E2E aislado (`:5174`, API `:8081`, realm `tdm-e2e`) conserva `VITE_KE
 
 En producción se respeta `VITE_KEYCLOAK_URL`. No se asume que el dominio de la aplicación publique un proxy hacia Keycloak. Las instalaciones productivas requieren HTTPS: Keycloak, el frontend y la API deben servirse en un contexto seguro. HTTP queda limitado a pruebas locales.
 
+### Portal público y Keycloak
+
+Las rutas bajo `/p` son públicas (`meta.public: true`, `requiresAuth: false`) y no inician Keycloak al entrar por ellas: `/p/:publicId`, `/p/:publicId/competitions/:competitionId` y el comodín `/p/:pathMatch(.*)*`, que muestra «Consulta no disponible» para cualquier otra dirección bajo `/p` sin redirigir al login. Fuera de `/p` no hay comodín público: las rutas administrativas siguen exigiendo sesión. Desde el portal, el login se alcanza con el enlace explícito «Administración» del menú «Más opciones». El detalle está en [DOMAIN.md](./DOMAIN.md#navegación-de-la-ficha-pública).
+
+### Pendientes de red local
+
+No se resuelven en PUB-005H. Se registran acá porque dependen de Keycloak y de la red; la tabla general de la consulta pública está en [DOMAIN.md](./DOMAIN.md#pendientes-de-la-consulta-pública).
+
+| Id | Pendiente |
+|---|---|
+| TEST-015 | Probar el acceso administrativo desde la LAN: login y logout desde otra máquina, cambio de IP del equipo anfitrión y redirecciones de Keycloak con orígenes no registrados. |
+
 ---
 
 ## Frontend (Slice 2.3)
@@ -511,6 +523,6 @@ Las vistas de lectura permanecen accesibles; solo se ocultan controles de escrit
 - Permisos por torneo/club
 - Propagación automática de ganador corregido a rondas posteriores de la llave (Slice 2.7)
 - CRUD visual de catálogo (categorías/clubes)
-- Pantallas públicas de consulta sin login
+- Listado general de torneos publicados (PUB-012). Las pantallas públicas por torneo ya existen; ver [DOMAIN.md](./DOMAIN.md#publicación-del-torneo).
 - Administración de usuarios
 - Vínculo usuario-jugador

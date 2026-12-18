@@ -9,7 +9,7 @@ defineProps({
 
 <template>
   <section aria-labelledby="public-podium-heading">
-    <h3 id="public-podium-heading" class="text-sm font-semibold text-slate-900 dark:text-slate-100">
+    <h3 id="public-podium-heading" class="text-base font-semibold text-slate-900 dark:text-slate-100">
       Podio
     </h3>
     <ol
@@ -23,7 +23,7 @@ defineProps({
       >
         <p class="text-xs font-semibold uppercase tracking-wide text-amber-900 dark:text-amber-200">Campeón</p>
         <p class="text-sm font-semibold text-amber-950 dark:text-amber-50">1.º</p>
-        <p class="mt-1 break-words text-base font-semibold leading-5 text-slate-900 dark:text-slate-50">
+        <p class="mt-1 break-words text-lg font-bold leading-6 text-slate-900 dark:text-slate-50">
           <template v-if="podium.champion.parts.length < 2">{{ podium.champion.text }}</template>
           <template v-else>
             <span class="sr-only">{{ podium.champion.text }}</span>

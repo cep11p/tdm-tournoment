@@ -1,9 +1,11 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { ExclamationTriangleIcon, InformationCircleIcon, SignalSlashIcon } from '@heroicons/vue/24/outline'
+import { InformationCircleIcon } from '@heroicons/vue/24/outline'
 
-import { presentPublicBracket, presentPublicBracketTree, PUBLIC_BRACKET_UNAVAILABLE } from '../utils/publicBracket.js'
+import { presentPublicBracket, presentPublicBracketTree } from '../utils/publicBracket.js'
+import { publicEmptyMessage } from '../utils/publicCompetitionSummary'
 import PublicBracketTree from './PublicBracketTree.vue'
+import PublicErrorNotice from './PublicErrorNotice.vue'
 import PublicGameCard from './PublicGameCard.vue'
 
 const props = defineProps({
@@ -27,12 +29,15 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  notPlayed: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 const emit = defineEmits(['select', 'retry', 'present', 'open'])
 
-const isRateLimit = computed(() => props.errorKind === 'rate_limit')
-const isFailure = computed(() => props.errorKind === 'network' || props.errorKind === 'malformed')
+const hasError = computed(() => props.errorKind !== '')
 const unavailable = computed(() => props.bracket?.available === false)
 const view = computed(() => (
   props.bracket?.available === true ? presentPublicBracket(props.bracket, props.selectedRound) : null
@@ -136,9 +141,11 @@ const chooseRound = (number) => {
 
 const root = ref(null)
 const focusKey = ref('')
+const returnKey = ref('')
 
 const openMatch = (roundNumber, key) => {
   focusKey.value = key
+  returnKey.value = key
   emit('open', roundNumber)
 }
 
@@ -161,7 +168,7 @@ watch([focusKey, bracketPresentation, () => props.selectedRound], async () => {
 
 <template>
   <div
-    v-if="!isRateLimit && !isFailure && (isLoading || bracket == null)"
+    v-if="!hasError && (isLoading || bracket == null)"
     class="animate-pulse motion-reduce:animate-none rounded-lg border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900"
     role="status"
     aria-busy="true"
@@ -172,32 +179,7 @@ watch([focusKey, bracketPresentation, () => props.selectedRound], async () => {
     <div class="mt-4 h-16 w-full rounded-md bg-slate-200 dark:bg-slate-800" />
   </div>
 
-  <div
-    v-else-if="isFailure || isRateLimit"
-    class="rounded-lg border bg-white p-4 dark:bg-slate-900"
-    :class="isRateLimit ? 'border-amber-200 dark:border-amber-900' : 'border-red-200 dark:border-red-900'"
-    role="alert"
-  >
-    <ExclamationTriangleIcon
-      v-if="isRateLimit"
-      class="h-6 w-6 text-amber-600 dark:text-amber-300"
-      aria-hidden="true"
-    />
-    <SignalSlashIcon v-else class="h-6 w-6 text-red-600 dark:text-red-300" aria-hidden="true" />
-    <h2 class="mt-2 text-base font-semibold text-slate-900 dark:text-slate-100">
-      {{ isRateLimit ? 'Demasiadas consultas' : 'Sin conexión' }}
-    </h2>
-    <p class="mt-1 text-sm leading-5 text-slate-600 dark:text-slate-400">
-      {{ isRateLimit ? 'Esperá un momento e intentá de nuevo.' : 'No se pudieron consultar las eliminatorias.' }}
-    </p>
-    <button
-      type="button"
-      class="mt-3 inline-flex min-h-11 items-center rounded-md bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-300 dark:focus-visible:ring-sky-300"
-      @click="emit('retry')"
-    >
-      Reintentar
-    </button>
-  </div>
+  <PublicErrorNotice v-else-if="hasError" :kind="errorKind" subject="knockout" @retry="emit('retry')" />
 
   <div
     v-else-if="unavailable"
@@ -207,17 +189,15 @@ watch([focusKey, bracketPresentation, () => props.selectedRound], async () => {
     <InformationCircleIcon class="h-6 w-6 text-slate-400" aria-hidden="true" />
     <h2 class="mt-2 text-base font-semibold text-slate-900 dark:text-slate-100">Eliminatorias</h2>
     <p class="mt-1 text-sm leading-5 text-slate-600 dark:text-slate-400">
-      {{ PUBLIC_BRACKET_UNAVAILABLE }}
+      {{ publicEmptyMessage('bracket', notPlayed) }}
     </p>
   </div>
 
   <section v-else-if="view" ref="root" aria-labelledby="public-knockout-heading" class="min-w-0 space-y-3">
     <div class="min-w-0 rounded-lg border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
-      <h2 id="public-knockout-heading" class="text-lg font-semibold leading-snug text-slate-900 dark:text-slate-100">
-        Eliminatorias
-      </h2>
+      <h2 id="public-knockout-heading" class="sr-only">Eliminatorias</h2>
       <div
-        class="mt-3 inline-flex gap-1 rounded-lg bg-slate-200/80 p-1 dark:bg-slate-800"
+        class="inline-flex gap-1 rounded-lg bg-slate-200/80 p-1 dark:bg-slate-800"
         role="tablist"
         aria-label="Presentación"
       >
@@ -295,7 +275,9 @@ watch([focusKey, bracketPresentation, () => props.selectedRound], async () => {
         :selected-round="selectedRound"
         :last-round="tree.lastRound"
         :slot-height="tree.slot"
+        :restore-key="returnKey"
         @open="openMatch"
+        @restored="returnKey = ''"
       />
       <template v-else>
       <div

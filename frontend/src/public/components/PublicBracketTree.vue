@@ -24,13 +24,19 @@ const props = defineProps({
     type: String,
     default: '8.5rem',
   },
+  restoreKey: {
+    type: String,
+    default: '',
+  },
 })
 
-const emit = defineEmits(['open'])
+const emit = defineEmits(['open', 'restored'])
 
+const root = ref(null)
 const scroller = ref(null)
 const overflow = ref('none')
 let observer = null
+let keepRestored = false
 
 const scale = (roundIndex) => 2 ** roundIndex
 
@@ -69,12 +75,34 @@ const onKeydown = (event) => {
   node.scrollBy({ left: step })
 }
 
-const revealSelected = async () => {
+const restoreOrigin = () => {
+  const key = props.restoreKey
+  const card = key
+    ? [...(root.value?.querySelectorAll('[data-slot]') ?? [])].find((node) => node.dataset.slot === key)
+    : null
+
+  if (!card) {
+    return false
+  }
+
+  keepRestored = true
+  card.scrollIntoView({ block: 'center', inline: 'center' })
+  card.focus({ preventScroll: true })
+  emit('restored')
+
+  return true
+}
+
+const revealSelected = async (restore = false) => {
   await nextTick()
-  scroller.value?.querySelector('[data-selected="true"]')?.scrollIntoView({
-    block: 'nearest',
-    inline: 'nearest',
-  })
+
+  if (!restore || !restoreOrigin()) {
+    scroller.value?.querySelector('[data-selected="true"]')?.scrollIntoView({
+      block: 'nearest',
+      inline: 'nearest',
+    })
+  }
+
   updateOverflow()
   requestAnimationFrame(() => updateOverflow())
 }
@@ -91,16 +119,22 @@ watch(scroller, (node) => {
 
   observer = new ResizeObserver(() => {
     updateOverflow()
+
+    if (keepRestored) {
+      return
+    }
+
     node.querySelector('[data-selected="true"]')?.scrollIntoView({
       block: 'nearest',
       inline: 'nearest',
     })
   })
   observer.observe(node)
-  revealSelected()
+  revealSelected(true)
 })
 
 watch(() => props.selectedRound, () => {
+  keepRestored = false
   revealSelected()
 })
 
@@ -110,11 +144,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="mt-3 min-w-0">
+  <div ref="root" class="mt-3 min-w-0">
     <div class="relative min-w-0">
       <div
         ref="scroller"
         tabindex="0"
+        role="region"
         data-bracket-scroller
         :data-bracket-overflow="overflow"
         class="max-w-full overflow-x-auto overscroll-x-contain scroll-px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-inset dark:focus-visible:ring-sky-300"

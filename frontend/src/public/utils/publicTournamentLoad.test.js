@@ -22,10 +22,12 @@ describe('publicTournamentLoadError', () => {
     assert.equal(publicTournamentLoadError({ response: { status: 401 } }), 'unavailable')
   })
 
-  it('distingue el límite de solicitudes de un error de conexión', () => {
+  it('distingue el límite de solicitudes, el error del servidor y la falta de conexión', () => {
     assert.equal(publicTournamentLoadError({ response: { status: 429 } }), 'rate_limit')
     assert.equal(publicTournamentLoadError(new Error('network')), 'network')
-    assert.equal(publicTournamentLoadError({ response: { status: 500 } }), 'network')
+    assert.equal(publicTournamentLoadError({ code: 'ECONNABORTED' }), 'network')
+    assert.equal(publicTournamentLoadError({ response: { status: 500 } }), 'server')
+    assert.equal(publicTournamentLoadError({ response: { status: 503 } }), 'server')
   })
 })
 
@@ -96,11 +98,17 @@ describe('createPublicTournamentLoader', () => {
     assert.equal(state.errorKind, 'unavailable')
   })
 
-  it('conserva el torneo si falla solo el listado por conexión o límite', async () => {
-    const network = createPublicTournamentLoader({
+  it('conserva el torneo si falla solo el listado por servidor, conexión o límite', async () => {
+    const server = createPublicTournamentLoader({
       show: async () => ({ name: 'Copa' }),
       listCompetitions: async () => {
         throw httpError(500)
+      },
+    })
+    const network = createPublicTournamentLoader({
+      show: async () => ({ name: 'Copa' }),
+      listCompetitions: async () => {
+        throw new Error('network')
       },
     })
     const limited = createPublicTournamentLoader({
@@ -110,6 +118,8 @@ describe('createPublicTournamentLoader', () => {
       },
     })
 
+    assert.equal((await server.load('publico')).errorKind, 'server')
+    assert.equal(server.state.tournament.name, 'Copa')
     assert.equal((await network.load('publico')).errorKind, 'network')
     assert.equal(network.state.tournament.name, 'Copa')
     assert.equal((await limited.load('publico')).errorKind, 'rate_limit')
@@ -135,5 +145,69 @@ describe('createPublicTournamentLoader', () => {
     assert.equal(state.tournament, null)
     assert.deepEqual(loader.state.competitions, [])
     assert.equal(loader.state.errorKind, 'unavailable')
+  })
+
+  it('no deja una promesa rechazada sin manejar si el torneo falla antes que el listado', async () => {
+    const unhandled = []
+    const record = (reason) => unhandled.push(reason)
+    process.on('unhandledRejection', record)
+
+    try {
+      const list = deferred()
+      const loader = createPublicTournamentLoader({
+        show: async () => {
+          throw httpError(500)
+        },
+        listCompetitions: () => list.promise,
+      })
+
+      const state = await loader.load('publico')
+      list.reject(httpError(500))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+
+      assert.equal(state.errorKind, 'server')
+      assert.deepEqual(loader.state.competitions, [])
+      assert.deepEqual(unhandled, [])
+    } finally {
+      process.off('unhandledRejection', record)
+    }
+  })
+
+  it('no convierte un listado malformado en una lista vacía', async () => {
+    const notArray = createPublicTournamentLoader({
+      show: async () => ({ name: 'Copa' }),
+      listCompetitions: async () => ({ data: [] }),
+    })
+    const brokenItem = createPublicTournamentLoader({
+      show: async () => ({ name: 'Copa' }),
+      listCompetitions: async () => [{ id: 1, name: 'Singles' }, { name: 'Sin id' }],
+    })
+    const empty = createPublicTournamentLoader({
+      show: async () => ({ name: 'Copa' }),
+      listCompetitions: async () => [],
+    })
+
+    assert.equal((await notArray.load('publico')).errorKind, 'malformed')
+    assert.equal(notArray.state.tournament.name, 'Copa')
+    assert.equal((await brokenItem.load('publico')).errorKind, 'malformed')
+    assert.deepEqual(brokenItem.state.competitions, [])
+
+    const valid = await empty.load('publico')
+
+    assert.equal(valid.errorKind, '')
+    assert.deepEqual(valid.competitions, [])
+  })
+
+  it('no trata un data nulo del torneo como un torneo inexistente', async () => {
+    const loader = createPublicTournamentLoader({
+      show: async () => null,
+      listCompetitions: async () => [],
+    })
+
+    const state = await loader.load('publico')
+
+    assert.equal(state.errorKind, 'malformed')
+    assert.equal(state.tournament, null)
+    assert.equal(state.isLoadingCompetitions, false)
   })
 })

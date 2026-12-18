@@ -25,7 +25,7 @@ const toneClass = (tone) => {
 
 <template>
   <section aria-labelledby="public-standings-heading">
-    <h3 id="public-standings-heading" class="text-sm font-semibold text-slate-900 dark:text-slate-100">
+    <h3 id="public-standings-heading" class="text-base font-semibold text-slate-900 dark:text-slate-100">
       Clasificación final
     </h3>
     <div class="mt-2 overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
@@ -41,9 +41,13 @@ const toneClass = (tone) => {
           <tr
             v-for="row in standings"
             :key="row.entryId"
-            class="border-t border-slate-100 dark:border-slate-800"
-            :class="row.tied ? 'bg-slate-50 dark:bg-slate-950/50' : ''"
+            class="border-t"
+            :class="[
+              row.bandStart ? 'border-t-2 border-slate-300 dark:border-slate-600' : 'border-slate-100 dark:border-slate-800',
+              row.tied ? 'bg-slate-50 dark:bg-slate-950/50' : '',
+            ]"
             :data-band="row.band"
+            :data-band-start="row.bandStart ? 'true' : 'false'"
             :data-tone="row.tone || 'none'"
           >
             <th

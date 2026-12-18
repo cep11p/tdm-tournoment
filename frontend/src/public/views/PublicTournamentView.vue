@@ -1,14 +1,9 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch, watchEffect } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import {
-  CalendarIcon,
-  ExclamationTriangleIcon,
-  InformationCircleIcon,
-  MapPinIcon,
-  SignalSlashIcon,
-} from '@heroicons/vue/24/outline'
+import { CalendarIcon, InformationCircleIcon, MapPinIcon } from '@heroicons/vue/24/outline'
 
+import PublicErrorNotice from '../components/PublicErrorNotice.vue'
 import PublicTournamentService from '../services/PublicTournamentService'
 import {
   activeModality,
@@ -25,6 +20,8 @@ import {
   publicTournamentStatusClasses,
   visibleStageLabel,
 } from '../utils/publicCompetitionDisplay'
+import { PUBLIC_BASE_TITLE, publicTournamentTitle } from '../utils/publicDocumentTitle'
+import { publicReturnTarget } from '../utils/publicReturnPosition'
 import { createPublicTournamentLoader } from '../utils/publicTournamentLoad'
 
 const UNAVAILABLE = 'Este torneo no está disponible para consulta pública.'
@@ -64,16 +61,6 @@ const dateRange = computed(() =>
 const showCompetitionError = computed(
   () => Boolean(tournament.value) && !isLoadingCompetitions.value && errorKind.value !== '',
 )
-const competitionErrorTitle = computed(() =>
-  errorKind.value === 'rate_limit' ? 'Demasiadas consultas' : 'Sin conexión',
-)
-const competitionErrorMessage = computed(() => {
-  if (errorKind.value === 'rate_limit') {
-    return 'Esperá un momento e intentá de nuevo.'
-  }
-
-  return 'No se pudieron cargar las competencias.'
-})
 
 const statusClasses = (competition) => publicStatusBadgeClasses(competition?.status?.code)
 const tournamentStatusClasses = computed(() => publicTournamentStatusClasses(tournament.value?.status?.code))
@@ -85,9 +72,41 @@ const selectModality = (value) => {
 const competitionLocation = (competition) =>
   publicCompetitionLocation(publicId.value, competition.id, modality.value)
 
+// Sin scrollBehavior global: al volver a la portada se repone la posición que vue-router guardó en el historial.
+let pendingReturn = publicReturnTarget(window.history.state, String(route.params.publicId ?? ''))
+
+watch(
+  () => [isLoadingCompetitions.value, errorKind.value, visibleCompetitions.value],
+  async () => {
+    if (!pendingReturn || isLoadingCompetitions.value || errorKind.value !== '' || !tournament.value) {
+      return
+    }
+
+    const target = pendingReturn
+    pendingReturn = null
+    await nextTick()
+    window.scrollTo(target.left, target.top)
+    document
+      .querySelector(`[data-competition-id="${target.competitionId}"]`)
+      ?.focus({ preventScroll: true })
+  },
+)
+
 watch(publicId, () => {
   load()
 }, { immediate: true })
+
+watchEffect(() => {
+  document.title = publicTournamentTitle({
+    tournament: tournament.value,
+    errorKind: errorKind.value,
+    isLoading: isLoadingTournament.value,
+  })
+})
+
+onUnmounted(() => {
+  document.title = PUBLIC_BASE_TITLE
+})
 
 watch(
   () => [isLoadingCompetitions.value, errorKind.value, route.query.modality, competitions.value],
@@ -138,43 +157,13 @@ watch(
       <p class="mt-1 text-sm leading-5 text-slate-600 dark:text-slate-400">{{ UNAVAILABLE }}</p>
     </div>
 
-    <div
-      v-else-if="!tournament && errorKind === 'rate_limit'"
-      class="rounded-lg border border-amber-200 bg-white p-4 dark:border-amber-900 dark:bg-slate-900"
-      role="alert"
-    >
-      <ExclamationTriangleIcon class="h-6 w-6 text-amber-600 dark:text-amber-300" aria-hidden="true" />
-      <h1 class="mt-2 text-lg font-semibold text-slate-900 dark:text-slate-100">Demasiadas consultas</h1>
-      <p class="mt-1 text-sm leading-5 text-slate-600 dark:text-slate-400">
-        Esperá un momento e intentá de nuevo.
-      </p>
-      <button
-        type="button"
-        class="mt-3 inline-flex min-h-11 items-center rounded-md bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-300 dark:focus-visible:ring-sky-300"
-        @click="load"
-      >
-        Reintentar
-      </button>
-    </div>
-
-    <div
+    <PublicErrorNotice
       v-else-if="!tournament && errorKind"
-      class="rounded-lg border border-red-200 bg-white p-4 dark:border-red-900 dark:bg-slate-900"
-      role="alert"
-    >
-      <SignalSlashIcon class="h-6 w-6 text-red-600 dark:text-red-300" aria-hidden="true" />
-      <h1 class="mt-2 text-lg font-semibold text-slate-900 dark:text-slate-100">Sin conexión</h1>
-      <p class="mt-1 text-sm leading-5 text-slate-600 dark:text-slate-400">
-        No se pudo consultar el torneo.
-      </p>
-      <button
-        type="button"
-        class="mt-3 inline-flex min-h-11 items-center rounded-md bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-300 dark:focus-visible:ring-sky-300"
-        @click="load"
-      >
-        Reintentar
-      </button>
-    </div>
+      :kind="errorKind"
+      subject="tournament"
+      :heading-level="1"
+      @retry="load"
+    />
 
     <template v-else-if="tournament">
       <header class="rounded-lg border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
@@ -250,30 +239,13 @@ watch(
           </div>
         </div>
 
-        <div
+        <PublicErrorNotice
           v-else-if="showCompetitionError"
-          class="rounded-lg border bg-white p-4 dark:bg-slate-900"
-          :class="errorKind === 'rate_limit'
-            ? 'border-amber-200 dark:border-amber-900'
-            : 'border-red-200 dark:border-red-900'"
-          role="alert"
-        >
-          <ExclamationTriangleIcon
-            v-if="errorKind === 'rate_limit'"
-            class="h-6 w-6 text-amber-600 dark:text-amber-300"
-            aria-hidden="true"
-          />
-          <SignalSlashIcon v-else class="h-6 w-6 text-red-600 dark:text-red-300" aria-hidden="true" />
-          <h3 class="mt-2 text-base font-semibold text-slate-900 dark:text-slate-100">{{ competitionErrorTitle }}</h3>
-          <p class="mt-1 text-sm leading-5 text-slate-600 dark:text-slate-400">{{ competitionErrorMessage }}</p>
-          <button
-            type="button"
-            class="mt-3 inline-flex min-h-11 items-center rounded-md bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-300 dark:focus-visible:ring-sky-300"
-            @click="load"
-          >
-            Reintentar
-          </button>
-        </div>
+          :kind="errorKind"
+          subject="competitions"
+          :heading-level="3"
+          @retry="load"
+        />
 
         <div
           v-else-if="competitions.length === 0"
@@ -296,6 +268,7 @@ watch(
             <article class="h-full min-w-0 rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
               <RouterLink
                 :to="competitionLocation(competition)"
+                :data-competition-id="competition.id"
                 class="block h-full min-w-0 rounded-lg p-3.5 text-inherit no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-inset dark:focus-visible:ring-sky-300"
               >
               <h3 class="break-words text-base font-semibold leading-snug text-slate-900 dark:text-slate-100">

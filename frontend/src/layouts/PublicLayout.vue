@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { EllipsisVerticalIcon, MoonIcon, SunIcon, TrophyIcon } from '@heroicons/vue/24/outline'
 
@@ -10,6 +10,47 @@ const { theme, toggle } = useTheme()
 const isDarkMode = computed(() => theme.value === 'dark')
 const themeLabel = computed(() => (isDarkMode.value ? 'Activar modo claro' : 'Activar modo oscuro'))
 const menuOpen = ref(false)
+const menuRoot = ref(null)
+const menuToggle = ref(null)
+
+const closeMenu = ({ restoreFocus = false } = {}) => {
+  menuOpen.value = false
+
+  if (restoreFocus) {
+    menuToggle.value?.focus()
+  }
+}
+
+const onPointerDown = (event) => {
+  if (!menuRoot.value?.contains(event.target)) {
+    closeMenu()
+  }
+}
+
+const onMenuKeydown = (event) => {
+  if (event.key === 'Escape' && menuOpen.value) {
+    event.preventDefault()
+    closeMenu({ restoreFocus: true })
+  }
+}
+
+const onMenuFocusOut = (event) => {
+  if (event.relatedTarget && !menuRoot.value?.contains(event.relatedTarget)) {
+    closeMenu()
+  }
+}
+
+watch(menuOpen, (open) => {
+  if (open) {
+    document.addEventListener('pointerdown', onPointerDown)
+  } else {
+    document.removeEventListener('pointerdown', onPointerDown)
+  }
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onPointerDown)
+})
 </script>
 
 <template>
@@ -32,19 +73,21 @@ const menuOpen = ref(false)
             <SunIcon v-if="isDarkMode" class="h-5 w-5" aria-hidden="true" />
             <MoonIcon v-else class="h-5 w-5" aria-hidden="true" />
           </button>
-          <div class="relative">
+          <div ref="menuRoot" class="relative" @keydown="onMenuKeydown" @focusout="onMenuFocusOut">
             <button
+              ref="menuToggle"
               type="button"
               class="inline-flex h-11 w-11 items-center justify-center rounded-md text-slate-300 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
               aria-label="Más opciones"
               :aria-expanded="menuOpen"
-              aria-haspopup="true"
+              aria-controls="public-more-options"
               @click="menuOpen = !menuOpen"
             >
               <EllipsisVerticalIcon class="h-5 w-5" aria-hidden="true" />
             </button>
             <div
-              v-if="menuOpen"
+              v-show="menuOpen"
+              id="public-more-options"
               class="absolute right-0 z-20 mt-1 w-44 rounded-lg border border-slate-200 bg-white p-1 text-slate-900 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             >
               <RouterLink

@@ -6,7 +6,6 @@ import {
   positionLabel,
   presentPublicResults,
   publishedName,
-  resultsCountLabel,
 } from './publicResults.js'
 
 const person = (entryId, displayName) => ({ entry_id: entryId, display_name: displayName })
@@ -55,7 +54,8 @@ describe('presentPublicResults', () => {
     }), 'singles')
 
     assert.equal(view.available, true)
-    assert.equal(view.headline, '4 participantes')
+    assert.equal('headline' in view, false)
+    assert.deepEqual(view.standings.map((item) => item.bandStart), [false, false, false, false])
     assert.equal(view.podium.champion.text, 'Ana López')
     assert.equal(view.podium.runnerUp.text, 'Carla Ruiz')
     assert.deepEqual(view.podium.thirds.map((item) => item.text), ['Bruno Díaz'])
@@ -87,6 +87,7 @@ describe('presentPublicResults', () => {
     assert.deepEqual(view.podium.thirds.map((item) => item.entryId), [4, 2])
     assert.deepEqual(view.standings.map((item) => item.label), ['1.º', '2.º', '3.º–4.º', '3.º–4.º'])
     assert.deepEqual(view.standings.map((item) => item.tone), ['gold', 'silver', 'bronze', 'bronze'])
+    assert.deepEqual(view.standings.map((item) => item.bandStart), [false, false, true, false])
   })
 
   it('no inventa tercer puesto cuando el contrato no lo publica', () => {
@@ -129,7 +130,8 @@ describe('presentPublicResults', () => {
     assert.equal(none.standings[2].label, '3.º–4.º')
     assert.equal(none.standings[2].tone, '')
     assert.equal(none.standings[2].tied, true)
-    assert.equal(two.headline, '2 participantes')
+    assert.equal('headline' in two, false)
+    assert.deepEqual(bye.standings.map((item) => item.bandStart), [false, false, true])
     assert.deepEqual(two.podium.thirds, [])
     assert.equal(two.standings.length, 2)
     assert.equal(bye.standings[2].label, '3.º–4.º')
@@ -183,7 +185,31 @@ describe('presentPublicResults', () => {
     assert.equal(view.standings[4].tone, '')
     assert.equal(positionLabel(17, 32), '17.º–32.º')
     assert.equal(positionLabel(wide[0].position, wide[0].position_range_end), '17.º–32.º')
-    assert.equal(view.headline, '16 participantes')
+    assert.deepEqual(
+      view.standings.map((item, index) => (item.bandStart ? index : null)).filter((index) => index !== null),
+      [4, 8],
+    )
+  })
+
+  it('marca el cambio de banda sin alterar filas, rangos ni orden', () => {
+    const five = [...four, person(5, 'Elena Paz')]
+    const standings = [row(1, 1), row(3, 2), row(2, 3, 4), row(4, 3, 4), row(5, 5)]
+    const view = presentPublicResults(official({
+      mode: 'shared',
+      label: 'Compartido',
+      participants: five,
+      podium: {
+        champion_entry_id: 1,
+        runner_up_entry_id: 3,
+        third_place_entry_ids: [2, 4],
+        fourth_place_entry_id: null,
+      },
+      standings,
+    }), 'singles')
+
+    assert.deepEqual(view.standings.map((item) => item.entryId), [1, 3, 2, 4, 5])
+    assert.deepEqual(view.standings.map((item) => item.label), ['1.º', '2.º', '3.º–4.º', '3.º–4.º', '5.º'])
+    assert.deepEqual(view.standings.map((item) => item.bandStart), [false, false, true, false, true])
   })
 
   it('conserva dobles, el orden del nombre publicado y los textos largos', () => {
@@ -201,8 +227,7 @@ describe('presentPublicResults', () => {
       standings: [row(9, 1), row(4, 2)],
     }), 'doubles')
 
-    assert.equal(view.headline, '2 parejas')
-    assert.equal(resultsCountLabel(1, 'doubles'), '1 pareja')
+    assert.equal(view.standings.length, 2)
     assert.equal(view.podium.champion.text, pair)
     assert.deepEqual(view.podium.champion.parts, [
       'Valentina Fernández del Valle',

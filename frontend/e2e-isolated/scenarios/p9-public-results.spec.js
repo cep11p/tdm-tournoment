@@ -638,7 +638,7 @@ test('P9: resultados públicos', async ({ page, browser }) => {
   await expect(visitor.locator('tr[data-band="3-4"][data-tone="none"]')).toHaveCount(2)
 
   await visitor.goto(pathOf(twoId, '?section=results'))
-  await expect(visitor.getByText('2 participantes')).toBeVisible()
+  await expect(visitor.locator('section[aria-labelledby="public-results-heading"] > header')).toHaveText('Resultados finales')
   await expect(visitor.locator('[data-place]')).toHaveCount(2)
   await expect(visitor.getByText('3.º')).toHaveCount(0)
 
@@ -649,12 +649,17 @@ test('P9: resultados públicos', async ({ page, browser }) => {
 
   await visitor.goto(pathOf(doublesId, '?modality=doubles&section=results'))
   await expect(visitor).toHaveURL(/modality=doubles&section=results$/)
-  await expect(visitor.getByText('4 parejas')).toBeVisible()
+  await expect(visitor.locator('section[aria-labelledby="public-results-heading"] > header')).toHaveText('Resultados finales')
   await expect(visitor.getByText('Valentina Fernández del Valle / Martina Alonso de los Ríos').first()).toBeVisible()
   await expect(visitor.getByText('jugadores')).toHaveCount(0)
 
   await visitor.goto(pathOf(wideId, '?section=results'))
-  await expect(visitor.getByText('16 participantes')).toBeVisible()
+  await expect(visitor.locator('section[aria-labelledby="public-results-heading"] > header')).toHaveText('Resultados finales')
+  const wideBands = await visitor.locator('tbody tr').evaluateAll((rows) => rows.map((row) => row.dataset.bandStart === 'true'))
+  expect(wideBands.slice(0, 2)).toEqual([false, false])
+  expect(wideBands[4]).toBe(true)
+  expect(wideBands[8]).toBe(true)
+  expect(wideBands.filter((value, index) => value && index !== 2 && index !== 4 && index !== 8)).toEqual([])
   await expect(visitor.getByText('5.º–8.º').first()).toBeVisible()
   await expect(visitor.getByText('9.º–16.º').first()).toBeVisible()
   await expect(visitor.locator('tbody tr')).toHaveCount(16)

@@ -1,4 +1,13 @@
-import { publicTournamentLoadError } from './publicTournamentLoad.js'
+import { isPublicTournamentPayload, publicTournamentLoadError } from './publicTournamentLoad.js'
+
+export function isPublicCompetitionPayload(data) {
+  return Boolean(data)
+    && typeof data === 'object'
+    && !Array.isArray(data)
+    && /^[1-9]\d*$/.test(String(data.id ?? ''))
+    && typeof data.name === 'string'
+    && (data.type === 'singles' || data.type === 'doubles')
+}
 
 export function createPublicCompetitionLoader({ showTournament, showCompetition }) {
   let generation = 0
@@ -40,14 +49,12 @@ export function createPublicCompetitionLoader({ showTournament, showCompetition 
       return snapshot()
     }
 
-    if (tournamentResult.status === 'rejected' || tournamentResult.value == null) {
+    if (tournamentResult.status === 'rejected' || !isPublicTournamentPayload(tournamentResult.value)) {
       state.tournament = null
       state.competition = null
-      state.errorKind = publicTournamentLoadError(
-        tournamentResult.status === 'rejected'
-          ? tournamentResult.reason
-          : { response: { status: 404 } },
-      )
+      state.errorKind = tournamentResult.status === 'rejected'
+        ? publicTournamentLoadError(tournamentResult.reason)
+        : 'malformed'
       state.isLoading = false
       publish()
 
@@ -56,15 +63,14 @@ export function createPublicCompetitionLoader({ showTournament, showCompetition 
 
     state.tournament = tournamentResult.value
 
-    if (competitionResult.status === 'rejected' || competitionResult.value == null) {
-      const kind = publicTournamentLoadError(
-        competitionResult.status === 'rejected'
-          ? competitionResult.reason
-          : { response: { status: 404 } },
-      )
+    if (competitionResult.status === 'rejected') {
+      const kind = publicTournamentLoadError(competitionResult.reason)
 
       state.competition = null
       state.errorKind = kind === 'unavailable' ? 'unavailable_competition' : kind
+    } else if (!isPublicCompetitionPayload(competitionResult.value)) {
+      state.competition = null
+      state.errorKind = 'malformed'
     } else {
       state.competition = competitionResult.value
       state.errorKind = ''
@@ -76,10 +82,15 @@ export function createPublicCompetitionLoader({ showTournament, showCompetition 
     return snapshot()
   }
 
+  function invalidate() {
+    generation += 1
+  }
+
   return {
     get state() {
       return snapshot()
     },
     load,
+    invalidate,
   }
 }

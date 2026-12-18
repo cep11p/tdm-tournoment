@@ -147,7 +147,7 @@ describe('createPublicGroupsLoader', () => {
       },
     })
 
-    assert.equal((await loader.load('abc', '1')).errorKind, 'network')
+    assert.equal((await loader.load('abc', '1')).errorKind, 'server')
     const empty = await loader.load('abc', '1', () => {}, { force: true })
 
     assert.equal(empty.errorKind, '')
@@ -162,6 +162,20 @@ describe('createPublicGroupsLoader', () => {
     assert.equal(broken.errorKind, 'malformed')
     assert.equal(broken.groups, null)
     assert.notDeepEqual(broken.groups, [])
+
+    for (const payload of [
+      null,
+      [{ id: 0, name: 'Grupo A', participants: [], games: [], standings: {} }],
+      [{ id: 1, participants: [], games: [], standings: {} }],
+      [{ id: 1, name: 'Grupo A', participants: null, games: [], standings: {} }],
+      [{ id: 1, name: 'Grupo A', participants: [], games: {}, standings: {} }],
+      [{ id: 1, name: 'Grupo A', participants: [], games: [] }],
+    ]) {
+      const loose = await createPublicGroupsLoader({ listGroups: async () => payload }).load('abc', '1')
+
+      assert.equal(loose.errorKind, 'malformed', JSON.stringify(payload))
+      assert.equal(loose.groups, null)
+    }
   })
 
   it('distingue 404, 429, 5xx y red', async () => {
@@ -189,7 +203,7 @@ describe('createPublicGroupsLoader', () => {
     assert.equal((await unavailable.load('abc', '1')).errorKind, 'unavailable')
     assert.equal(unavailable.state.groups, null)
     assert.equal((await limited.load('abc', '1')).errorKind, 'rate_limit')
-    assert.equal((await failed.load('abc', '1')).errorKind, 'network')
+    assert.equal((await failed.load('abc', '1')).errorKind, 'server')
     assert.equal((await offline.load('abc', '1')).errorKind, 'network')
   })
 })

@@ -135,16 +135,6 @@ export function positionLabel(position, rangeEnd) {
   return `${start}–${rangeEnd}.º`
 }
 
-export function resultsCountLabel(count, type) {
-  const value = Number.isInteger(count) && count >= 0 ? count : 0
-
-  if (type === 'doubles') {
-    return value === 1 ? '1 pareja' : `${value} parejas`
-  }
-
-  return value === 1 ? '1 participante' : `${value} participantes`
-}
-
 function named(participants, entryId) {
   const participant = participants.find((item) => item.entry_id === entryId)
   const name = publishedName(participant.display_name)
@@ -152,7 +142,15 @@ function named(participants, entryId) {
   return { entryId, ...name }
 }
 
-export function presentPublicResults(data, type) {
+function startsBand(row, previous) {
+  if (!previous || `${row.position}-${row.position_range_end}` === `${previous.position}-${previous.position_range_end}`) {
+    return false
+  }
+
+  return row.tied || previous.tied
+}
+
+export function presentPublicResults(data) {
   if (!isPublicResultsPayload(data)) {
     return null
   }
@@ -170,19 +168,19 @@ export function presentPublicResults(data, type) {
 
   return {
     available: true,
-    headline: resultsCountLabel(data.participants.length, type),
     podium: {
       champion: named(data.participants, data.podium.champion_entry_id),
       runnerUp: named(data.participants, data.podium.runner_up_entry_id),
       thirds: thirds.map((entryId) => named(data.participants, entryId)),
       shared: thirds.length === 2,
     },
-    standings: data.standings.map((row) => ({
+    standings: data.standings.map((row, index) => ({
       entryId: row.entry_id,
       ...publishedName(data.participants.find((item) => item.entry_id === row.entry_id).display_name),
       label: positionLabel(row.position, row.position_range_end),
       band: `${row.position}-${row.position_range_end}`,
       tied: row.tied,
+      bandStart: startsBand(row, data.standings[index - 1]),
       tone: places.get(row.entry_id) ?? '',
     })),
   }

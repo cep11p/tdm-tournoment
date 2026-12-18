@@ -1,19 +1,14 @@
 <script setup>
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch, watchEffect } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import {
-  ArrowLeftIcon,
-  ExclamationTriangleIcon,
-  InformationCircleIcon,
-  SignalSlashIcon,
-} from '@heroicons/vue/24/outline'
+import { ArrowLeftIcon, ArrowRightIcon, InformationCircleIcon } from '@heroicons/vue/24/outline'
 
 import PublicCompetitionBracket from '../components/PublicCompetitionBracket.vue'
 import PublicCompetitionGroups from '../components/PublicCompetitionGroups.vue'
 import PublicCompetitionResults from '../components/PublicCompetitionResults.vue'
+import PublicErrorNotice from '../components/PublicErrorNotice.vue'
 import PublicTournamentService from '../services/PublicTournamentService'
 import {
-  defaultPublicRound,
   formatSummary,
   matchFormatLines,
   modalityLabel,
@@ -34,6 +29,14 @@ import {
   visibleCategory,
   visibleStageLabel,
 } from '../utils/publicCompetitionDisplay'
+import {
+  emptyPublicCompetitionContext,
+  publicGroupsTarget,
+  publicKnockoutTarget,
+  rememberPublicCompetitionContext,
+} from '../utils/publicCompetitionContext'
+import { isNotPlayed, publicCompetitionProgress } from '../utils/publicCompetitionSummary'
+import { PUBLIC_BASE_TITLE, publicCompetitionTitle } from '../utils/publicDocumentTitle'
 import { createPublicBracketLoader } from '../utils/publicBracketLoad'
 import { createPublicCompetitionLoader } from '../utils/publicCompetitionLoad'
 import { createPublicGroupsLoader } from '../utils/publicGroupsLoad'
@@ -57,6 +60,7 @@ const bracketLoading = ref(false)
 const results = ref(null)
 const resultsError = ref('')
 const resultsLoading = ref(false)
+let context = emptyPublicCompetitionContext()
 
 const publicId = computed(() => String(route.params.publicId ?? ''))
 const competitionId = computed(() => String(route.params.competitionId ?? ''))
@@ -184,13 +188,11 @@ const openGroups = () => {
     return
   }
 
-  const first = Array.isArray(groups.value) && groups.value.length > 0 ? groups.value[0].id : ''
-
   router.push(publicGroupsLocation(
     publicId.value,
     competitionId.value,
     modalityQueryValue(route.query.modality),
-    first,
+    publicGroupsTarget(context, groups.value),
   ))
 }
 
@@ -212,13 +214,14 @@ const openKnockout = () => {
     return
   }
 
-  const round = bracket.value?.available ? defaultPublicRound(bracket.value.rounds) : ''
+  const target = publicKnockoutTarget(context, bracket.value)
 
   router.push(publicKnockoutLocation(
     publicId.value,
     competitionId.value,
     modalityQueryValue(route.query.modality),
-    round,
+    target.round,
+    target.view,
   ))
 }
 
@@ -264,13 +267,27 @@ const openResults = () => {
   ))
 }
 
-const openMatch = (roundNumber) => {
-  router.replace(publicKnockoutLocation(
-    publicId.value,
-    competitionId.value,
-    modalityQueryValue(route.query.modality),
-    roundNumber,
-  ))
+// La entrada actual pasa a ser la llave en la ronda del partido, para que Atrás vuelva a ese contexto.
+const openMatch = async (roundNumber) => {
+  const modality = modalityQueryValue(route.query.modality)
+
+  await router.replace(publicKnockoutLocation(publicId.value, competitionId.value, modality, roundNumber, 'bracket'))
+  await router.push(publicKnockoutLocation(publicId.value, competitionId.value, modality, roundNumber))
+}
+
+const progress = computed(() => publicCompetitionProgress(competition.value))
+const notPlayed = computed(() => isNotPlayed(competition.value))
+
+const openProgress = () => {
+  const action = progress.value?.action?.section
+
+  if (action === 'groups') {
+    openGroups()
+  } else if (action === 'knockout') {
+    openKnockout()
+  } else if (action === 'results') {
+    openResults()
+  }
 }
 
 const backTo = computed(() => publicTournamentLocation(publicId.value, modalityQueryValue(route.query.modality)))
@@ -285,6 +302,7 @@ const showFormat = computed(() => Boolean(formatLabel.value || pointsLabel.value
 const showMatches = computed(() => matchLines.value.length > 0)
 const hasGroupStage = computed(() => competition.value?.format?.has_group_stage === true)
 const resultsAvailable = computed(() => showsResultsSection(competition.value))
+const sectionCount = computed(() => 2 + Number(hasGroupStage.value) + Number(resultsAvailable.value))
 const sheetReady = computed(() => Boolean(competition.value) && !errorKind.value && !isLoading.value)
 const navigation = computed(() => {
   if (!sheetReady.value) {
@@ -313,16 +331,8 @@ const selectedGroupId = computed(() => navigation.value?.group ?? '')
 const selectedRound = computed(() => navigation.value?.round ?? '')
 const bracketView = computed(() => navigation.value?.view ?? '')
 
-const pageErrorTitle = computed(() => (errorKind.value === 'rate_limit' ? 'Demasiadas consultas' : 'Sin conexión'))
-const pageErrorMessage = computed(() => {
-  if (errorKind.value === 'rate_limit') {
-    return 'Esperá un momento e intentá de nuevo.'
-  }
-
-  return 'No se pudo consultar el torneo.'
-})
-
 watch([publicId, competitionId], () => {
+  context = emptyPublicCompetitionContext()
   resetGroups()
   resetBracket()
   resetResults()
@@ -330,7 +340,13 @@ watch([publicId, competitionId], () => {
 }, { immediate: true })
 
 watch(navigation, (resolved) => {
-  if (!resolved || samePublicCompetitionQuery(route.query, resolved.query)) {
+  if (!resolved) {
+    return
+  }
+
+  if (samePublicCompetitionQuery(route.query, resolved.query)) {
+    context = rememberPublicCompetitionContext(context, resolved)
+
     return
   }
 
@@ -389,7 +405,18 @@ watch(
   },
 )
 
+watchEffect(() => {
+  document.title = publicCompetitionTitle({
+    tournament: tournament.value,
+    competition: competition.value,
+    errorKind: errorKind.value,
+    isLoading: isLoading.value,
+  })
+})
+
 onUnmounted(() => {
+  document.title = PUBLIC_BASE_TITLE
+  loader.invalidate()
   groupsLoader.invalidate()
   bracketLoader.invalidate()
   resultsLoader.invalidate()
@@ -427,39 +454,13 @@ onUnmounted(() => {
       <p class="mt-1 text-sm leading-5 text-slate-600 dark:text-slate-400">{{ TOURNAMENT_UNAVAILABLE }}</p>
     </div>
 
-    <div
-      v-else-if="!tournament && errorKind === 'rate_limit'"
-      class="rounded-lg border border-amber-200 bg-white p-4 dark:border-amber-900 dark:bg-slate-900"
-      role="alert"
-    >
-      <ExclamationTriangleIcon class="h-6 w-6 text-amber-600 dark:text-amber-300" aria-hidden="true" />
-      <h1 class="mt-2 text-lg font-semibold text-slate-900 dark:text-slate-100">{{ pageErrorTitle }}</h1>
-      <p class="mt-1 text-sm leading-5 text-slate-600 dark:text-slate-400">{{ pageErrorMessage }}</p>
-      <button
-        type="button"
-        class="mt-3 inline-flex min-h-11 items-center rounded-md bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-300 dark:focus-visible:ring-sky-300"
-        @click="load"
-      >
-        Reintentar
-      </button>
-    </div>
-
-    <div
+    <PublicErrorNotice
       v-else-if="!tournament && errorKind"
-      class="rounded-lg border border-red-200 bg-white p-4 dark:border-red-900 dark:bg-slate-900"
-      role="alert"
-    >
-      <SignalSlashIcon class="h-6 w-6 text-red-600 dark:text-red-300" aria-hidden="true" />
-      <h1 class="mt-2 text-lg font-semibold text-slate-900 dark:text-slate-100">{{ pageErrorTitle }}</h1>
-      <p class="mt-1 text-sm leading-5 text-slate-600 dark:text-slate-400">{{ pageErrorMessage }}</p>
-      <button
-        type="button"
-        class="mt-3 inline-flex min-h-11 items-center rounded-md bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-300 dark:focus-visible:ring-sky-300"
-        @click="load"
-      >
-        Reintentar
-      </button>
-    </div>
+      :kind="errorKind"
+      subject="tournament"
+      :heading-level="1"
+      @retry="load"
+    />
 
     <template v-else-if="tournament">
       <header class="rounded-lg border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
@@ -510,45 +511,25 @@ onUnmounted(() => {
         <p class="mt-1 text-sm leading-5 text-slate-600 dark:text-slate-400">{{ COMPETITION_UNAVAILABLE }}</p>
       </div>
 
-      <div
-        v-else-if="errorKind === 'rate_limit' || errorKind === 'network'"
-        class="rounded-lg border bg-white p-4 dark:bg-slate-900"
-        :class="errorKind === 'rate_limit'
-          ? 'border-amber-200 dark:border-amber-900'
-          : 'border-red-200 dark:border-red-900'"
-        role="alert"
-      >
-        <ExclamationTriangleIcon
-          v-if="errorKind === 'rate_limit'"
-          class="h-6 w-6 text-amber-600 dark:text-amber-300"
-          aria-hidden="true"
-        />
-        <SignalSlashIcon v-else class="h-6 w-6 text-red-600 dark:text-red-300" aria-hidden="true" />
-        <h2 class="mt-2 text-base font-semibold text-slate-900 dark:text-slate-100">
-          {{ errorKind === 'rate_limit' ? 'Demasiadas consultas' : 'Sin conexión' }}
-        </h2>
-        <p class="mt-1 text-sm leading-5 text-slate-600 dark:text-slate-400">
-          {{ errorKind === 'rate_limit' ? 'Esperá un momento e intentá de nuevo.' : 'No se pudo consultar la competencia.' }}
-        </p>
-        <button
-          type="button"
-          class="mt-3 inline-flex min-h-11 items-center rounded-md bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-300 dark:focus-visible:ring-sky-300"
-          @click="load"
-        >
-          Reintentar
-        </button>
-      </div>
+      <PublicErrorNotice
+        v-else-if="errorKind"
+        :kind="errorKind"
+        subject="competition"
+        @retry="load"
+      />
 
       <template v-else-if="competition">
+        <div class="@container">
         <div
-          class="inline-flex max-w-full flex-wrap rounded-lg bg-slate-200/80 p-1 dark:bg-slate-800"
+          class="max-w-full rounded-lg bg-slate-200/80 p-1 dark:bg-slate-800"
+          :class="sectionCount === 4 ? 'grid grid-cols-2 gap-1 @sm:inline-flex @sm:flex-wrap @sm:gap-0' : 'inline-flex flex-wrap'"
           role="tablist"
           aria-label="Secciones de la competencia"
         >
           <button
             type="button"
             role="tab"
-            class="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-100 dark:focus-visible:ring-sky-300 dark:focus-visible:ring-offset-slate-950"
+            class="inline-flex min-h-11 items-center justify-center rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-100 dark:focus-visible:ring-sky-300 dark:focus-visible:ring-offset-slate-950"
             :class="section === ''
               ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-slate-100'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100'"
@@ -561,7 +542,7 @@ onUnmounted(() => {
             v-if="hasGroupStage"
             type="button"
             role="tab"
-            class="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-100 dark:focus-visible:ring-sky-300 dark:focus-visible:ring-offset-slate-950"
+            class="inline-flex min-h-11 items-center justify-center rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-100 dark:focus-visible:ring-sky-300 dark:focus-visible:ring-offset-slate-950"
             :class="section === 'groups'
               ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-slate-100'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100'"
@@ -573,7 +554,7 @@ onUnmounted(() => {
           <button
             type="button"
             role="tab"
-            class="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-100 dark:focus-visible:ring-sky-300 dark:focus-visible:ring-offset-slate-950"
+            class="inline-flex min-h-11 items-center justify-center rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-100 dark:focus-visible:ring-sky-300 dark:focus-visible:ring-offset-slate-950"
             :class="section === 'knockout'
               ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-slate-100'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100'"
@@ -586,7 +567,7 @@ onUnmounted(() => {
             v-if="resultsAvailable"
             type="button"
             role="tab"
-            class="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-100 dark:focus-visible:ring-sky-300 dark:focus-visible:ring-offset-slate-950"
+            class="inline-flex min-h-11 items-center justify-center rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-100 dark:focus-visible:ring-sky-300 dark:focus-visible:ring-offset-slate-950"
             :class="section === 'results'
               ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-slate-100'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100'"
@@ -596,6 +577,7 @@ onUnmounted(() => {
             Resultados
           </button>
         </div>
+        </div>
 
         <PublicCompetitionGroups
           v-if="section === 'groups'"
@@ -604,13 +586,13 @@ onUnmounted(() => {
           :selected-group-id="selectedGroupId"
           :is-loading="groupsLoading"
           :error-kind="groupsError"
+          :not-played="notPlayed"
           @select="selectGroup"
           @retry="loadGroups({ force: true })"
         />
 
         <PublicCompetitionResults
           v-else-if="section === 'results'"
-          :competition-type="competition.type"
           :results="results"
           :is-loading="resultsLoading"
           :error-kind="resultsError"
@@ -624,6 +606,7 @@ onUnmounted(() => {
           :presentation="bracketView"
           :is-loading="bracketLoading"
           :error-kind="bracketError"
+          :not-played="notPlayed"
           @select="selectRound"
           @present="selectPresentation"
           @open="openMatch"
@@ -634,6 +617,29 @@ onUnmounted(() => {
         v-else
         class="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
       >
+        <section
+          v-if="progress"
+          aria-labelledby="public-progress-heading"
+          data-public-progress
+          class="min-w-0 rounded-lg border border-slate-200 bg-white p-3.5 md:col-span-2 dark:border-slate-800 dark:bg-slate-900"
+        >
+          <h2 id="public-progress-heading" class="text-base font-semibold text-slate-900 dark:text-slate-100">
+            Estado deportivo
+          </h2>
+          <div class="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+            <p class="min-w-0 break-words text-sm leading-5 text-slate-700 dark:text-slate-200">{{ progress.message }}</p>
+            <button
+              v-if="progress.action"
+              type="button"
+              class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-300 dark:focus-visible:ring-sky-300 dark:focus-visible:ring-offset-slate-900"
+              @click="openProgress"
+            >
+              {{ progress.action.label }}
+              <ArrowRightIcon class="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </section>
+
         <section
           v-if="showFormat"
           aria-labelledby="public-format-heading"

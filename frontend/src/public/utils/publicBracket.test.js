@@ -365,7 +365,8 @@ describe('presentación de la ronda', () => {
     assert.equal(view.matches[2].note, 'Avanza a la siguiente ronda')
     assert.equal(view.matches[2].showScore, false)
     assert.deepEqual(view.matches[2].points, [])
-    assert.equal(view.matches[3].marker, 'Proyectado')
+    assert.equal(view.matches[3].marker, 'Por definir')
+    assert.equal(view.matches[3].tone, 'dashed')
     assert.equal(view.matches[3].showScore, false)
     assert.equal(view.matches[3].statusLabel, '')
   })
@@ -469,7 +470,7 @@ describe('presentación de la ronda', () => {
     ]), '2')
     const game = view.matches[0]
 
-    assert.equal(game.marker, 'Proyectado')
+    assert.equal(game.marker, 'Por definir')
     assert.equal(game.tone, 'dashed')
     assert.equal(game.sides[0].name, 'Ganador de cuartos de final')
     assert.equal(game.sides[0].reference, 'Partido 1')

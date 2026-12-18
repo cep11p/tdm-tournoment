@@ -2,11 +2,16 @@
 import { computed } from 'vue'
 
 import { presentPublicGroupStandings } from '../utils/publicGroupStandings.js'
+import { publicEmptyMessage } from '../utils/publicCompetitionSummary'
 
 const props = defineProps({
   group: {
     type: Object,
     required: true,
+  },
+  notPlayed: {
+    type: Boolean,
+    default: false,
   },
 })
 
@@ -50,7 +55,7 @@ const toneClass = (tone) => {
       {{ notice }}
     </p>
     <p v-if="view.isEmpty" class="mt-2 text-sm leading-5 text-slate-600 dark:text-slate-400">
-      Todavía no hay posiciones para consultar.
+      {{ publicEmptyMessage('standings', notPlayed) }}
     </p>
     <table v-else aria-labelledby="public-standings-heading" class="mt-2 w-full table-fixed text-sm">
       <thead>
