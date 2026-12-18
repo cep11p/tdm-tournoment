@@ -278,6 +278,10 @@ test('P6: posiciones y clasificación públicas de un grupo', async ({ page, bro
   const singleId = await createGroup(mainId, 'Un integrante')
   const withdrawalId = await createGroup(mainId, 'Por baja')
   const disqualifiedId = await createGroup(mainId, 'Afuera')
+  // Completar 8 grupos sin alterar el corte de dos clasificados en las zonas evaluadas.
+  for (let index = 6; index <= 8; index += 1) {
+    await createGroup(mainId, `Zona ${index}`)
+  }
 
   await enroll(mainId, openId, [['Ana', 'Fernández'], ['Beto', 'López'], ['Ciro', 'Rival']])
   await enroll(mainId, closedId, [['Dora', 'Norte'], ['Eva', 'Sur'], ['Fabi', 'Este']])

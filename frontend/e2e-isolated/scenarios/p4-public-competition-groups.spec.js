@@ -275,7 +275,8 @@ test('P4: grupos públicos de una competencia', async ({ page, browser }) => {
   const longGroupId = await createGroup(singlesId, LONG_GROUP)
   const emptyGroupId = await createGroup(singlesId, EMPTY_GROUP)
 
-  for (let index = 27; index <= 35; index += 1) {
+  // Completar 16 grupos para la llave con dos clasificados por grupo.
+  for (let index = 27; index <= 39; index += 1) {
     await createGroup(singlesId, `Zona ${index}`)
   }
 
