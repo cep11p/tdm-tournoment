@@ -79,8 +79,14 @@ const modalDescription = computed(() =>
 
 const submitLabel = computed(() => (props.mode === 'edit' ? 'Guardar cambios' : 'Guardar'))
 
+const editSource = computed(() => props.tournament ?? loadedTournament.value)
+
 const showStatusField = computed(
-  () => props.mode === 'create' || (props.tournament ?? loadedTournament.value)?.status !== 'finished',
+  () => props.mode === 'create' || editSource.value?.status !== 'finished',
+)
+
+const startDateLockReason = computed(() =>
+  props.mode === 'edit' ? (editSource.value?.start_date_lock_reason ?? '') : '',
 )
 
 const resetState = () => {
@@ -184,6 +190,7 @@ watch(
         :errors="errors"
         :submit-label="submitLabel"
         :show-status-field="showStatusField"
+        :start-date-lock-reason="startDateLockReason"
         embedded
         @submit="handleSubmit"
         @cancel="handleClose"

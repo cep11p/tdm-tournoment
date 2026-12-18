@@ -32,18 +32,26 @@ class ClosedTournamentEditingTest extends TestCase
 
         $closed = $tournament->fresh();
         $closedAt = $closed->closed_at;
+        $originalStart = $closed->start_date->toDateString();
+        $endDate = $closed->start_date->copy()->addDay()->toDateString();
 
         $this->patchJson($context->apiUrl("tournaments/{$tournament->id}"), [
             'name' => 'Torneo cerrado editado',
             'location' => 'Sede cerrada',
-            'start_date' => '2026-09-01',
-            'end_date' => '2026-09-03',
+            'start_date' => $originalStart,
+            'end_date' => $endDate,
         ])->assertOk()
             ->assertJsonPath('data.name', 'Torneo cerrado editado')
             ->assertJsonPath('data.location', 'Sede cerrada')
-            ->assertJsonPath('data.start_date', '2026-09-01')
-            ->assertJsonPath('data.end_date', '2026-09-03')
+            ->assertJsonPath('data.start_date', $originalStart)
+            ->assertJsonPath('data.end_date', $endDate)
+            ->assertJsonPath('data.start_date_lock_reason', TournamentLifecycleGuard::START_DATE_CLOSED_MESSAGE)
             ->assertJsonPath('data.status', TournamentStatus::Finished->value);
+
+        $this->patchJson($context->apiUrl("tournaments/{$tournament->id}"), [
+            'start_date' => '2026-01-15',
+        ])->assertUnprocessable()
+            ->assertJsonPath('errors.start_date.0', TournamentLifecycleGuard::START_DATE_CLOSED_MESSAGE);
 
         $fresh = $tournament->fresh();
 
@@ -51,6 +59,7 @@ class ClosedTournamentEditingTest extends TestCase
         $this->assertTrue($fresh->closed_at->equalTo($closedAt));
         $this->assertSame('Torneo cerrado editado', $fresh->name);
         $this->assertSame('Sede cerrada', $fresh->location);
+        $this->assertSame($originalStart, $fresh->start_date->toDateString());
     }
 
     public function test_closed_tournament_rejects_status_changes_and_does_not_reopen(): void
@@ -191,7 +200,8 @@ class ClosedTournamentEditingTest extends TestCase
             ->assertJsonPath('data.start_date', '2026-10-01')
             ->assertJsonPath('data.end_date', '2026-10-02')
             ->assertJsonPath('data.status', TournamentStatus::InProgress->value)
-            ->assertJsonPath('data.closed_at', null);
+            ->assertJsonPath('data.closed_at', null)
+            ->assertJsonPath('data.start_date_lock_reason', null);
 
         $this->getJson($context->apiUrl("competitions/{$competition->id}"))
             ->assertOk()

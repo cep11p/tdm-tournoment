@@ -4,6 +4,7 @@ namespace App\Support\Competition;
 
 use App\Enums\GameStatus;
 use App\Models\Competition;
+use App\Models\Tournament;
 use Illuminate\Validation\ValidationException;
 
 final class CompetitionStructureGuard
@@ -12,13 +13,26 @@ final class CompetitionStructureGuard
 
     public static function hasRealStartedGames(Competition $competition): bool
     {
-        return $competition->games()
+        return self::applyRealStartedGameConstraint($competition->games())->exists();
+    }
+
+    public static function tournamentHasRealStartedGames(Tournament $tournament): bool
+    {
+        return $tournament->competitions()
+            ->whereHas('games', function ($query): void {
+                self::applyRealStartedGameConstraint($query);
+            })
+            ->exists();
+    }
+
+    private static function applyRealStartedGameConstraint($query)
+    {
+        return $query
             ->where(function ($query): void {
                 $query->where('is_bye', false)
                     ->orWhereNull('is_bye');
             })
-            ->whereIn('status', [GameStatus::InProgress, GameStatus::Finished])
-            ->exists();
+            ->whereIn('status', [GameStatus::InProgress, GameStatus::Finished]);
     }
 
     public static function isStructureEditable(Competition $competition): bool

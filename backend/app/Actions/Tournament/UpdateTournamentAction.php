@@ -5,15 +5,20 @@ namespace App\Actions\Tournament;
 use App\Data\Audit\AuditEntry;
 use App\Enums\AuditAction;
 use App\Enums\TournamentStatus;
+use App\Models\Game;
 use App\Models\Tournament;
 use App\Support\Audit\AuditChangeResolver;
 use App\Support\Audit\AuditContextBuilder;
 use App\Support\Audit\AuditLogger;
+use App\Support\Tournament\TournamentLifecycleGuard;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class UpdateTournamentAction
 {
+    public const END_BEFORE_START_MESSAGE = 'La fecha de fin no puede ser anterior a la fecha de inicio.';
+
     /**
      * @var list<string>
      */
@@ -62,6 +67,22 @@ final class UpdateTournamentAction
                 ]);
             }
 
+            if ($this->startDateChanged($tournament, $payload)) {
+                if ($tournament->status !== TournamentStatus::Finished) {
+                    $this->lockCompetitionGames($tournament);
+                }
+
+                $reason = TournamentLifecycleGuard::startDateLockReason($tournament);
+
+                if ($reason !== null) {
+                    throw ValidationException::withMessages([
+                        'start_date' => [$reason],
+                    ]);
+                }
+            }
+
+            $this->ensureEndDateNotBeforeStartDate($tournament, $payload);
+
             $tournament->fill($payload);
 
             $changes = AuditChangeResolver::resolve($tournament, self::AUDITABLE_FIELDS);
@@ -88,5 +109,59 @@ final class UpdateTournamentAction
 
             return $tournament;
         });
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function startDateChanged(Tournament $tournament, array $payload): bool
+    {
+        if (! array_key_exists('start_date', $payload)) {
+            return false;
+        }
+
+        return $this->dateString($payload['start_date']) !== $tournament->start_date?->toDateString();
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function ensureEndDateNotBeforeStartDate(Tournament $tournament, array $payload): void
+    {
+        $start = array_key_exists('start_date', $payload)
+            ? $this->dateString($payload['start_date'])
+            : $tournament->start_date?->toDateString();
+
+        if (! array_key_exists('end_date', $payload) || $payload['end_date'] === null || $payload['end_date'] === '') {
+            $end = array_key_exists('end_date', $payload)
+                ? null
+                : $tournament->end_date?->toDateString();
+        } else {
+            $end = $this->dateString($payload['end_date']);
+        }
+
+        if ($start !== null && $end !== null && $end < $start) {
+            throw ValidationException::withMessages([
+                'end_date' => [self::END_BEFORE_START_MESSAGE],
+            ]);
+        }
+    }
+
+    private function lockCompetitionGames(Tournament $tournament): void
+    {
+        Game::query()
+            ->whereIn('competition_id', $tournament->competitions()->select('id'))
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get(['id']);
+    }
+
+    private function dateString(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return Carbon::parse((string) $value)->toDateString();
     }
 }

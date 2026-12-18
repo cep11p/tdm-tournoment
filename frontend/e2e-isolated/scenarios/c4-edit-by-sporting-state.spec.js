@@ -83,10 +83,20 @@ const TOURNAMENT_LOCK_MESSAGE =
   'No se pueden realizar modificaciones deportivas porque el torneo está finalizado.'
 const GROUP_ORIGIN = /\d\.º · /
 const REVIEW_DIR = '/home/charss/tdm-review/c4-category-lock-ui'
+const START_DATE_REVIEW_DIR = '/home/charss/tdm-review/c4-start-date-lock-ui'
+const START_DATE_ACTIVITY_MESSAGE =
+  'No se puede modificar la fecha de inicio porque ya hay partidos iniciados o finalizados.'
+const START_DATE_CLOSED_MESSAGE =
+  'No se puede modificar la fecha de inicio de un torneo finalizado.'
 
 async function captureReview(page, name) {
   await mkdir(REVIEW_DIR, { recursive: true })
   await page.screenshot({ path: join(REVIEW_DIR, `${name}.png`), fullPage: true })
+}
+
+async function captureStartDate(page, name) {
+  await mkdir(START_DATE_REVIEW_DIR, { recursive: true })
+  await page.screenshot({ path: join(START_DATE_REVIEW_DIR, `${name}.png`), fullPage: true })
 }
 
 async function tournamentByName(page, name) {
@@ -308,6 +318,9 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     const dialog = await openEditTournament(page, TOURNAMENT_CREATED)
     await expect(dialog.locator('#tournament-name')).toHaveValue(TOURNAMENT_CREATED)
     await expect(dialog.locator('#tournament-location')).toHaveValue(LOCATION_CREATED)
+    await expect(dialog.locator('#tournament-start-date')).toBeEnabled()
+    await expect(dialog.locator('#tournament-end-date')).toBeEnabled()
+    await captureStartDate(page, '01-antes-de-la-actividad')
     await dialog.locator('#tournament-name').fill(TOURNAMENT_EDITED)
     await dialog.locator('#tournament-location').fill(LOCATION_EDITED)
     await saveTournamentEdit(dialog)
@@ -490,6 +503,17 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
 
   await phase('bloqueo deportivo', async () => {
     await backToCompetitionDetail(page, competitionName)
+    await backToTournament(page, tournamentName)
+    const dateDialog = await openEditTournament(page, tournamentName)
+    await expect(dateDialog.getByText(START_DATE_ACTIVITY_MESSAGE)).toBeVisible()
+    await expect(dateDialog.locator('#tournament-start-date')).toBeDisabled()
+    await expect(dateDialog.locator('#tournament-name')).toBeEnabled()
+    await expect(dateDialog.locator('#tournament-location')).toBeEnabled()
+    await expect(dateDialog.locator('#tournament-end-date')).toBeEnabled()
+    await captureStartDate(page, '02-con-actividad')
+    await dateDialog.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(dateDialog).toBeHidden()
+    await openCompetitionByName(page, competitionName)
     const dialog = await openEditCompetition(page)
     await expect(dialog.getByText(STRUCTURE_LOCK_MESSAGE)).toBeVisible()
     await expect(dialog.locator('#competition-name')).toBeEnabled()
@@ -639,6 +663,12 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     const beforeDescriptive = await tournamentSnapshot(page, tournamentId)
     const dialog = await openEditTournament(page, tournamentName)
     await expect(dialog.locator('#tournament-status')).toHaveCount(0)
+    await expect(dialog.getByText(START_DATE_CLOSED_MESSAGE)).toBeVisible()
+    await expect(dialog.locator('#tournament-start-date')).toBeDisabled()
+    await expect(dialog.locator('#tournament-name')).toBeEnabled()
+    await expect(dialog.locator('#tournament-location')).toBeEnabled()
+    await expect(dialog.locator('#tournament-end-date')).toBeEnabled()
+    await captureStartDate(page, '03-torneo-cerrado')
     await dialog.locator('#tournament-name').fill(TOURNAMENT_CLOSED)
     await dialog.locator('#tournament-location').fill(LOCATION_CLOSED)
     await dialog.locator('#tournament-end-date').fill(END_DATE_CLOSED)
@@ -659,6 +689,15 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     expect(persisted.status).toBe('finished')
     expect(persisted.closed_at).toBe(beforeDescriptive.closed_at)
     expect(persisted.closed_at).toBe(closedAt)
+
+    const rejectedStartDate = await apiRequest(page, {
+      method: 'PATCH',
+      path: `/tournaments/${tournamentId}`,
+      data: { start_date: '2026-01-01' },
+      expectedStatus: 422,
+    })
+    expect(rejectedStartDate.body?.errors?.start_date?.[0]).toBe(START_DATE_CLOSED_MESSAGE)
+    expect((await tournamentSnapshot(page, tournamentId)).start_date).toBe(date)
 
     const rejectedStatus = await apiRequest(page, {
       method: 'PATCH',

@@ -1,6 +1,7 @@
 <script setup>
 import { reactive, watch } from 'vue'
 
+import CompetitionContextHint from '../../competitions/components/CompetitionContextHint.vue'
 import { buildTournamentPayload } from '../utils/buildTournamentPayload'
 import { TOURNAMENT_STATUS_EDIT_OPTIONS } from '../utils/tournamentListDisplay'
 
@@ -34,6 +35,10 @@ const props = defineProps({
   showStatusField: {
     type: Boolean,
     default: true,
+  },
+  startDateLockReason: {
+    type: String,
+    default: '',
   },
 })
 
@@ -85,6 +90,13 @@ const handleCancel = () => {
     ]"
     @submit.prevent="handleSubmit"
   >
+    <CompetitionContextHint
+      v-if="startDateLockReason"
+      :message="startDateLockReason"
+      variant="warning"
+      use-lock-icon
+    />
+
     <div class="space-y-1">
       <label class="block text-sm font-medium text-slate-700 dark:text-slate-200" for="tournament-name">
         Nombre
@@ -129,7 +141,7 @@ const handleCancel = () => {
           v-model="form.start_date"
           type="date"
           required
-          :disabled="isSubmitting"
+          :disabled="isSubmitting || Boolean(startDateLockReason)"
           :class="inputClasses"
         />
         <p v-if="fieldError('start_date')" class="text-xs text-red-600 dark:text-red-400">

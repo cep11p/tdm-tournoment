@@ -8,11 +8,16 @@ use App\Models\Competition;
 use App\Models\Game;
 use App\Models\Group;
 use App\Models\Tournament;
+use App\Support\Competition\CompetitionStructureGuard;
 use Illuminate\Validation\ValidationException;
 
 final class TournamentLifecycleGuard
 {
     public const LOCK_MESSAGE = 'No se pueden realizar modificaciones deportivas porque el torneo está finalizado.';
+
+    public const START_DATE_CLOSED_MESSAGE = 'No se puede modificar la fecha de inicio de un torneo finalizado.';
+
+    public const START_DATE_ACTIVITY_MESSAGE = 'No se puede modificar la fecha de inicio porque ya hay partidos iniciados o finalizados.';
 
     public static function ensureMutable(Tournament $tournament, string $field = 'tournament'): void
     {
@@ -21,6 +26,19 @@ final class TournamentLifecycleGuard
                 $field => [self::LOCK_MESSAGE],
             ]);
         }
+    }
+
+    public static function startDateLockReason(Tournament $tournament): ?string
+    {
+        if ($tournament->status === TournamentStatus::Finished) {
+            return self::START_DATE_CLOSED_MESSAGE;
+        }
+
+        if (CompetitionStructureGuard::tournamentHasRealStartedGames($tournament)) {
+            return self::START_DATE_ACTIVITY_MESSAGE;
+        }
+
+        return null;
     }
 
     public static function ensureMutableForCompetition(Competition $competition, string $field = 'tournament'): void

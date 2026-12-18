@@ -19,7 +19,7 @@ class UpdateTournamentRequest extends FormRequest
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'location' => ['sometimes', 'required', 'string', 'max:255'],
             'start_date' => ['sometimes', 'required', 'date'],
-            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+            'end_date' => ['nullable', 'date'],
             'status' => [
                 'sometimes',
                 Rule::in([

@@ -4,6 +4,7 @@ namespace App\Http\Resources\Tournament;
 
 use App\Enums\TournamentStatus;
 use App\Support\Tournament\TournamentClosureGuard;
+use App\Support\Tournament\TournamentLifecycleGuard;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -21,6 +22,7 @@ class TournamentResource extends JsonResource
             'location' => $this->location,
             'start_date' => optional($this->start_date)->toDateString(),
             'end_date' => optional($this->end_date)->toDateString(),
+            'start_date_lock_reason' => TournamentLifecycleGuard::startDateLockReason($this->resource),
             'status' => $status,
             'public_id' => $this->public_id,
             'published_at' => optional($this->published_at)->toIso8601String(),
