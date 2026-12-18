@@ -10,8 +10,11 @@ use App\Models\Competition;
 use App\Models\CompetitionEntry;
 use App\Models\CompetitionEntryMember;
 use App\Models\CompetitionFinalStanding;
+use App\Models\Player;
 use App\Models\TeamTie;
 use App\Models\TeamTieGame;
+use App\Support\Competition\CompetitionEntryGuard;
+use App\Support\Competition\CompetitionStatusResolver;
 use Database\Seeders\DemoPlayersSeeder;
 use Database\Seeders\DemoTournamentSeeder;
 use Database\Seeders\Support\Scenarios\TeamKnockoutInProgressScenario;
@@ -53,6 +56,35 @@ class CompetitionFinalStandingsTeamTest extends TestCase
 
         $this->assertArrayNotHasKey('player_id', $payload[0]);
         $this->assertSame((int) $entries[0]->id, $payload[0]['competition_entry_id']);
+    }
+
+    public function test_completed_team_competition_rejects_registration(): void
+    {
+        $context = $this->tournamentContext();
+        $this->withHeaders($this->authHeaders(['organizer']));
+
+        $competition = $context->createTeamCompetition(4, format: CompetitionFormat::KnockoutDirect);
+        $entries = $context->registerTeams($competition, 2, 4);
+        $context->createBracket($competition)->assertCreated();
+
+        $final = TeamTie::query()->where('competition_id', $competition->id)->where('round', 'Final')->sole();
+        $this->winTeamTie($context, $final, $entries, (int) $entries[0]->id);
+
+        $this->assertSame('completed', CompetitionStatusResolver::resolve($competition->fresh())['code']);
+        $this->assertSame(2, $competition->finalStandings()->count());
+
+        $lateTeam = $context->createPlayers(4);
+
+        $context->registerTeamViaApi(
+            $competition,
+            'Equipo tardío',
+            array_map(fn (Player $player): int => $player->id, $lateTeam),
+        )
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.competition.0', CompetitionEntryGuard::LOCK_MESSAGE);
+
+        $this->assertSame(2, $competition->entries()->count());
+        $this->assertSame(2, $competition->finalStandings()->count());
     }
 
     public function test_seed_six_team_in_progress_rejects_persist(): void

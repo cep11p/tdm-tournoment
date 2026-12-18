@@ -461,6 +461,26 @@ class PublicTournamentCompetitionResultsTest extends TestCase
         $this->assertContains('cobertura', $reasons->getArrayCopy());
     }
 
+    public function test_an_entry_without_its_official_row_is_a_coverage_error_and_is_not_rebuilt(): void
+    {
+        $context = $this->tournamentContext();
+        $competition = $this->finishDirect($context, 4, ThirdPlaceMode::Shared);
+        $before = $this->standingCount($competition);
+        [$late] = $context->createPlayers(1);
+        $lateEntry = $context->attachSinglesEntry($competition, $late);
+
+        $reasons = $this->recordErrorReasons();
+        $this->getJson($this->resultsUrl($competition->tournament, $competition))
+            ->assertStatus(500)
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertExactJson([
+                'message' => ShowPublicTournamentResultsAction::INCONSISTENT,
+            ]);
+        $this->assertSame($before, $this->standingCount($competition));
+        $this->assertFalse($competition->finalStandings()->where('competition_entry_id', $lateEntry->id)->exists());
+        $this->assertContains('cobertura', $reasons->getArrayCopy());
+    }
+
     public function test_a_broken_playoff_pair_is_rejected_without_rewriting_it(): void
     {
         $context = $this->tournamentContext();
