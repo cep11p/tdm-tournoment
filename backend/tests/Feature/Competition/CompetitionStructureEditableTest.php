@@ -2,11 +2,14 @@
 
 namespace Tests\Feature\Competition;
 
+use App\Actions\Competition\UpdateCompetitionAction;
 use App\Enums\CompetitionFormat;
 use App\Enums\GameStatus;
+use App\Models\Category;
 use App\Models\Game;
 use App\Support\Competition\CompetitionEntryGuard;
 use App\Support\Competition\CompetitionStructureGuard;
+use Illuminate\Validation\ValidationException;
 use Tests\Support\AuthenticatesFunctionalApiRequests;
 use Tests\TestCase;
 
@@ -203,5 +206,48 @@ class CompetitionStructureEditableTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['format'])
             ->assertJsonPath('errors.format.0', CompetitionStructureGuard::LOCK_MESSAGE);
+    }
+
+    public function test_action_rejects_structural_changes_validated_before_the_activity_started(): void
+    {
+        $context = $this->tournamentContext();
+        $setup = $context->createPendingSinglesGame();
+        $context->finishGame($setup['game'], $setup['playerOne'])->assertOk();
+        $competition = $setup['competition']->fresh();
+
+        try {
+            app(UpdateCompetitionAction::class)($competition, [
+                'name' => 'Nombre actualizado',
+                'category_id' => Category::query()->where('slug', 'segunda')->value('id'),
+                'points_per_set' => 21,
+                'group_stage_best_of' => $competition->group_stage_best_of,
+            ]);
+            $this->fail('La Action debía rechazar el cambio estructural.');
+        } catch (ValidationException $exception) {
+            $this->assertSame([
+                'category_id' => [CompetitionStructureGuard::LOCK_MESSAGE],
+                'points_per_set' => [CompetitionStructureGuard::LOCK_MESSAGE],
+            ], $exception->errors());
+        }
+
+        $this->assertSame($competition->name, $competition->fresh()->name);
+        $this->assertSame($competition->category_id, $competition->fresh()->category_id);
+    }
+
+    public function test_action_accepts_unchanged_structural_fields_after_the_activity_started(): void
+    {
+        $context = $this->tournamentContext();
+        $setup = $context->createPendingSinglesGame();
+        $context->finishGame($setup['game'], $setup['playerOne'])->assertOk();
+        $competition = $setup['competition']->fresh();
+
+        $updated = app(UpdateCompetitionAction::class)($competition, [
+            'name' => 'Nombre actualizado',
+            'category_id' => $competition->category_id,
+            'format' => $competition->format->value,
+            'points_per_set' => $competition->points_per_set,
+        ]);
+
+        $this->assertSame('Nombre actualizado', $updated->name);
     }
 }

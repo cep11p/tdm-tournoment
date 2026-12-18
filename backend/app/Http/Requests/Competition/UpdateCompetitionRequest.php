@@ -15,24 +15,6 @@ use Illuminate\Validation\Validator;
 
 class UpdateCompetitionRequest extends FormRequest
 {
-    /**
-     * @var array<int, string>
-     */
-    private const STRUCTURAL_FIELDS = [
-        'category_id',
-        'type',
-        'team_size',
-        'team_tie_format_id',
-        'format',
-        'points_per_set',
-        'qualified_per_group',
-        'group_stage_best_of',
-        'knockout_stage_best_of',
-        'semifinal_best_of',
-        'final_best_of',
-        'third_place_mode',
-    ];
-
     public function authorize(): bool
     {
         return true;
@@ -162,15 +144,9 @@ class UpdateCompetitionRequest extends FormRequest
             return;
         }
 
-        foreach (['team_size', 'team_tie_format_id', 'type'] as $field) {
-            if (! $this->has($field)) {
-                continue;
-            }
+        $fields = CompetitionStructureGuard::changedFields($competition, $this->all(), TeamCompetitionStructureGuard::FORMAT_FIELDS);
 
-            if (! $this->structuralFieldChanged($competition, $field)) {
-                continue;
-            }
-
+        foreach ($fields as $field) {
             $validator->errors()->add(
                 $field,
                 TeamCompetitionStructureGuard::FORMAT_LOCK_MESSAGE,
@@ -184,55 +160,11 @@ class UpdateCompetitionRequest extends FormRequest
             return;
         }
 
-        foreach (self::STRUCTURAL_FIELDS as $field) {
-            if (! $this->has($field)) {
-                continue;
-            }
-
-            if (! $this->structuralFieldChanged($competition, $field)) {
-                continue;
-            }
-
+        foreach (CompetitionStructureGuard::changedFields($competition, $this->all()) as $field) {
             $validator->errors()->add(
                 $field,
                 CompetitionStructureGuard::LOCK_MESSAGE,
             );
         }
-    }
-
-    private function structuralFieldChanged(Competition $competition, string $field): bool
-    {
-        if ($field === 'format') {
-            $newFormat = CompetitionFormat::from((string) $this->input('format'));
-
-            return $newFormat->normalized() !== $competition->format->normalized();
-        }
-
-        if ($field === 'type') {
-            $newType = CompetitionType::from((string) $this->input('type'));
-            $currentType = $competition->type instanceof CompetitionType
-                ? $competition->type
-                : CompetitionType::from((string) $competition->type);
-
-            return $newType !== $currentType;
-        }
-
-        if ($field === 'team_tie_format_id') {
-            $newValue = $this->input('team_tie_format_id');
-            $currentValue = $competition->team_tie_format_id;
-
-            return (int) $newValue !== (int) $currentValue;
-        }
-
-        if ($field === 'third_place_mode') {
-            $newMode = ThirdPlaceMode::from((string) $this->input('third_place_mode'));
-            $currentMode = $competition->third_place_mode instanceof ThirdPlaceMode
-                ? $competition->third_place_mode
-                : ThirdPlaceMode::from((string) $competition->third_place_mode);
-
-            return $newMode !== $currentMode;
-        }
-
-        return (int) $this->input($field) !== (int) $competition->{$field};
     }
 }

@@ -26,6 +26,10 @@ final class ActorTasks
         'unpublish-tournament' => UnpublishTournamentTask::class,
         'rename-tournament' => RenameTournamentTask::class,
         'close-tournament' => CloseTournamentTask::class,
+        'update-tournament' => UpdateTournamentTask::class,
+        'update-competition' => UpdateCompetitionTask::class,
+        'withdraw-entry' => WithdrawGroupEntryTask::class,
+        'generate-schedule' => GenerateGroupScheduleTask::class,
     ];
 
     public static function resolve(string $name): ActorTask

@@ -12,6 +12,13 @@ final class TeamCompetitionStructureGuard
 
     public const REGISTRATIONS_LOCK_MESSAGE = 'No se pueden modificar las inscripciones porque ya hay enfrentamientos generados.';
 
+    /**
+     * Campos estructurales que quedan fijos al generar enfrentamientos.
+     *
+     * @var list<string>
+     */
+    public const FORMAT_FIELDS = ['team_size', 'team_tie_format_id', 'type'];
+
     public static function hasTeamTies(Competition $competition): bool
     {
         return $competition->teamTies()->exists();

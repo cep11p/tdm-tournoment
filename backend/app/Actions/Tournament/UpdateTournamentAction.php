@@ -48,6 +48,7 @@ final class UpdateTournamentAction
     {
         unset($payload['public_id'], $payload['published_at']);
 
+        // Reintenta 1020: ver lockCompetitionGames().
         return DB::transaction(function () use ($tournament, $payload): Tournament {
             $tournament = Tournament::query()->lockForUpdate()->findOrFail($tournament->id);
 
@@ -108,7 +109,7 @@ final class UpdateTournamentAction
             ));
 
             return $tournament;
-        });
+        }, 3);
     }
 
     /**
@@ -147,6 +148,12 @@ final class UpdateTournamentAction
         }
     }
 
+    /**
+     * El subquery de competencias es una lectura consistente que abre la
+     * vista antes del lock: si otra sesión confirma cambios en un partido
+     * mientras se espera su lock, MariaDB (innodb_snapshot_isolation)
+     * responde 1020 y la transacción se reintenta con una vista nueva.
+     */
     private function lockCompetitionGames(Tournament $tournament): void
     {
         Game::query()

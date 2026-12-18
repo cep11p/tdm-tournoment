@@ -2,6 +2,7 @@
 
 namespace Tests\Concurrency\Support\Fixtures;
 
+use App\Actions\Bracket\CreateBracketKnockoutAction;
 use App\Actions\CheckIn\BulkUpdateCompetitionCheckInAction;
 use App\Actions\CheckIn\CheckInCompetitionEntryMemberAction;
 use App\Actions\Competition\CreateCompetitionAction;
@@ -78,20 +79,35 @@ final class ConcurrencyFixtures
      */
     public function pendingTeamTie(Tournament $tournament): array
     {
-        $format = TeamTieFormat::query()->create([
-            'name' => "Copa {$this->runId}",
-            'description' => 'Formato de concurrencia',
-            'victories_required' => 2,
-            'active' => true,
-        ]);
+        $team = $this->unscheduledTeamGroup($tournament);
+        $this->app->make(GenerateGroupRoundRobinScheduleAction::class)($team['group']->fresh());
 
-        foreach ([1, 2] as $slot) {
-            TeamTieFormatSlot::query()->create([
-                'team_tie_format_id' => $format->id,
-                'slot_order' => $slot,
-                'modality' => TeamTieModality::Singles,
-            ]);
-        }
+        $group = $team['group']->fresh();
+        $teamTie = TeamTie::query()->where('group_id', $group->id)->firstOrFail();
+        $rubber = TeamTieGame::query()
+            ->where('team_tie_id', $teamTie->id)
+            ->orderBy('slot_order')
+            ->firstOrFail();
+
+        return [
+            'competition' => $team['competition'],
+            'group' => $group,
+            'teamTie' => $teamTie,
+            'rubber' => $rubber,
+            'entry1PlayerId' => $team['entry1PlayerId'],
+            'entry2PlayerId' => $team['entry2PlayerId'],
+        ];
+    }
+
+    /**
+     * Competencia por equipos con dos equipos de un jugador asignados a un
+     * grupo, sin enfrentamientos generados.
+     *
+     * @return array{competition: Competition, group: Group, format: TeamTieFormat, entry1PlayerId: int, entry2PlayerId: int}
+     */
+    public function unscheduledTeamGroup(Tournament $tournament): array
+    {
+        $format = $this->teamTieFormat("Copa {$this->runId}");
 
         $competition = $this->app->make(CreateCompetitionAction::class)([
             'tournament_id' => $tournament->id,
@@ -119,20 +135,83 @@ final class ConcurrencyFixtures
             ]);
         }
 
-        $group = $this->groupWithEntries($competition, $entries, 'Grupo');
-        $teamTie = TeamTie::query()->where('group_id', $group->id)->firstOrFail();
-        $rubber = TeamTieGame::query()
-            ->where('team_tie_id', $teamTie->id)
-            ->orderBy('slot_order')
-            ->firstOrFail();
+        $group = $this->app->make(CreateGroupAction::class)([
+            'competition_id' => $competition->id,
+            'name' => 'Grupo',
+        ]);
+
+        foreach ($entries as $entry) {
+            $this->app->make(PersistGroupEntryAction::class)($group, $entry);
+        }
 
         return [
             'competition' => $competition,
-            'group' => $group,
-            'teamTie' => $teamTie,
-            'rubber' => $rubber,
+            'group' => $group->fresh(),
+            'format' => $format,
             'entry1PlayerId' => $this->playerIdOf($entries[0]),
             'entry2PlayerId' => $this->playerIdOf($entries[1]),
+        ];
+    }
+
+    /**
+     * Formato de dos singles que pide dos victorias.
+     */
+    public function teamTieFormat(string $name): TeamTieFormat
+    {
+        $format = TeamTieFormat::query()->create([
+            'name' => $name,
+            'description' => 'Formato de concurrencia',
+            'victories_required' => 2,
+            'active' => true,
+        ]);
+
+        foreach ([1, 2] as $slot) {
+            TeamTieFormatSlot::query()->create([
+                'team_tie_format_id' => $format->id,
+                'slot_order' => $slot,
+                'modality' => TeamTieModality::Singles,
+            ]);
+        }
+
+        return $format;
+    }
+
+    /**
+     * Singles de eliminación directa con dos inscripciones: la llave tiene
+     * un único partido real (la final). Cargar su set finaliza la competencia.
+     *
+     * @return array{competition: Competition, game: Game}
+     */
+    public function singlesKnockoutFinal(Tournament $tournament): array
+    {
+        $competition = $this->app->make(CreateCompetitionAction::class)([
+            'tournament_id' => $tournament->id,
+            'name' => 'Singles eliminación directa',
+            'type' => CompetitionType::Singles,
+            'format' => CompetitionFormat::KnockoutDirect,
+            'category' => 'primera',
+            'points_per_set' => 11,
+            'group_stage_best_of' => 1,
+            'knockout_stage_best_of' => 1,
+            'semifinal_best_of' => 1,
+            'final_best_of' => 1,
+        ]);
+
+        foreach ($this->players(2) as $player) {
+            $this->app->make(PersistCompetitionEntryAction::class)([
+                'competition_id' => $competition->id,
+                'player_id' => $player->id,
+            ]);
+        }
+
+        $this->app->make(CreateBracketKnockoutAction::class)($competition->fresh(), ['name' => 'Llave']);
+
+        return [
+            'competition' => $competition->fresh(),
+            'game' => Game::query()
+                ->where('competition_id', $competition->id)
+                ->where('is_bye', false)
+                ->sole(),
         ];
     }
 
