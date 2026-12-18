@@ -7,13 +7,16 @@ use App\Actions\Tournament\ListPublicTournamentCompetitionsAction;
 use App\Actions\Tournament\ShowPublicTournamentAction;
 use App\Actions\Tournament\ShowPublicTournamentBracketAction;
 use App\Actions\Tournament\ShowPublicTournamentCompetitionAction;
+use App\Actions\Tournament\ShowPublicTournamentResultsAction;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Competition\PublicBracketResource;
 use App\Http\Resources\Competition\PublicCompetitionDetailResource;
 use App\Http\Resources\Competition\PublicCompetitionGroupResource;
+use App\Http\Resources\Competition\PublicCompetitionResultsResource;
 use App\Http\Resources\Competition\PublicCompetitionSummaryResource;
 use App\Http\Resources\Tournament\PublicTournamentResource;
 use Illuminate\Http\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class PublicTournamentController extends Controller
@@ -86,6 +89,30 @@ class PublicTournamentController extends Controller
         }
 
         return (new PublicBracketResource($payload))
+            ->response()
+            ->header('Cache-Control', 'no-store, private');
+    }
+
+    public function results(
+        string $publicId,
+        string $competitionId,
+        ShowPublicTournamentResultsAction $show,
+    ): JsonResponse {
+        try {
+            $payload = $show($publicId, $competitionId);
+        } catch (NotFoundHttpException $exception) {
+            return $this->unavailable($exception);
+        } catch (HttpException $exception) {
+            if ($exception->getStatusCode() !== 500) {
+                throw $exception;
+            }
+
+            return response()->json([
+                'message' => ShowPublicTournamentResultsAction::INCONSISTENT,
+            ], 500)->header('Cache-Control', 'no-store, private');
+        }
+
+        return (new PublicCompetitionResultsResource($payload))
             ->response()
             ->header('Cache-Control', 'no-store, private');
     }

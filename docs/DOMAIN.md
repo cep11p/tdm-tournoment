@@ -253,6 +253,7 @@ La publicación habilita la consulta anónima del torneo: la información genera
 - `GET /api/v1/public/tournaments/{publicId}/competitions/{competitionId}` resuelve primero el torneo con la misma puerta. Si el torneo no está publicado, el UUID es inválido o no existe, el 404 y el mensaje son los del torneo. Si el torneo está publicado y la competencia no es una de singles o dobles de ese torneo, responde 404 con «Esta competencia no está disponible para consulta pública.» El identificador es el `id` numérico, sin ceros a la izquierda. No hay `public_id` de competencia. La respuesta, incluida la 404, lleva `Cache-Control: no-store, private` y el mismo `throttle:120,1`.
 - `GET /api/v1/public/tournaments/{publicId}/competitions/{competitionId}/groups` usa la misma puerta de torneo y de competencia. La respuesta, incluida la 404, lleva `Cache-Control: no-store, private` y el mismo `throttle:120,1`. El contrato está en [Grupos públicos](#grupos-públicos-de-una-competencia).
 - `GET /api/v1/public/tournaments/{publicId}/competitions/{competitionId}/bracket` usa la misma puerta. Una competencia válida sin llave responde 200 con `available: false`; no usa `stage` para decidirlo. El contrato está en [Llave pública](#llave-pública). La pantalla está en [Pantalla pública de eliminatorias](#pantalla-pública-de-eliminatorias).
+- `GET /api/v1/public/tournaments/{publicId}/competitions/{competitionId}/results` usa la misma puerta. Una competencia válida que todavía no está finalizada responde 200 con `available: false`. No recalcula resultados. El contrato está en [Resultados públicos](#resultados-públicos).
 - La SPA abre `/p/:publicId` y `/p/:publicId/competitions/:competitionId` sin iniciar Keycloak. No hay rutas hijas. La home muestra la información general y el resumen de competencias. El detalle muestra la ficha pública. Si `format.has_group_stage` es verdadero, incluye Grupos. Singles y dobles incluyen Eliminatorias aunque no haya llave. `?modality=singles` o `?modality=doubles` se conserva al abrir una competencia, al cambiar de sección y al volver al torneo. `?section=groups` abre los grupos; si falta, la pantalla es el resumen. No se usa `section=summary`. `?group=` es el id decimal del grupo, sin ceros a la izquierda. `?section=knockout` abre Eliminatorias y `?round=` es el número de ronda publicado. El resumen no lista partidos. Grupos muestra posiciones y partidos. Eliminatorias muestra la ronda elegida. No muestra rankings ni QR, y no actualiza sola. Si la consulta del torneo responde 404, la pantalla deja de mostrar lo que ya tenía. Un 404 del agregado de grupos o de la llave también deja de mostrar la competencia ya cargada y conserva el regreso al torneo. Una respuesta tardía no pisa una navegación posterior.
 
 #### Resumen público de competencias
@@ -461,9 +462,31 @@ Cada cruce tiene `slot` estable: `main:{ronda}:{partido}` o `third_place`. No es
 
 `rules` existe solo en un partido persistido que no es BYE y tiene `best_of` y `sets_to_win`. Es `{ source: effective, best_of, sets_to_win }`. No se completa con el formato de la competencia. BYE y cruces proyectados llevan `rules: null`.
 
-`third_place.mode` es el modo real: `shared`, `playoff` o `none`. Con `shared` y `none`, `match` es null. Con `playoff`, el partido se incluye solo cuando la misma geometría de la proyección de impresión lo considera elegible. Puede estar proyectado o persistido. No se inventa si no hay dos semifinales reales elegibles. Este endpoint no publica podio ni clasificación final.
+`third_place.mode` es el modo real: `shared`, `playoff` o `none`. Con `shared` y `none`, `match` es null. Con `playoff`, el partido se incluye solo cuando la misma geometría de la proyección de impresión lo considera elegible. Puede estar proyectado o persistido. No se inventa si no hay dos semifinales reales elegibles. Este endpoint no publica podio ni clasificación final. Eso sale de [Resultados públicos](#resultados-públicos).
 
 La proyección reutiliza `BracketPrintStructureBuilder`. El contrato público no publica ese recurso: descarta campeón, placeholders, nombre interno y `display_name` del snapshot.
+
+#### Resultados públicos
+
+`GET /api/v1/public/tournaments/{publicId}/competitions/{competitionId}/results` devuelve el podio y la clasificación final de una competencia de singles o dobles. Equipos quedan fuera. No exige autenticación. Un token administrativo no omite la publicación. La respuesta, incluidas la 404 y la 500 de este contrato, lleva `Cache-Control: no-store, private` y comparte `throttle:120,1`. No hay caché de aplicación. No tiene pantalla en esta etapa.
+
+La puerta es la del detalle. El estado es el de `PublicCompetitionPresentation`: solo `completed` publica resultados. Una final terminada no alcanza si todavía falta el partido por el tercer puesto que el modo `playoff` exige. No se usa `CompetitionResultResolver`, ni `CompetitionFinalStandingsResolver`, ni `GroupStandingsResolver`, ni las acciones que consolidan o puntúan. El GET solo lee `CompetitionFinalStanding`.
+
+Si la competencia es válida y no está finalizada, `data` es `{ available: false, third_place_mode: null, participants: [], podium: null, standings: [] }`. No es un 404.
+
+Si está finalizada y hay filas, `available` es verdadero. `third_place_mode` es `{ code, label }` del modo guardado en la competencia. `participants` tiene una entrada por inscripción de la clasificación, ordenada por `entry_id`: `{ entry_id, display_name }`. El nombre se arma como en grupos y llave, con nombre y apellido de los integrantes actuales, en `member_order`. No usa `display_name_snapshot`, apodo ni `player_id`. En dobles los dos nombres van separados por ` / `.
+
+`standings` repite las filas oficiales: `{ entry_id, position, position_range_end, tied }`. `tied` es verdadero cuando `position` y `position_range_end` difieren, aunque la banda tenga una sola fila. No se ajustan los rangos por BYEs, retiros ni cantidad de integrantes. El orden es `position`, después el nombre público sin distinguir mayúsculas, después `entry_id`. Ese orden es de presentación. No es un desempate ni un puesto individual. No se publican `source`, `source_label`, el snapshot, el estado deportivo ni la procedencia.
+
+`podium` es `{ champion_entry_id, runner_up_entry_id, third_place_entry_ids, fourth_place_entry_id }`. Campeón y subcampeón son las plazas individuales 1 y 2 con origen `final`. No alcanzan la primera y la segunda fila si ese origen no coincide.
+
+Con `shared`, `third_place_entry_ids` trae a los dos perdedores de semifinal cuya fila oficial es origen `semifinal` y banda 3–4, en el mismo orden de presentación. `fourth_place_entry_id` queda null. Una sola fila en esa banda, como en un cuadro de tres con BYE, no entra al podio. Una posición 3 de `group_stage` tampoco. Un cuadro de dos no tiene semifinales: el podio queda en campeón y subcampeón.
+
+Con `playoff`, el tercer y el cuarto puesto se publican solo si existen las dos plazas individuales de origen `third_place_playoff`, 3–3 y 4–4. Si el cuadro no genera ese partido, como con dos o tres participantes, las dos listas quedan vacías y no se inventan. Con `none`, el podio tampoco tiene tercer ni cuarto puesto. La clasificación conserva la banda 3–4 si está persistida. NONE-001 sigue abierto: el podio público y esa banda no se unifican.
+
+Una competencia `completed` sin filas, una fila que no cubre el recuento de inscripciones ya cargado por la puerta, un podio sin la final, un par de `playoff` partido o una banda `shared` con más de dos filas responden 500 con «No se pudieron consultar los resultados de esta competencia.». No es `available: false` ni el 404 de competencia inexistente. El motivo queda en el log, no en el cuerpo. La lectura no regenera las filas.
+
+La clave foránea impide guardar una fila cuyo `competition_entry_id` pertenezca a otra competencia. El projector igual rechaza una inscripción cargada que no sea de esta competencia. No se vuelve a calcular si cada inscripción del cuadro merecía esa plaza: eso ya lo hizo la consolidación.
 
 #### Pantalla pública de eliminatorias
 
@@ -502,10 +525,10 @@ No se resuelven en PUB-002. PERF-001 y PERF-002 se evalúan antes de PUB-008. PR
 | MEM-001 | PHPUnit acumula memoria en un solo proceso. `phpunit.xml` fija `memory_limit=512M` solo para esa suite. La investigación de ese consumo queda pendiente. No cambia el PHP de producción ni el de los contenedores. |
 | PERF-001 | Optimizar la resolución masiva de estados y eliminar consultas redundantes. `CompetitionStatusResolver` consulta por competencia y, si hay grupos, por grupo. En eliminatoria directa vuelve a contar inscripciones que el listado ya trajo. |
 | PERF-002 | Medir el portal público en MariaDB con torneos completos. La medición actual es SQLite en memoria. |
-| PRIV-001 | Gestión de autorización para la publicación de participantes, incluyendo menores. Los grupos y la llave ya muestran nombre y apellido. No hay consentimiento ni fecha de nacimiento. Hay que resolverlo antes de publicar nombres reales en producción. |
-| BRACKET-001 | Un cuadro de 64 no tiene etiqueta de ronda: `BracketSupport::roundLabelFor` rechaza ese tamaño. No se corrige en esta etapa. |
+| PRIV-001 | Gestión de autorización para la publicación de participantes, incluyendo menores. Los grupos, la llave y los resultados oficiales ya muestran nombre y apellido. No hay consentimiento ni fecha de nacimiento. Hay que resolverlo antes de publicar nombres reales en producción. |
+| BRACKET-001 | Un cuadro de 64 no tiene etiqueta de ronda: `BracketSupport::roundLabelFor` rechaza ese tamaño. `BracketFinalPositionsResolver::sourceForRound` tampoco asigna origen a una ronda de 64, así que la clasificación final no puede consolidarse para ese cuadro. No se corrige en esta etapa. |
 | DOC-001 | Los ejemplos de rondas de la sección 18 no coinciden con el código. Ocho participantes se etiquetan «Cuartos de final» y dieciséis «8vos de final»; el texto documenta «8vos de final» y «16avos de final». |
-| NONE-001 | Con `third_place_mode = none` el podio calculado deja el tercer puesto vacío y la clasificación final persistida puede guardar el rango 3–4. La llave pública no publica ninguno de los dos. La diferencia sigue pendiente. |
+| NONE-001 | Con `third_place_mode = none` el podio calculado deja el tercer puesto vacío y la clasificación final persistida guarda el rango 3–4. El endpoint público de resultados repite esa diferencia: el podio no tiene tercer puesto y la clasificación conserva 3–4. No se unifica. La llave pública no publica ninguno de los dos. |
 | PERF-003 | Medir el agregado público de llave en MariaDB. La medición de esta etapa es SQLite en memoria y no representa ese motor. |
 | PLAYIN-001 | Falta la validación integral de un play-in real en el portal público. La etiqueta «Ronda clasificatoria» tiene presentación, pero esta etapa no generó ni recorrió un cuadro con esa ronda publicada por el motor. |
 
@@ -676,7 +699,7 @@ Si la competencia no está finalizada, falta final, falta ganador o falta rival,
 
 #### Clasificación final persistida
 
-Además del resultado calculado, cuando la competencia queda deportivamente completa (al registrar o corregir resultados) y al cerrar el torneo, el sistema consolida la clasificación final de la competencia en `CompetitionFinalStanding` (una fila por inscripción: posición, rango de posición, origen —final, semifinal, fase de grupos, etc.— y snapshot del nombre visible). Esa clasificación es la base para otorgar puntos de ranking.
+Además del resultado calculado, cuando la competencia queda deportivamente completa (al registrar o corregir resultados) y al cerrar el torneo, el sistema consolida la clasificación final de la competencia en `CompetitionFinalStanding` (una fila por inscripción: posición, rango de posición, origen —final, semifinal, fase de grupos, etc.— y snapshot del nombre visible). Esa clasificación es la base para otorgar puntos de ranking. La consulta pública no recalcula este resultado: lee esas filas. El contrato está en [Resultados públicos](#resultados-públicos).
 
 ---
 
@@ -1276,13 +1299,14 @@ En singles y dobles también se pueden crear partidos manuales directamente en l
 | GET | `/api/v1/tournaments/{tournament}` | Ver torneo |
 | PUT/PATCH | `/api/v1/tournaments/{tournament}` | Actualizar torneo |
 | POST | `/api/v1/tournaments/{tournament}/close` | Cerrar torneo administrativamente |
-| POST | `/api/v1/tournaments/{tournament}/publish` | Publicar el torneo (`tournaments.manage`). No inicia el torneo. Habilita la consulta pública de la información general, del resumen, del detalle, de los grupos y de la llave de competencias de singles y dobles |
+| POST | `/api/v1/tournaments/{tournament}/publish` | Publicar el torneo (`tournaments.manage`). No inicia el torneo. Habilita la consulta pública de la información general, del resumen, del detalle, de los grupos, de la llave y de los resultados oficiales de competencias de singles y dobles |
 | POST | `/api/v1/tournaments/{tournament}/unpublish` | Despublicar el torneo (`tournaments.manage`). Conserva `public_id` y revoca la consulta pública |
 | GET | `/api/v1/public/tournaments/{publicId}` | Información general de un torneo publicado, sin autenticación. 404 si no está publicado |
 | GET | `/api/v1/public/tournaments/{publicId}/competitions` | Resumen de competencias singles y dobles de un torneo publicado, sin autenticación. 404 si el torneo no está publicado. Excluye equipos |
 | GET | `/api/v1/public/tournaments/{publicId}/competitions/{competitionId}` | Detalle público de una competencia singles o dobles del torneo publicado, sin autenticación. 404 de torneo si no está publicado. 404 de competencia si no pertenece a ese torneo, es de equipos, no existe o el id no es válido |
 | GET | `/api/v1/public/tournaments/{publicId}/competitions/{competitionId}/groups` | Agregado público de grupos, participantes, fixture, sets y posiciones. Misma puerta que el detalle. En eliminación directa, o si todavía no hay grupos, `data` es una lista vacía |
 | GET | `/api/v1/public/tournaments/{publicId}/competitions/{competitionId}/bracket` | Llave pública de singles o dobles. Misma puerta que el detalle. Sin llave, `available` es falso y el resto del objeto queda vacío. Con llave, incluye rondas persistidas y proyectadas, cruces, BYEs, sets, reglas efectivas y tercer puesto. No publica podio ni clasificación final |
+| GET | `/api/v1/public/tournaments/{publicId}/competitions/{competitionId}/results` | Podio y clasificación final oficiales de singles o dobles. Misma puerta que el detalle. Lee `CompetitionFinalStanding` y no recalcula. Si no está finalizada, `available` es falso. Si está finalizada y no hay filas, responde 500 |
 | GET | `/api/v1/tournaments/{tournament}/playing-tables` | Catálogo de mesas autenticado con `tournaments.view`. Sigue con el motor apagado |
 | POST/PATCH/DELETE | `/api/v1/tournaments/{tournament}/playing-tables/...` | Administrar el catálogo (`tournaments.manage`). Sigue con el motor apagado |
 | GET | `/api/v1/tournaments/{tournament}/table-allocation` | Tablero de mesas en juego (`groups.manage`). 404 si el motor está apagado |

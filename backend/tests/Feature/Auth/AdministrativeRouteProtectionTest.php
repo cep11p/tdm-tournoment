@@ -272,6 +272,7 @@ class AdministrativeRouteProtectionTest extends TestCase
             'public.tournaments.competitions.show',
             'public.tournaments.competitions.groups',
             'public.tournaments.competitions.bracket',
+            'public.tournaments.competitions.results',
         ] as $name) {
             $route = Route::getRoutes()->getByName($name);
 
