@@ -13,7 +13,7 @@ export const THIRD_PLACE_MODE_OPTIONS = [
   {
     value: 'none',
     label: 'Sin tercer puesto',
-    description: 'Solo se determinan campeón y subcampeón.',
+    description: 'Solo se premian el campeón y el subcampeón.',
   },
 ]
 
