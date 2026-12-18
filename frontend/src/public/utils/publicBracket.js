@@ -1,4 +1,5 @@
 import { defaultPublicRound, roundQueryValue, visibleParticipantName } from './publicCompetitionDisplay.js'
+import { layoutPublicBracket } from './publicBracketTree.js'
 
 export const PUBLIC_BRACKET_UNAVAILABLE = 'La llave eliminatoria todavía no está disponible.'
 
@@ -68,12 +69,15 @@ function sourcePresentation(side, rounds) {
     return null
   }
 
-  const embedded = label.charAt(0).toLocaleLowerCase('es') + label.slice(1)
+  const lower = (text) => text.charAt(0).toLocaleLowerCase('es') + text.slice(1)
+  const embedded = lower(label)
   const who = side.source_role === 'winner' ? 'Ganador' : 'Perdedor'
 
   return {
     name: `${who} de ${embedded}`,
     reference: `Partido ${slot[2]}`,
+    short: `${who} de ${lower(label.endsWith(' de final') ? label.slice(0, -9) : compactRoundLabel(label))} · P${slot[2]}`,
+    full: `${who} de ${embedded}, partido ${slot[2]}`,
   }
 }
 
@@ -336,5 +340,90 @@ export function presentPublicBracket(payload, roundNumber) {
     matches: roundView.matches,
     thirdPlace: thirdView ? thirdView.matches[0] : null,
     thirdMeta: thirdView ? thirdView.meta : '',
+  }
+}
+
+function presentTreeMatch(match, participants, rounds, advances) {
+  const game = presentMatch(match, participants, rounds, true, advances)
+  const sides = game.sides.map((side, index) => {
+    const source = side.reference ? sourcePresentation(match?.sides?.[index === 0 ? 'entry1' : 'entry2'], rounds) : null
+
+    return {
+      ...side,
+      name: source ? source.short : side.name,
+      fullName: source ? source.full : side.name,
+      reference: '',
+      won: side.won && !game.bye,
+    }
+  })
+  let marker = ''
+
+  if (game.bye) {
+    marker = 'Pase directo'
+  } else if (game.projected) {
+    marker = 'Por definir'
+  }
+
+  return {
+    ...game,
+    marker,
+    statusLabel: game.bye ? '' : game.statusLabel,
+    sides: game.bye && sides.some((side) => !side.bye) ? sides.filter((side) => !side.bye) : sides,
+    points: [],
+    emptySetsLabel: '',
+    rulesLabel: '',
+  }
+}
+
+// Alto estimado en rem de una tarjeta compacta: borde y padding, encabezado,
+// y por lado una o dos líneas de nombre (line-clamp-2) más la procedencia.
+function cardHeight(game) {
+  const limit = game.showScore ? 20 : 24
+  const sides = game.sides.reduce(
+    (total, side) => total + 0.125 + (side.name.length > limit ? 2 : 1) + (side.origin ? 1 : 0),
+    0,
+  )
+
+  return 0.625 + 1 + sides + (game.note ? 1.125 : 0)
+}
+
+function slotHeight(columns) {
+  let needed = 4.5
+
+  columns.forEach((column, index) => {
+    for (const item of column.matches) {
+      needed = Math.max(needed, (cardHeight(item.game) + 1) / 2 ** index)
+    }
+  })
+
+  return `${Math.ceil(needed * 4) / 4}rem`
+}
+
+export function presentPublicBracketTree(payload) {
+  const rounds = Array.isArray(payload?.rounds) ? payload.rounds : []
+  const participants = catalog(payload?.participants)
+  const laid = layoutPublicBracket(rounds)
+  const last = laid.at(-1)?.number ?? ''
+  const columns = laid.map((column) => {
+    const label = typeof column.label === 'string' ? column.label.trim() : ''
+
+    return {
+      number: column.number,
+      label,
+      compactLabel: compactRoundLabel(label),
+      matches: column.matches.map((item) => ({
+        linked: item.linked,
+        pairStart: item.pairStart,
+        game: presentTreeMatch(item.match, participants, rounds, column.number !== last),
+      })),
+    }
+  })
+  const third = payload?.third_place?.match ?? null
+
+  return {
+    columns,
+    lastRound: last,
+    slot: slotHeight(columns),
+    thirdPlace: third ? presentTreeMatch(third, participants, rounds, false) : null,
   }
 }

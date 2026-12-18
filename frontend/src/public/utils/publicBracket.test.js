@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { presentPublicBracket, PUBLIC_BRACKET_UNAVAILABLE } from './publicBracket.js'
+import { presentPublicBracket, presentPublicBracketTree, PUBLIC_BRACKET_UNAVAILABLE } from './publicBracket.js'
 
 const ana = { entry_id: 1, display_name: 'Ana García', origin: { group_name: 'Grupo A', position: 1 } }
 const beto = { entry_id: 2, display_name: 'Beto López', origin: null }
@@ -479,5 +479,133 @@ describe('presentación de la ronda', () => {
     assert.equal(game.sides[1].reference, '')
     assert.equal(game.sides[1].name.includes('Ganador'), false)
     assert.equal(view.roundMeta, '1 cruce por definir')
+  })
+})
+
+describe('presentPublicBracketTree', () => {
+  it('arma la llave completa sin puntos por set y deja el tercer puesto aparte', () => {
+    const finished = match({
+      slot: 'main:1:1',
+      match_number: 1,
+      status: { code: 'finished', label: 'Finalizado' },
+      winner_entry_id: 1,
+      sets: [
+        { number: 1, entry1_score: 11, entry2_score: 8 },
+        { number: 2, entry1_score: 11, entry2_score: 6 },
+      ],
+    })
+    const bye = match({
+      slot: 'main:1:2',
+      match_number: 2,
+      is_bye: true,
+      rules: null,
+      sides: {
+        entry1: side('confirmed', { entry_id: 8 }),
+        entry2: side('bye'),
+      },
+    })
+    const finalMatch = match({
+      slot: 'main:2:1',
+      match_number: 1,
+      persistence: 'projected',
+      status: null,
+      rules: null,
+      source_slots: ['main:1:1', 'main:1:2'],
+      sides: {
+        entry1: side('unknown', { source_slot: 'main:1:1', source_role: 'winner' }),
+        entry2: side('projected', { entry_id: 8, source_slot: 'main:1:2', source_role: 'winner' }),
+      },
+    })
+    const third = match({
+      slot: 'third_place',
+      purpose: 'third_place',
+      persistence: 'projected',
+      status: null,
+      rules: null,
+      source_slots: ['main:1:1', 'main:1:2'],
+      sides: {
+        entry1: side('unknown', { source_slot: 'main:1:1', source_role: 'loser' }),
+        entry2: side('unknown', { source_slot: 'main:1:2', source_role: 'loser' }),
+      },
+    })
+    const tree = presentPublicBracketTree(payload([
+      { number: 1, label: 'Semifinal', matches: [finished, bye] },
+      { number: 2, label: 'Final', matches: [finalMatch] },
+    ], {
+      third_place: { mode: 'playoff', match: third },
+    }))
+    const shared = presentPublicBracketTree(payload([
+      { number: 1, label: 'Final', matches: [finished] },
+    ], {
+      third_place: { mode: 'shared', match: null },
+    }))
+    const first = tree.columns[0].matches[0].game
+    const direct = tree.columns[0].matches[1].game
+
+    assert.deepEqual(tree.columns.map((column) => column.compactLabel), ['Semis', 'Final'])
+    assert.equal(tree.columns.some((column) => column.matches.some((item) => item.game.key === 'third_place')), false)
+    assert.equal(first.sides[0].won, true)
+    assert.deepEqual(first.sides.map((item) => item.setsLabel), ['2', '0'])
+    assert.deepEqual(first.points, [])
+    assert.equal(first.rulesLabel, '')
+    assert.equal(first.emptySetsLabel, '')
+    assert.equal(direct.bye, true)
+    assert.equal(direct.marker, 'Pase directo')
+    assert.equal(direct.statusLabel, '')
+    assert.equal(direct.showScore, false)
+    assert.equal(direct.sides.length, 1)
+    assert.equal(direct.sides[0].name, pair.display_name)
+    assert.equal(direct.sides[0].fullName, pair.display_name)
+    assert.equal(direct.sides[0].won, false)
+    assert.equal(direct.sides[0].origin, '2.º · Grupo B')
+    assert.equal(direct.note, 'Avanza a la siguiente ronda')
+    assert.equal(tree.columns[0].matches[1].linked, true)
+
+    const final = tree.columns[1].matches[0].game
+
+    assert.equal(final.marker, 'Por definir')
+    assert.equal(final.tone, 'dashed')
+    assert.equal(final.sides[0].name, 'Ganador de semis · P1')
+    assert.equal(final.sides[0].fullName, 'Ganador de semifinal, partido 1')
+    assert.equal(final.sides[0].reference, '')
+    assert.equal(final.sides[1].name, pair.display_name)
+    assert.equal(tree.lastRound, '2')
+    assert.equal(tree.thirdPlace.key, 'third_place')
+    assert.equal(tree.thirdPlace.sides[0].name, 'Perdedor de semis · P1')
+    assert.equal(tree.thirdPlace.sides[1].fullName, 'Perdedor de semifinal, partido 2')
+    assert.equal(tree.thirdPlace.points.length, 0)
+    assert.equal(tree.slot, '7rem')
+    assert.equal(shared.thirdPlace, null)
+    assert.equal(shared.columns[0].matches[0].linked, false)
+    assert.equal(shared.slot, '6rem')
+  })
+
+  it('usa una altura base compacta cuando los nombres son cortos y no hay procedencia', () => {
+    const plain = (number) => match({
+      slot: `main:1:${number}`,
+      match_number: number,
+      sides: {
+        entry1: side('confirmed', { entry_id: 2 }),
+        entry2: side('confirmed', { entry_id: 2 }),
+      },
+    })
+    const next = match({
+      slot: 'main:2:1',
+      persistence: 'projected',
+      status: null,
+      source_slots: ['main:1:1', 'main:1:2'],
+      sides: {
+        entry1: side('unknown', { source_slot: 'main:1:1', source_role: 'winner' }),
+        entry2: side('unknown', { source_slot: 'main:1:2', source_role: 'winner' }),
+      },
+    })
+    const tree = presentPublicBracketTree(payload([
+      { number: 1, label: 'Cuartos de final', matches: [plain(1), plain(2)] },
+      { number: 2, label: 'Semifinal', matches: [next] },
+    ]))
+
+    assert.equal(tree.slot, '5rem')
+    assert.equal(tree.columns[1].matches[0].game.sides[1].name, 'Ganador de cuartos · P2')
+    assert.equal(tree.columns[1].matches[0].game.sides[1].fullName, 'Ganador de cuartos de final, partido 2')
   })
 })

@@ -194,6 +194,32 @@ const selectRound = (roundNumber) => {
     competitionId.value,
     modalityQueryValue(route.query.modality),
     roundNumber,
+    bracketView.value,
+  ))
+}
+
+const selectPresentation = (view) => {
+  const next = view === 'bracket' ? 'bracket' : ''
+
+  if (next === bracketView.value) {
+    return
+  }
+
+  router.replace(publicKnockoutLocation(
+    publicId.value,
+    competitionId.value,
+    modalityQueryValue(route.query.modality),
+    selectedRound.value,
+    next,
+  ))
+}
+
+const openMatch = (roundNumber) => {
+  router.replace(publicKnockoutLocation(
+    publicId.value,
+    competitionId.value,
+    modalityQueryValue(route.query.modality),
+    roundNumber,
   ))
 }
 
@@ -224,6 +250,7 @@ const navigation = computed(() => {
     section: route.query.section,
     group: route.query.group,
     round: route.query.round,
+    view: route.query.view,
     hasGroupStage: hasGroupStage.value,
     groups: hasGroupStage.value && sectionQueryValue(route.query.section) === 'groups' ? groups.value : null,
     rounds: knockoutReady ? (bracket.value.available ? bracket.value.rounds : []) : null,
@@ -232,6 +259,7 @@ const navigation = computed(() => {
 const section = computed(() => navigation.value?.section ?? '')
 const selectedGroupId = computed(() => navigation.value?.group ?? '')
 const selectedRound = computed(() => navigation.value?.round ?? '')
+const bracketView = computed(() => navigation.value?.view ?? '')
 
 const pageErrorTitle = computed(() => (errorKind.value === 'rate_limit' ? 'Demasiadas consultas' : 'Sin conexión'))
 const pageErrorMessage = computed(() => {
@@ -502,9 +530,12 @@ onUnmounted(() => {
           v-else-if="section === 'knockout'"
           :bracket="bracket"
           :selected-round="selectedRound"
+          :presentation="bracketView"
           :is-loading="bracketLoading"
           :error-kind="bracketError"
           @select="selectRound"
+          @present="selectPresentation"
+          @open="openMatch"
           @retry="loadBracket({ force: true })"
         />
 

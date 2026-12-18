@@ -165,6 +165,12 @@ export function roundQueryValue(value) {
   return positiveQueryId(value)
 }
 
+export function bracketViewQueryValue(value) {
+  const candidate = Array.isArray(value) ? value[0] : value
+
+  return candidate === 'bracket' ? 'bracket' : ''
+}
+
 export function defaultPublicRound(rounds) {
   const list = Array.isArray(rounds) ? rounds : []
   let first = ''
@@ -204,7 +210,7 @@ function queryField(source, key) {
 }
 
 export function samePublicCompetitionQuery(current, next) {
-  return ['modality', 'section', 'group', 'round'].every((key) => queryField(current, key) === queryField(next, key))
+  return ['modality', 'section', 'group', 'round', 'view'].every((key) => queryField(current, key) === queryField(next, key))
 }
 
 export function resolvePublicCompetitionNavigation({
@@ -212,6 +218,7 @@ export function resolvePublicCompetitionNavigation({
   section,
   group,
   round,
+  view,
   hasGroupStage = false,
   groups = null,
   rounds = null,
@@ -221,6 +228,7 @@ export function resolvePublicCompetitionNavigation({
   const sectionValue = requested === 'groups' && !hasGroupStage ? '' : requested
   let groupValue = sectionValue === 'groups' ? groupQueryValue(group) : ''
   let roundValue = sectionValue === 'knockout' ? roundQueryValue(round) : ''
+  const viewValue = sectionValue === 'knockout' ? bracketViewQueryValue(view) : ''
 
   if (sectionValue === 'groups' && Array.isArray(groups)) {
     const ids = groups.map((item) => groupQueryValue(item?.id)).filter(Boolean)
@@ -254,6 +262,10 @@ export function resolvePublicCompetitionNavigation({
     if (roundValue) {
       query.round = roundValue
     }
+
+    if (viewValue) {
+      query.view = viewValue
+    }
   }
 
   return {
@@ -261,6 +273,7 @@ export function resolvePublicCompetitionNavigation({
     section: sectionValue,
     group: groupValue,
     round: roundValue,
+    view: viewValue,
     query,
   }
 }
@@ -281,7 +294,7 @@ export function publicGroupsLocation(publicId, competitionId, modality, groupId)
   }
 }
 
-export function publicKnockoutLocation(publicId, competitionId, modality, roundId) {
+export function publicKnockoutLocation(publicId, competitionId, modality, roundId, view) {
   return {
     name: 'public-competition',
     params: {
@@ -292,6 +305,7 @@ export function publicKnockoutLocation(publicId, competitionId, modality, roundI
       modality,
       section: 'knockout',
       round: roundId,
+      view,
     }).query,
   }
 }

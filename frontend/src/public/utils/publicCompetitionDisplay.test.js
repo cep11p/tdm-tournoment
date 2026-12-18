@@ -411,6 +411,7 @@ describe('presentación pública de competencias', () => {
     assert.equal(future.section, 'knockout')
     assert.equal(future.round, '3')
     assert.equal(future.group, '')
+    assert.equal(future.view, '')
     assert.deepEqual(future.query, { modality: 'doubles', section: 'knockout', round: '3' })
     assert.equal(missing.round, '1')
     assert.deepEqual(missing.query, { section: 'knockout', round: '1' })
@@ -434,6 +435,41 @@ describe('presentación pública de competencias', () => {
       name: 'public-competition',
       params: { publicId: 'abc', competitionId: '4' },
       query: { section: 'knockout' },
+    })
+
+    const graphic = resolvePublicCompetitionNavigation({
+      modality: 'doubles',
+      section: 'knockout',
+      round: '3',
+      view: 'bracket',
+      rounds,
+    })
+    const dropped = resolvePublicCompetitionNavigation({
+      section: 'groups',
+      group: '8',
+      view: 'bracket',
+      round: '3',
+      hasGroupStage: true,
+      groups: [{ id: 8, name: 'Grupo A' }],
+    })
+    const unknown = resolvePublicCompetitionNavigation({
+      section: 'knockout',
+      round: '3',
+      view: 'tree',
+      rounds,
+    })
+
+    assert.equal(graphic.view, 'bracket')
+    assert.equal(graphic.round, '3')
+    assert.deepEqual(graphic.query, { modality: 'doubles', section: 'knockout', round: '3', view: 'bracket' })
+    assert.equal(dropped.view, '')
+    assert.equal(dropped.query.view, undefined)
+    assert.equal(unknown.view, '')
+    assert.equal(unknown.query.view, undefined)
+    assert.deepEqual(publicKnockoutLocation('abc', 4, 'singles', 2, 'bracket'), {
+      name: 'public-competition',
+      params: { publicId: 'abc', competitionId: '4' },
+      query: { modality: 'singles', section: 'knockout', round: '2', view: 'bracket' },
     })
   })
 })

@@ -2,7 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ExclamationTriangleIcon, InformationCircleIcon, SignalSlashIcon } from '@heroicons/vue/24/outline'
 
-import { presentPublicBracket, PUBLIC_BRACKET_UNAVAILABLE } from '../utils/publicBracket.js'
+import { presentPublicBracket, presentPublicBracketTree, PUBLIC_BRACKET_UNAVAILABLE } from '../utils/publicBracket.js'
+import PublicBracketTree from './PublicBracketTree.vue'
 import PublicGameCard from './PublicGameCard.vue'
 
 const props = defineProps({
@@ -11,6 +12,10 @@ const props = defineProps({
     validator: (value) => value == null || typeof value === 'object',
   },
   selectedRound: {
+    type: String,
+    default: '',
+  },
+  presentation: {
     type: String,
     default: '',
   },
@@ -24,7 +29,7 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['select', 'retry'])
+const emit = defineEmits(['select', 'retry', 'present', 'open'])
 
 const isRateLimit = computed(() => props.errorKind === 'rate_limit')
 const isFailure = computed(() => props.errorKind === 'network' || props.errorKind === 'malformed')
@@ -32,6 +37,10 @@ const unavailable = computed(() => props.bracket?.available === false)
 const view = computed(() => (
   props.bracket?.available === true ? presentPublicBracket(props.bracket, props.selectedRound) : null
 ))
+const tree = computed(() => (
+  props.bracket?.available === true ? presentPublicBracketTree(props.bracket) : null
+))
+const bracketPresentation = computed(() => props.presentation === 'bracket')
 const blocks = computed(() => {
   if (!view.value) {
     return []
@@ -124,6 +133,30 @@ onBeforeUnmount(() => {
 const chooseRound = (number) => {
   emit('select', number)
 }
+
+const root = ref(null)
+const focusKey = ref('')
+
+const openMatch = (roundNumber, key) => {
+  focusKey.value = key
+  emit('open', roundNumber)
+}
+
+watch([focusKey, bracketPresentation, () => props.selectedRound], async () => {
+  if (!focusKey.value || bracketPresentation.value) {
+    return
+  }
+
+  const key = focusKey.value
+
+  focusKey.value = ''
+  await nextTick()
+  const node = [...(root.value?.querySelectorAll('[data-game-key]') ?? [])]
+    .find((item) => item.dataset.gameKey === key)
+
+  node?.scrollIntoView({ block: 'center' })
+  node?.focus({ preventScroll: true })
+})
 </script>
 
 <template>
@@ -178,11 +211,41 @@ const chooseRound = (number) => {
     </p>
   </div>
 
-  <section v-else-if="view" aria-labelledby="public-knockout-heading" class="min-w-0 space-y-3">
+  <section v-else-if="view" ref="root" aria-labelledby="public-knockout-heading" class="min-w-0 space-y-3">
     <div class="min-w-0 rounded-lg border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
       <h2 id="public-knockout-heading" class="text-lg font-semibold leading-snug text-slate-900 dark:text-slate-100">
         Eliminatorias
       </h2>
+      <div
+        class="mt-3 inline-flex gap-1 rounded-lg bg-slate-200/80 p-1 dark:bg-slate-800"
+        role="tablist"
+        aria-label="Presentación"
+      >
+        <button
+          type="button"
+          role="tab"
+          class="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-100 dark:focus-visible:ring-sky-300 dark:focus-visible:ring-offset-slate-950"
+          :class="bracketPresentation
+            ? 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100'
+            : 'bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-slate-100'"
+          :aria-selected="!bracketPresentation"
+          @click="emit('present', '')"
+        >
+          Por rondas
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-100 dark:focus-visible:ring-sky-300 dark:focus-visible:ring-offset-slate-950"
+          :class="bracketPresentation
+            ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-slate-100'
+            : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100'"
+          :aria-selected="bracketPresentation"
+          @click="emit('present', 'bracket')"
+        >
+          Llave
+        </button>
+      </div>
       <div v-if="view.showSelector" class="relative mt-3 min-w-0">
         <div
           ref="scroller"
@@ -225,6 +288,16 @@ const chooseRound = (number) => {
           aria-hidden="true"
         />
       </div>
+      <PublicBracketTree
+        v-if="bracketPresentation && tree"
+        :columns="tree.columns"
+        :third-place="tree.thirdPlace"
+        :selected-round="selectedRound"
+        :last-round="tree.lastRound"
+        :slot-height="tree.slot"
+        @open="openMatch"
+      />
+      <template v-else>
       <div
         v-for="(block, blockIndex) in blocks"
         :key="block.key"
@@ -241,9 +314,17 @@ const chooseRound = (number) => {
           class="mt-3 grid grid-cols-1 items-start gap-2"
           :class="block.matches.length > 1 ? 'lg:grid-cols-2 lg:gap-3' : ''"
         >
-          <PublicGameCard v-for="game in block.matches" :key="game.key" :game="game" />
+          <PublicGameCard
+            v-for="game in block.matches"
+            :key="game.key"
+            :game="game"
+            :data-game-key="game.key"
+            tabindex="-1"
+            class="scroll-mt-4 focus:outline-none focus:ring-2 focus:ring-sky-600 dark:focus:ring-sky-300"
+          />
         </ul>
       </div>
+      </template>
     </div>
   </section>
 </template>
