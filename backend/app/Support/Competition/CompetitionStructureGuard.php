@@ -9,6 +9,7 @@ use App\Enums\ThirdPlaceMode;
 use App\Models\Competition;
 use App\Models\Game;
 use App\Models\Tournament;
+use App\Support\Bracket\GroupKnockoutDrawBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -80,6 +81,51 @@ final class CompetitionStructureGuard
                 $field => [self::LOCK_MESSAGE],
             ]);
         }
+    }
+
+    /**
+     * Con 2 clasificados, el cuadro solo admite una cantidad de grupos potencia de 2.
+     * No forma parte de ensureEditable(): mientras no haya un partido real iniciado,
+     * la configuración incompatible tiene que poder corregirse.
+     *
+     * $groupCount null cuenta los grupos ya persistidos. La generación aleatoria
+     * pasa la cantidad pedida, porque esos grupos todavía no existen.
+     */
+    public static function ensureGroupCountAllowsKnockout(
+        Competition $competition,
+        ?int $groupCount = null,
+        string $field = 'groups_count',
+        bool $onlyIfStructureStillOpen = false,
+    ): void {
+        if ($onlyIfStructureStillOpen && self::hasRealStartedGames($competition)) {
+            return;
+        }
+
+        $format = $competition->format instanceof CompetitionFormat
+            ? $competition->format
+            : CompetitionFormat::from((string) $competition->format);
+
+        if (! $format->hasGroupStage() || (int) $competition->qualified_per_group !== 2) {
+            return;
+        }
+
+        $count = $groupCount ?? $competition->groups()->count();
+
+        if (GroupKnockoutDrawBuilder::isPowerOfTwo($count)) {
+            return;
+        }
+
+        $label = $count === 1 ? 'grupo' : 'grupos';
+
+        throw ValidationException::withMessages([
+            $field => [
+                sprintf(
+                    'Con dos clasificados por grupo, la cantidad de grupos debe ser compatible con la llave eliminatoria (1, 2, 4, 8, 16...). Actualmente hay %d %s.',
+                    $count,
+                    $label,
+                ),
+            ],
+        ]);
     }
 
     /**

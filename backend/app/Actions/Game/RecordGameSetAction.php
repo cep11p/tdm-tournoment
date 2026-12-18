@@ -13,6 +13,7 @@ use App\Models\Group;
 use App\Support\Audit\AuditContextBuilder;
 use App\Support\Audit\AuditLogger;
 use App\Support\Competition\CompetitionEntryDisplayName;
+use App\Support\Competition\CompetitionStructureGuard;
 use App\Support\Game\GameEntryInvariantGuard;
 use App\Support\Game\GameSetScoreValidator;
 use App\Support\Group\GroupCheckInExceptionSetGuard;
@@ -86,6 +87,17 @@ final class RecordGameSetAction
 
             // Regla 7 (TABLES-3): antes de cualquier escritura.
             GroupCheckInExceptionSetGuard::ensureCanRecordSet($game, $lockedGroup);
+
+            $game->loadMissing('teamTieGame.teamTie');
+
+            if ($this->belongsToGroupStage($game)) {
+                $game->competition->refresh();
+                CompetitionStructureGuard::ensureGroupCountAllowsKnockout(
+                    $game->competition,
+                    field: 'game',
+                    onlyIfStructureStillOpen: true,
+                );
+            }
 
             $oldSetsWon = $game->setsWonCount($game->sets);
             $oldStatus = $game->status;
@@ -202,6 +214,17 @@ final class RecordGameSetAction
 
             return $game->fresh(Game::DISPLAY_RELATIONS);
         }, 3);
+    }
+
+    private function belongsToGroupStage(Game $game): bool
+    {
+        if ($game->group_id !== null) {
+            return true;
+        }
+
+        $teamTie = $game->teamTieGame?->teamTie;
+
+        return $teamTie !== null && $teamTie->group_id !== null;
     }
 
     /**

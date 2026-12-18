@@ -19,6 +19,7 @@ class GenerateRandomGroupsTest extends TestCase
     {
         $context = $this->tournamentContext();
         $competition = $context->createCompetition();
+        $competition->update(['qualified_per_group' => 3]);
         $players = $context->createPlayers(20);
         $context->registerPlayers($competition, $players);
 
@@ -229,6 +230,7 @@ class GenerateRandomGroupsTest extends TestCase
     {
         $context = $this->tournamentContext();
         $competition = $context->createCompetition();
+        $competition->update(['qualified_per_group' => 3]);
         $players = $context->createPlayers(7);
         $context->registerPlayers($competition, $players);
 
@@ -278,6 +280,7 @@ class GenerateRandomGroupsTest extends TestCase
     {
         $context = $this->tournamentContext();
         $competition = $context->createCompetition();
+        $competition->update(['qualified_per_group' => 3]);
         $players = $context->createPlayers(20);
         $context->registerPlayers($competition, $players);
 

@@ -27,7 +27,7 @@ final class GroupKnockoutDrawBuilder
         $groups = $this->orderedGroups($qualifiers);
         $groupCount = $groups->count();
 
-        if (! $this->isPowerOfTwo($groupCount)) {
+        if (! self::isPowerOfTwo($groupCount)) {
             throw ValidationException::withMessages([
                 'qualified_per_group' => [
                     sprintf(
@@ -58,7 +58,7 @@ final class GroupKnockoutDrawBuilder
 
         $total = $groupCount * 2;
 
-        if (! $this->isPowerOfTwo($total)) {
+        if (! self::isPowerOfTwo($total)) {
             throw ValidationException::withMessages([
                 'qualified_per_group' => [
                     sprintf(
@@ -91,7 +91,7 @@ final class GroupKnockoutDrawBuilder
         $groups = $this->orderedGroups($qualifiers);
         $groupCount = $groups->count();
 
-        if ($groupCount < 4 || ! $this->isPowerOfTwo($groupCount)) {
+        if ($groupCount < 4 || ! self::isPowerOfTwo($groupCount)) {
             return false;
         }
 
@@ -172,7 +172,7 @@ final class GroupKnockoutDrawBuilder
         $groups = $this->orderedGroups($qualifiers);
         $groupCount = $groups->count();
 
-        if ($groupCount < 4 || ! $this->isPowerOfTwo($groupCount)) {
+        if ($groupCount < 4 || ! self::isPowerOfTwo($groupCount)) {
             throw ValidationException::withMessages([
                 'qualified_per_group' => [
                     sprintf(
@@ -411,7 +411,7 @@ final class GroupKnockoutDrawBuilder
             && $first->groupId !== $playIn['third']->groupId;
     }
 
-    private function isPowerOfTwo(int $value): bool
+    public static function isPowerOfTwo(int $value): bool
     {
         return $value > 0 && ($value & ($value - 1)) === 0;
     }

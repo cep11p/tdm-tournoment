@@ -383,6 +383,7 @@ class GenerateSeededRandomGroupsTest extends TestCase
     {
         $context = $this->tournamentContext();
         $competition = $context->createCompetition();
+        $competition->update(['qualified_per_group' => 3]);
         $players = $context->createPlayers(8);
         $context->registerPlayers($competition, $players);
         $context->generateRandomGroups($competition, groupsCount: 2)->assertCreated();

@@ -152,6 +152,7 @@ class GroupEntryTest extends TestCase
     {
         $context = $this->tournamentContext();
         $competition = $context->createCompetition();
+        $competition->update(['qualified_per_group' => 3]);
         $players = $context->createPlayers(6);
         $context->registerPlayers($competition, $players);
 

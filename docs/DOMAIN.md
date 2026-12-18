@@ -585,6 +585,7 @@ No se resuelven en PUB-002. PERF-001 y PERF-002 se evalúan antes de PUB-008. PR
 | NONE-001 | Con `third_place_mode = none` el podio calculado deja el tercer puesto vacío y la clasificación final persistida guarda el rango 3–4. El endpoint público de resultados repite esa diferencia: el podio no tiene tercer puesto y la clasificación conserva 3–4. No se unifica. La llave pública no publica ninguno de los dos. |
 | PERF-003 | Medir el agregado público de llave en MariaDB. La medición de esta etapa es SQLite en memoria y no representa ese motor. |
 | PLAYIN-001 | Falta la validación integral de un play-in real en el portal público. La etiqueta «Ronda clasificatoria» tiene presentación, pero esta etapa no generó ni recorrió un cuadro con esa ronda publicada por el motor. |
+| GROUP-BRACKET-001 | Con dos clasificados por grupo, la llave solo admite una cantidad de grupos potencia de 2 (1, 2, 4, 8, 16…). La generación aleatoria y el primer resultado o retiro que congelaría la estructura rechazan una cantidad incompatible mientras todavía se puede corregir. El armado manual progresivo sigue permitido. Si la fase ya empezó con una cantidad válida y después se agregan grupos hasta una cantidad incompatible, el generador de la llave sigue rechazando ese estado. PLAYIN-001 y BRACKET-001 no cambian. Ver [compatibilidad de la cantidad de grupos](#compatibilidad-de-la-cantidad-de-grupos-group-bracket-001). |
 | PERF-004 | El build del frontend genera un chunk principal de más de 500 kB (Vite lo advierte). El portal público carga el mismo paquete que la administración. Evaluar división de código; no se cambió en PUB-005H. |
 | RESULT-001 | Investigar la integridad de la clasificación final consolidada si después se elimina o modifica una inscripción de la competencia. No hay un error reproducido: hay que comprobar qué pasa con las filas de `CompetitionFinalStanding` y con el 500 del endpoint público de resultados. |
 | PUB-012 | Listado general de torneos publicados con una página pública de entrada. Hoy no existe: `/p` muestra «Consulta no disponible» por la ruta comodín. |
@@ -1839,6 +1840,21 @@ Esta metadata guía el emparejamiento eliminatorio y se muestra en la llave. **N
 - Los **1° de grupo** se cruzan contra **2° de otros grupos**.
 - **Restricción dura:** en la primera ronda eliminatoria no se enfrentan dos participantes del **mismo grupo**.
 - Se intenta **separar** en el árbol, en la medida posible, a participantes provenientes del mismo grupo en rondas posteriores.
+- La cantidad de grupos tiene que ser una potencia de 2: 1, 2, 4, 8, 16…. Un solo grupo es válido: sus dos clasificados juegan la final.
+
+#### Compatibilidad de la cantidad de grupos (GROUP-BRACKET-001)
+
+El generador de la llave sigue rechazando una cantidad incompatible con su mensaje actual, cuando se intenta armar el cuadro. Esa validación llega tarde si la fase de grupos ya tiene resultados: después del primer partido real iniciado o finalizado no se pueden regenerar los grupos ni cambiar los clasificados por grupo.
+
+La protección previa usa la misma regla y no cambia el armado del cuadro:
+
+- La generación y la regeneración aleatoria rechazan la cantidad pedida antes de crear o borrar grupos y partidos. El error usa el campo `groups_count`.
+- El primer set de un partido de la fase de grupos, y el retiro que finalizaría partidos pendientes, se rechazan si la cantidad actual es incompatible y la estructura todavía está abierta. No se guarda el set, no se cierra ningún partido y la estructura sigue siendo editable.
+- No se aplica a partidos eliminatorios, a sets de un partido que ya empezó, a tres clasificados por grupo ni a una competencia sin fase de grupos.
+- En equipos, el partido interno puede no tener grupo propio. La fase se reconoce por el enfrentamiento al que pertenece.
+- Crear grupos a mano no se bloquea por una cantidad intermedia. Se pueden tener tres grupos, armar sus partidos, imprimir planillas y agregar un cuarto antes del primer resultado.
+
+Queda vigente el hueco posterior: una fase que empieza con una cantidad válida puede recibir grupos nuevos hasta quedar incompatible. En ese caso el generador de la llave responde con su error original. Un cuadro de 64 (BRACKET-001) y el play-in (PLAYIN-001) no se resuelven acá.
 
 Ejemplo típico (2 grupos, 2 clasificados por grupo → 4 participantes):
 

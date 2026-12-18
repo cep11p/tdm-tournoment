@@ -12,6 +12,7 @@ use App\Models\GroupEntry;
 use App\Support\Audit\AuditContextBuilder;
 use App\Support\Audit\AuditLogger;
 use App\Support\Competition\CompetitionFormatGuard;
+use App\Support\Competition\CompetitionStructureGuard;
 use App\Support\Competition\ResolveCompetitionEntryForGroup;
 use App\Support\PlayingTable\TableAllocationScheduler;
 use App\Support\Tournament\TournamentLifecycleGuard;
@@ -100,6 +101,17 @@ final class SetGroupEntryStatusAction
                 ]);
             }
 
+            $entryId = (int) $groupEntry->competition_entry_id;
+
+            if ($this->withdrawalWouldFinishGames($group, $entryId)) {
+                $group->competition->refresh();
+                CompetitionStructureGuard::ensureGroupCountAllowsKnockout(
+                    $group->competition,
+                    field: 'group',
+                    onlyIfStructureStillOpen: true,
+                );
+            }
+
             $oldStatus = $groupEntry->status;
             $statusPayload = [
                 'status' => $newStatus,
@@ -110,7 +122,7 @@ final class SetGroupEntryStatusAction
 
             $groupEntry->update($statusPayload);
 
-            $gamesClosed = $this->closePendingGroupGamesForEntry($group, (int) $groupEntry->competition_entry_id);
+            $gamesClosed = $this->closePendingGroupGamesForEntry($group, $entryId);
 
             $groupEntry = $groupEntry->fresh([
                 'competitionEntry.members.player:id,first_name,last_name,nickname',
@@ -149,6 +161,31 @@ final class SetGroupEntryStatusAction
 
             return $groupEntry;
         });
+    }
+
+    private function withdrawalWouldFinishGames(Group $group, int $entryId): bool
+    {
+        $openGames = $group->games()
+            ->whereIn('status', [GameStatus::Pending, GameStatus::InProgress])
+            ->where(function ($query) use ($entryId): void {
+                $query->where('entry1_id', $entryId)
+                    ->orWhere('entry2_id', $entryId);
+            })
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($openGames as $game) {
+            $opponentEntryId = (int) $game->entry1_id === $entryId
+                ? (int) $game->entry2_id
+                : (int) $game->entry1_id;
+
+            if ($opponentEntryId > 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

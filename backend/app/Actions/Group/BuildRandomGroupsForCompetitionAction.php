@@ -8,6 +8,7 @@ use App\Models\Competition;
 use App\Models\CompetitionEntry;
 use App\Models\Group;
 use App\Support\Competition\CompetitionParticipantLabel;
+use App\Support\Competition\CompetitionStructureGuard;
 use App\Support\Group\RandomGroupDistributionGuard;
 use App\Support\Group\SeededGroupEntriesGuard;
 use Illuminate\Support\Collection;
@@ -62,6 +63,9 @@ final class BuildRandomGroupsForCompetitionAction
         }
 
         RandomGroupDistributionGuard::ensureValid($entryCount, $groupsCount);
+
+        $competition->refresh();
+        CompetitionStructureGuard::ensureGroupCountAllowsKnockout($competition, $groupsCount);
 
         $eligibleEntryIds = $entries
             ->map(static fn ($entry): int => (int) $entry->id)

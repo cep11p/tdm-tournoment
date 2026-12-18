@@ -198,17 +198,18 @@ class BracketFlowTest extends TestCase
         $players = $context->createPlayers(6);
         $context->registerPlayers($competition, $players);
 
-        $groups = [
-            $context->createGroupWithPlayers($competition, array_slice($players, 0, 2), 'Grupo A'),
-            $context->createGroupWithPlayers($competition, array_slice($players, 2, 2), 'Grupo B'),
-            $context->createGroupWithPlayers($competition, array_slice($players, 4, 2), 'Grupo C'),
-        ];
+        // Estado incompatible ya jugado: el primer resultado entra con un grupo.
+        // Los otros dos se agregan después, cuando la estructura ya no se puede corregir.
+        $firstGroup = $context->createGroupWithPlayers($competition, array_slice($players, 0, 2), 'Grupo A');
+        $context->generateRoundRobin($firstGroup)->assertCreated();
+        $context->finishGame(Game::query()->where('group_id', $firstGroup->id)->sole(), $players[0])->assertOk();
 
-        foreach ($groups as $index => $group) {
+        foreach ([
+            [$context->createGroupWithPlayers($competition, array_slice($players, 2, 2), 'Grupo B'), $players[2]],
+            [$context->createGroupWithPlayers($competition, array_slice($players, 4, 2), 'Grupo C'), $players[4]],
+        ] as [$group, $winner]) {
             $context->generateRoundRobin($group)->assertCreated();
-
-            $game = Game::query()->where('group_id', $group->id)->sole();
-            $context->finishGame($game, $players[$index * 2])->assertOk();
+            $context->finishGame(Game::query()->where('group_id', $group->id)->sole(), $winner)->assertOk();
         }
 
         $response = $context->createBracket($competition);
