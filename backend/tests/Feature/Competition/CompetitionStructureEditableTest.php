@@ -170,21 +170,22 @@ class CompetitionStructureEditableTest extends TestCase
             ->assertJsonPath('data.structure_lock_reason', CompetitionStructureGuard::LOCK_MESSAGE);
     }
 
-    public function test_name_and_category_remain_editable_when_structure_is_locked(): void
+    public function test_name_remains_editable_with_current_category_when_structure_is_locked(): void
     {
         $context = $this->tournamentContext();
         $setup = $context->createPendingSinglesGame();
         $context->finishGame($setup['game'], $setup['playerOne'])->assertOk();
+        $categoryId = $setup['competition']->category_id;
 
         $response = $context->updateCompetitionViaApi($setup['competition'], [
             'name' => 'Nombre actualizado',
-            'category' => 'segunda',
+            'category_id' => $categoryId,
         ]);
 
         $response
             ->assertOk()
             ->assertJsonPath('data.name', 'Nombre actualizado')
-            ->assertJsonPath('data.category', 'segunda')
+            ->assertJsonPath('data.category_id', $categoryId)
             ->assertJsonPath('data.is_structure_editable', false);
     }
 

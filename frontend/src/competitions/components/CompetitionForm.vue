@@ -207,8 +207,8 @@ onMounted(async () => {
           id="competition-category"
           v-model="form.category_id"
           required
-          :disabled="isSubmitting"
-          :class="inputClasses"
+          :disabled="fieldsDisabled || isSubmitting"
+          :class="structuralInputClass"
         >
           <option value="" disabled>Seleccionar categoría</option>
           <option v-for="category in categories" :key="category.id" :value="category.id">

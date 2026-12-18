@@ -5,6 +5,7 @@ namespace App\Http\Requests\Competition;
 use App\Enums\CompetitionFormat;
 use App\Enums\CompetitionType;
 use App\Enums\ThirdPlaceMode;
+use App\Models\Category;
 use App\Models\Competition;
 use App\Support\Competition\CompetitionStructureGuard;
 use App\Support\Competition\TeamCompetitionStructureGuard;
@@ -18,6 +19,7 @@ class UpdateCompetitionRequest extends FormRequest
      * @var array<int, string>
      */
     private const STRUCTURAL_FIELDS = [
+        'category_id',
         'type',
         'team_size',
         'team_tie_format_id',
@@ -62,7 +64,7 @@ class UpdateCompetitionRequest extends FormRequest
 
         if (! $this->filled('category_id') && $this->filled('category')) {
             $slug = mb_strtolower(trim((string) $this->input('category')));
-            $categoryId = \App\Models\Category::query()->where('slug', $slug)->value('id');
+            $categoryId = Category::query()->where('slug', $slug)->value('id');
 
             if ($categoryId !== null) {
                 $payload['category_id'] = $categoryId;

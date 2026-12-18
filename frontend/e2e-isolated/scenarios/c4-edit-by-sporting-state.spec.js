@@ -1,3 +1,6 @@
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
+
 import { watchAllocationTraffic } from '../support/allocationTraffic.js'
 import { apiRequest, collectionData } from '../support/apiSession.js'
 import {
@@ -79,6 +82,12 @@ const STRUCTURE_LOCK_MESSAGE =
 const TOURNAMENT_LOCK_MESSAGE =
   'No se pueden realizar modificaciones deportivas porque el torneo está finalizado.'
 const GROUP_ORIGIN = /\d\.º · /
+const REVIEW_DIR = '/home/charss/tdm-review/c4-category-lock-ui'
+
+async function captureReview(page, name) {
+  await mkdir(REVIEW_DIR, { recursive: true })
+  await page.screenshot({ path: join(REVIEW_DIR, `${name}.png`), fullPage: true })
+}
 
 async function tournamentByName(page, name) {
   const response = await apiRequest(page, { path: '/tournaments', expectedStatus: 200 })
@@ -354,10 +363,12 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     const dialog = page.getByRole('dialog', { name: 'Editar competencia' })
     await expect(dialog).toBeVisible()
     await expect(dialog.locator('#competition-name')).toBeEnabled()
+    await expect(dialog.locator('#competition-category')).toBeEnabled()
     await expect(dialog.locator('#competition-type')).toBeEnabled()
     await expect(dialog.locator('#competition-format')).toBeEnabled()
     await expect(dialog.locator('#competition-points-per-set')).toBeEnabled()
     await expect(dialog.locator('#competition-final-best-of')).toBeEnabled()
+    await captureReview(page, '01-categoria-editable')
 
     await dialog.locator('#competition-name').fill(COMPETITION_EDITED)
     await dialog.locator('#competition-category').selectOption({ label: 'Primera' })
@@ -482,7 +493,7 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     const dialog = await openEditCompetition(page)
     await expect(dialog.getByText(STRUCTURE_LOCK_MESSAGE)).toBeVisible()
     await expect(dialog.locator('#competition-name')).toBeEnabled()
-    await expect(dialog.locator('#competition-category')).toBeEnabled()
+    await expect(dialog.locator('#competition-category')).toBeDisabled()
     await expect(dialog.locator('#competition-type')).toBeDisabled()
     await expect(dialog.locator('#competition-format')).toBeDisabled()
     await expect(dialog.locator('#competition-points-per-set')).toBeDisabled()
@@ -492,6 +503,7 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
     await expect(dialog.getByRole('radio', { name: /Partido por tercer puesto/ })).toBeDisabled()
     await expect(dialog.getByRole('radio', { name: /Sin tercer puesto/ })).toBeDisabled()
     await expect(dialog.getByRole('radio', { name: /Compartido/ })).toBeDisabled()
+    await captureReview(page, '02-categoria-bloqueada')
 
     await dialog.locator('#competition-name').fill(COMPETITION_DESCRIPTIVE)
     await saveCompetitionEdit(dialog)
@@ -515,7 +527,13 @@ test('C4: edición de torneos y competencias según el estado deportivo', async 
   })
 
   await phase('rechazos deportivos', async () => {
+    const current = await competitionDetail(page, competitionId)
+    const categories = await apiRequest(page, { path: '/categories', expectedStatus: 200 })
+    const otherCategory = collectionData(categories.body).find(
+      (category) => Number(category.id) !== Number(current.category_id),
+    )
     const attempts = [
+      { category_id: otherCategory.id },
       { format: 'groups_knockout' },
       { points_per_set: 21 },
       { final_best_of: 5 },
