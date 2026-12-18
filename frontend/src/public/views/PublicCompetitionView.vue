@@ -10,6 +10,7 @@ import {
 
 import PublicCompetitionBracket from '../components/PublicCompetitionBracket.vue'
 import PublicCompetitionGroups from '../components/PublicCompetitionGroups.vue'
+import PublicCompetitionResults from '../components/PublicCompetitionResults.vue'
 import PublicTournamentService from '../services/PublicTournamentService'
 import {
   defaultPublicRound,
@@ -22,18 +23,21 @@ import {
   publicCompetitionLocation,
   publicGroupsLocation,
   publicKnockoutLocation,
+  publicResultsLocation,
   publicStatusBadgeClasses,
   publicTournamentLocation,
   qualifiedPerGroupLabel,
   resolvePublicCompetitionNavigation,
   samePublicCompetitionQuery,
   sectionQueryValue,
+  showsResultsSection,
   visibleCategory,
   visibleStageLabel,
 } from '../utils/publicCompetitionDisplay'
 import { createPublicBracketLoader } from '../utils/publicBracketLoad'
 import { createPublicCompetitionLoader } from '../utils/publicCompetitionLoad'
 import { createPublicGroupsLoader } from '../utils/publicGroupsLoad'
+import { createPublicResultsLoader } from '../utils/publicResultsLoad'
 
 const TOURNAMENT_UNAVAILABLE = 'Este torneo no está disponible para consulta pública.'
 const COMPETITION_UNAVAILABLE = 'Esta competencia no está disponible para consulta pública.'
@@ -50,6 +54,9 @@ const groupsLoading = ref(false)
 const bracket = ref(null)
 const bracketError = ref('')
 const bracketLoading = ref(false)
+const results = ref(null)
+const resultsError = ref('')
+const resultsLoading = ref(false)
 
 const publicId = computed(() => String(route.params.publicId ?? ''))
 const competitionId = computed(() => String(route.params.competitionId ?? ''))
@@ -62,6 +69,9 @@ const groupsLoader = createPublicGroupsLoader({
 })
 const bracketLoader = createPublicBracketLoader({
   showBracket: (id, competitionKey) => PublicTournamentService.bracket(id, competitionKey),
+})
+const resultsLoader = createPublicResultsLoader({
+  showResults: (id, competitionKey) => PublicTournamentService.results(id, competitionKey),
 })
 
 const apply = (state) => {
@@ -83,6 +93,13 @@ const resetBracket = () => {
   bracket.value = null
   bracketError.value = ''
   bracketLoading.value = false
+}
+
+const resetResults = () => {
+  resultsLoader.invalidate()
+  results.value = null
+  resultsError.value = ''
+  resultsLoading.value = false
 }
 
 const applyGroups = (state) => {
@@ -126,6 +143,27 @@ const loadBracket = ({ force = false } = {}) => bracketLoader.load(
   publicId.value,
   competitionId.value,
   applyBracket,
+  { force },
+)
+
+const applyResults = (state) => {
+  if (state.errorKind === 'unavailable') {
+    resetResults()
+    competition.value = null
+    errorKind.value = 'unavailable_competition'
+
+    return
+  }
+
+  results.value = state.results
+  resultsError.value = state.errorKind
+  resultsLoading.value = state.isLoading
+}
+
+const loadResults = ({ force = false } = {}) => resultsLoader.load(
+  publicId.value,
+  competitionId.value,
+  applyResults,
   { force },
 )
 
@@ -214,6 +252,18 @@ const selectPresentation = (view) => {
   ))
 }
 
+const openResults = () => {
+  if (section.value === 'results') {
+    return
+  }
+
+  router.push(publicResultsLocation(
+    publicId.value,
+    competitionId.value,
+    modalityQueryValue(route.query.modality),
+  ))
+}
+
 const openMatch = (roundNumber) => {
   router.replace(publicKnockoutLocation(
     publicId.value,
@@ -234,6 +284,7 @@ const statusClasses = computed(() => publicStatusBadgeClasses(competition.value?
 const showFormat = computed(() => Boolean(formatLabel.value || pointsLabel.value || qualifiedLabel.value))
 const showMatches = computed(() => matchLines.value.length > 0)
 const hasGroupStage = computed(() => competition.value?.format?.has_group_stage === true)
+const resultsAvailable = computed(() => showsResultsSection(competition.value))
 const sheetReady = computed(() => Boolean(competition.value) && !errorKind.value && !isLoading.value)
 const navigation = computed(() => {
   if (!sheetReady.value) {
@@ -252,6 +303,7 @@ const navigation = computed(() => {
     round: route.query.round,
     view: route.query.view,
     hasGroupStage: hasGroupStage.value,
+    resultsAvailable: resultsAvailable.value,
     groups: hasGroupStage.value && sectionQueryValue(route.query.section) === 'groups' ? groups.value : null,
     rounds: knockoutReady ? (bracket.value.available ? bracket.value.rounds : []) : null,
   })
@@ -273,6 +325,7 @@ const pageErrorMessage = computed(() => {
 watch([publicId, competitionId], () => {
   resetGroups()
   resetBracket()
+  resetResults()
   load()
 }, { immediate: true })
 
@@ -321,9 +374,25 @@ watch(
   },
 )
 
+watch(
+  () => [
+    publicId.value,
+    competitionId.value,
+    sheetReady.value && resultsAvailable.value && sectionQueryValue(route.query.section) === 'results',
+  ],
+  ([, , shouldLoad]) => {
+    if (!shouldLoad) {
+      return
+    }
+
+    loadResults()
+  },
+)
+
 onUnmounted(() => {
   groupsLoader.invalidate()
   bracketLoader.invalidate()
+  resultsLoader.invalidate()
 })
 </script>
 
@@ -513,6 +582,19 @@ onUnmounted(() => {
           >
             Eliminatorias
           </button>
+          <button
+            v-if="resultsAvailable"
+            type="button"
+            role="tab"
+            class="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-100 dark:focus-visible:ring-sky-300 dark:focus-visible:ring-offset-slate-950"
+            :class="section === 'results'
+              ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-slate-100'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100'"
+            :aria-selected="section === 'results'"
+            @click="openResults"
+          >
+            Resultados
+          </button>
         </div>
 
         <PublicCompetitionGroups
@@ -524,6 +606,15 @@ onUnmounted(() => {
           :error-kind="groupsError"
           @select="selectGroup"
           @retry="loadGroups({ force: true })"
+        />
+
+        <PublicCompetitionResults
+          v-else-if="section === 'results'"
+          :competition-type="competition.type"
+          :results="results"
+          :is-loading="resultsLoading"
+          :error-kind="resultsError"
+          @retry="loadResults({ force: true })"
         />
 
         <PublicCompetitionBracket

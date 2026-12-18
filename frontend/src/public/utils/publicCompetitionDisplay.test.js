@@ -22,6 +22,7 @@ import {
   publicCompetitionLocation,
   publicGroupsLocation,
   publicKnockoutLocation,
+  publicResultsLocation,
   publicParticipantBadge,
   publicStatusBadgeClasses,
   publicTournamentLocation,
@@ -33,6 +34,7 @@ import {
   sectionQueryValue,
   selectedPublicGroup,
   showsGroupSelector,
+  showsResultsSection,
   visibleCategory,
   visibleParticipantName,
   visibleStageLabel,
@@ -470,6 +472,66 @@ describe('presentación pública de competencias', () => {
       name: 'public-competition',
       params: { publicId: 'abc', competitionId: '4' },
       query: { modality: 'singles', section: 'knockout', round: '2', view: 'bracket' },
+    })
+  })
+
+  it('abre resultados solo en una competencia finalizada y limpia la consulta de otras secciones', () => {
+    assert.equal(sectionQueryValue('results'), 'results')
+    assert.equal(sectionQueryValue(['results', 'groups']), 'results')
+    assert.equal(showsResultsSection({ status: { code: 'completed' }, type: 'singles' }), true)
+    assert.equal(showsResultsSection({ status: { code: 'completed' }, type: 'doubles' }), true)
+    assert.equal(showsResultsSection({ status: { code: 'in_progress' }, format: { has_group_stage: true } }), false)
+    assert.equal(showsResultsSection({ status: { code: 'in_progress' }, format: { has_group_stage: false } }), false)
+    assert.equal(showsResultsSection(null), false)
+
+    const direct = resolvePublicCompetitionNavigation({
+      modality: 'singles',
+      section: 'results',
+      group: '8',
+      round: '2',
+      view: 'bracket',
+      hasGroupStage: false,
+      resultsAvailable: true,
+    })
+    const groups = resolvePublicCompetitionNavigation({
+      modality: 'doubles',
+      section: 'results',
+      group: '8',
+      round: '3',
+      view: 'bracket',
+      hasGroupStage: true,
+      resultsAvailable: true,
+    })
+    const pending = resolvePublicCompetitionNavigation({
+      modality: 'singles',
+      section: 'results',
+      group: '8',
+      round: '2',
+      view: 'bracket',
+      hasGroupStage: true,
+      resultsAvailable: false,
+    })
+    const kept = resolvePublicCompetitionNavigation({
+      modality: 'doubles',
+      section: 'groups',
+      group: '8',
+      hasGroupStage: true,
+      resultsAvailable: true,
+    })
+
+    assert.equal(direct.section, 'results')
+    assert.equal(direct.group, '')
+    assert.equal(direct.round, '')
+    assert.equal(direct.view, '')
+    assert.deepEqual(direct.query, { modality: 'singles', section: 'results' })
+    assert.deepEqual(groups.query, { modality: 'doubles', section: 'results' })
+    assert.equal(pending.section, '')
+    assert.deepEqual(pending.query, { modality: 'singles' })
+    assert.deepEqual(kept.query, { modality: 'doubles', section: 'groups', group: '8' })
+    assert.deepEqual(publicResultsLocation('abc', 4, 'doubles'), {
+      name: 'public-competition',
+      params: { publicId: 'abc', competitionId: '4' },
+      query: { modality: 'doubles', section: 'results' },
     })
   })
 })

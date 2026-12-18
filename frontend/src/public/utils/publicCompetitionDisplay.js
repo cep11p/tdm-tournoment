@@ -138,11 +138,15 @@ export function publicCompetitionLocation(publicId, competitionId, modality) {
 export function sectionQueryValue(value) {
   const candidate = Array.isArray(value) ? value[0] : value
 
-  if (candidate === 'groups' || candidate === 'knockout') {
+  if (candidate === 'groups' || candidate === 'knockout' || candidate === 'results') {
     return candidate
   }
 
   return ''
+}
+
+export function showsResultsSection(competition) {
+  return competition?.status?.code === 'completed'
 }
 
 function positiveQueryId(value) {
@@ -220,12 +224,18 @@ export function resolvePublicCompetitionNavigation({
   round,
   view,
   hasGroupStage = false,
+  resultsAvailable = false,
   groups = null,
   rounds = null,
 } = {}) {
   const modalityValue = modalityQueryValue(modality)
   const requested = sectionQueryValue(section)
-  const sectionValue = requested === 'groups' && !hasGroupStage ? '' : requested
+  let sectionValue = requested === 'groups' && !hasGroupStage ? '' : requested
+
+  if (sectionValue === 'results' && resultsAvailable !== true) {
+    sectionValue = ''
+  }
+
   let groupValue = sectionValue === 'groups' ? groupQueryValue(group) : ''
   let roundValue = sectionValue === 'knockout' ? roundQueryValue(round) : ''
   const viewValue = sectionValue === 'knockout' ? bracketViewQueryValue(view) : ''
@@ -268,6 +278,10 @@ export function resolvePublicCompetitionNavigation({
     }
   }
 
+  if (sectionValue === 'results') {
+    query.section = 'results'
+  }
+
   return {
     modality: modalityValue,
     section: sectionValue,
@@ -290,6 +304,21 @@ export function publicGroupsLocation(publicId, competitionId, modality, groupId)
       section: 'groups',
       group: groupId,
       hasGroupStage: true,
+    }).query,
+  }
+}
+
+export function publicResultsLocation(publicId, competitionId, modality) {
+  return {
+    name: 'public-competition',
+    params: {
+      publicId: String(publicId ?? ''),
+      competitionId: String(competitionId ?? ''),
+    },
+    query: resolvePublicCompetitionNavigation({
+      modality,
+      section: 'results',
+      resultsAvailable: true,
     }).query,
   }
 }

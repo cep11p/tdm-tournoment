@@ -38,6 +38,14 @@ const PublicTournamentService = {
 
     return response?.data?.data
   },
+
+  async results(publicId, competitionId) {
+    const response = await publicHttpClient.get(
+      `/public/tournaments/${publicId}/competitions/${competitionId}/results`,
+    )
+
+    return response?.data?.data
+  },
 }
 
 export default PublicTournamentService
