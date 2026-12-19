@@ -285,6 +285,8 @@ class TableAllocationReconcilerTest extends TestCase
         ['group' => $playing] = $this->groupIn($context, $competition, 2, 'Grupo A');
         ['group' => $first, 'players' => $firstPlayers] = $this->groupIn($context, $competition, 2, 'Grupo B');
         ['group' => $second] = $this->groupIn($context, $competition, 2, 'Grupo C');
+        // Cuarto grupo sin acreditar para admitir dos clasificados sin alterar la cola.
+        $this->groupIn($context, $competition, 2, 'Grupo D');
 
         $this->checkInGroup($context, $competition, $playing);
         $this->travel(1)->seconds();
@@ -377,6 +379,8 @@ class TableAllocationReconcilerTest extends TestCase
         ['group' => $playing] = $this->groupIn($context, $competition, 3, 'Grupo A');
         ['group' => $waiting] = $this->groupIn($context, $competition, 2, 'Grupo B');
         ['group' => $joining] = $this->groupIn($context, $competition, 2, 'Grupo C');
+        // Cuarto grupo sin acreditar para admitir dos clasificados sin alterar la cola.
+        $this->groupIn($context, $competition, 2, 'Grupo D');
         $this->checkInGroup($context, $competition, $playing);
         $this->travel(1)->seconds();
         $this->checkInGroup($context, $competition, $waiting);

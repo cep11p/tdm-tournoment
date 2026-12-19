@@ -265,6 +265,8 @@ class TableAllocationReadTest extends TestCase
         $blocked = $this->doublesGroup([[0, 2], [3, 4]], 'Grupo D');
         $this->checkInEveryone($this->context, $this->doubles);
         $notReady = $this->singlesGroup([7, 8], 'Grupo C');
+        // Cuarto grupo sin acreditar para admitir dos clasificados sin alterar la cola.
+        $this->singlesGroup([9, 10], 'Grupo E');
 
         $this->tableStatus($waiting)->assertOk()
             ->assertJsonPath('data.state', 'waiting')
