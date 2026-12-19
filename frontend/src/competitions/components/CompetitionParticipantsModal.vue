@@ -1,12 +1,10 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
-import {
-  getParticipantKind,
-  participantPlural,
-  participantSingular,
-} from '../../shared/constants/competitionType'
+import DeleteRegistrationModal from '../../registrations/components/DeleteRegistrationModal.vue'
+import RegistrationRows from '../../registrations/components/RegistrationRows.vue'
+import { participantPlural } from '../../shared/constants/competitionType'
 import BaseModal from '../../shared/components/BaseModal.vue'
 import CompetitionContextHint from './CompetitionContextHint.vue'
 
@@ -15,6 +13,7 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  groups: Array,
   registrations: {
     type: Array,
     default: () => [],
@@ -37,9 +36,15 @@ const props = defineProps({
   },
 })
 
-defineEmits(['close'])
+const emit = defineEmits(['close', 'removed'])
+const selected = ref(null)
+const notice = ref('')
 
-const participantKind = computed(() => getParticipantKind(props.competition))
+const handleRemoved = (id, message) => {
+  selected.value = null
+  notice.value = message || 'Inscripción eliminada.'
+  emit('removed', id)
+}
 
 const participantCount = computed(() => props.registrations.length)
 
@@ -65,47 +70,17 @@ const emptyStateMessage = computed(() => {
 
   return `Esta competencia todavía no tiene ${label} inscriptos.`
 })
-
-const formatParticipantName = (registration) => {
-  if (participantKind.value === 'team' || participantKind.value === 'pair') {
-    return registration?.display_name || `${participantSingular(props.competition)} desconocido`
-  }
-
-  const player = registration?.player
-
-  if (!player) {
-    return 'Jugador desconocido'
-  }
-
-  return `${player.first_name ?? ''} ${player.last_name ?? ''}`.trim()
-}
-
-const formatParticipantDetails = (registration) => {
-  if (participantKind.value !== 'team') {
-    return null
-  }
-
-  const members = registration?.members ?? []
-
-  if (members.length === 0) {
-    return null
-  }
-
-  return members
-    .map((member) => `${member.first_name ?? ''} ${member.last_name ?? ''}`.trim())
-    .filter(Boolean)
-    .join(', ')
-}
 </script>
 
 <template>
   <BaseModal
-    :show="show"
+    :show="show && !selected"
     :title="modalTitle"
     :description="modalDescription"
     size="lg"
-    @close="$emit('close')"
+    @close="notice = ''; emit('close')"
   >
+    <p v-if="notice" role="status" class="mb-3 text-slate-700 dark:text-slate-200">{{ notice }}</p>
     <CompetitionContextHint
       v-if="!registrationsEditable && registrationsLockMessage"
       :message="registrationsLockMessage"
@@ -121,23 +96,13 @@ const formatParticipantDetails = (registration) => {
       {{ emptyStateMessage }}
     </div>
 
-    <ul v-else class="space-y-2">
-      <li
-        v-for="registration in registrations"
-        :key="registration.id"
-        class="rounded-md border border-slate-200 p-3 dark:border-slate-700"
-      >
-        <p class="font-medium text-slate-900 dark:text-slate-100">
-          {{ formatParticipantName(registration) }}
-        </p>
-        <p v-if="participantKind === 'player'" class="text-slate-600 dark:text-slate-400">
-          Apodo: {{ registration.player?.nickname || '-' }}
-        </p>
-        <p v-if="formatParticipantDetails(registration)" class="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          {{ formatParticipantDetails(registration) }}
-        </p>
-      </li>
-    </ul>
+    <RegistrationRows
+      v-else
+      :registrations="registrations"
+      :competition="competition"
+      :groups="groups"
+      @select="selected = $event"
+    />
 
     <template #footer>
       <RouterLink
@@ -150,4 +115,11 @@ const formatParticipantDetails = (registration) => {
       </RouterLink>
     </template>
   </BaseModal>
+  <DeleteRegistrationModal
+    v-if="show && selected"
+    :competition="competition"
+    :registration="selected"
+    @close="selected = null"
+    @removed="handleRemoved"
+  />
 </template>

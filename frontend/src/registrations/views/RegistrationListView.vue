@@ -15,6 +15,9 @@ import {
   getParticipantKind,
   participantPlural,
 } from '../../shared/constants/competitionType'
+import GroupService from '../../groups/services/GroupService'
+import DeleteRegistrationModal from '../components/DeleteRegistrationModal.vue'
+import RegistrationRows from '../components/RegistrationRows.vue'
 import BulkPlayerRegistrationModal from '../components/BulkPlayerRegistrationModal.vue'
 import RegisterPairModal from '../components/RegisterPairModal.vue'
 import RegisterTeamModal from '../components/RegisterTeamModal.vue'
@@ -115,24 +118,37 @@ const handleRegisterTeamClose = () => {
   showRegisterTeamModal.value = false
 }
 
-const memberCountLabel = (registration) => {
-  const count = registration?.members?.length ?? 0
+const groups = ref([])
+const selected = ref(null)
+const deletionNotice = ref('')
 
-  return `${count} integrante${count === 1 ? '' : 's'}`
+const selectRegistration = (registration) => {
+  selected.value = registration
+  registrationSuccessMessage.value = ''
+  deletionNotice.value = ''
 }
 
-const memberNamesPreview = (registration) =>
-  (registration?.members ?? [])
-    .map((member) => `${member.first_name ?? ''} ${member.last_name ?? ''}`.trim())
-    .filter(Boolean)
-    .join(', ')
+const handleRemoved = async (id, notice) => {
+  selected.value = null
+  registrations.value = registrations.value.filter(item => item.id !== id)
+  deletionNotice.value = notice || ''
+  registrationSuccessMessage.value = notice ? '' : 'Inscripción eliminada.'
+  await loadRegistrations()
+}
 
 const loadRegistrations = async () => {
   isLoadingRegistrations.value = true
   registrationListError.value = ''
 
   try {
-    registrations.value = await RegistrationService.listByCompetition(competitionId.value)
+    const [items, assignedGroups] = await Promise.all([
+      RegistrationService.listByCompetition(competitionId.value),
+      canManageRegistrations.value && can('groups.view')
+        ? GroupService.listByCompetition(competitionId.value).catch(() => [])
+        : [],
+    ])
+    registrations.value = items
+    groups.value = assignedGroups
   } catch (error) {
     registrationListError.value =
       error?.response?.data?.message || 'No se pudo cargar el listado de inscriptos.'
@@ -216,6 +232,7 @@ onMounted(async () => {
       {{ registrationSuccessMessage }}
     </p>
 
+    <p v-if="deletionNotice" role="alert" class="text-amber-800 dark:text-amber-200">{{ deletionNotice }}</p>
     <p v-if="isLoadingRegistrations" class="text-sm text-slate-600 dark:text-slate-300">Cargando inscriptos...</p>
     <p v-else-if="registrationListError" class="text-sm text-red-600 dark:text-red-400">{{ registrationListError }}</p>
 
@@ -230,35 +247,21 @@ onMounted(async () => {
       v-else
       class="space-y-2 rounded-md border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900"
     >
-      <article
-        v-for="registration in registrations"
-        :key="registration.id"
-        class="rounded border border-slate-200 p-3 text-sm dark:border-slate-700 dark:bg-slate-950/30"
-      >
-        <template v-if="participantKind === 'player'">
-          <p class="font-medium text-slate-900 dark:text-slate-100">
-            {{ registration.player?.first_name }} {{ registration.player?.last_name }}
-          </p>
-          <p class="text-slate-600 dark:text-slate-400">Apodo: {{ registration.player?.nickname || '-' }}</p>
-        </template>
-
-        <template v-else-if="participantKind === 'team'">
-          <p class="font-medium text-slate-900 dark:text-slate-100">
-            {{ registration.display_name }}
-          </p>
-          <p class="text-slate-600 dark:text-slate-400">{{ memberCountLabel(registration) }}</p>
-          <p v-if="memberNamesPreview(registration)" class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {{ memberNamesPreview(registration) }}
-          </p>
-        </template>
-
-        <template v-else>
-          <p class="font-medium text-slate-900 dark:text-slate-100">
-            {{ registration.display_name }}
-          </p>
-        </template>
-      </article>
+      <RegistrationRows
+        :registrations="registrations"
+        :competition="competition"
+        :groups="groups"
+        @select="selectRegistration"
+      />
     </div>
+
+    <DeleteRegistrationModal
+      v-if="selected"
+      :competition="competition"
+      :registration="selected"
+      @close="selected = null"
+      @removed="handleRemoved"
+    />
 
     <BulkPlayerRegistrationModal
       v-if="participantKind === 'player'"

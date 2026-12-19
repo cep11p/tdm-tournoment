@@ -8,6 +8,10 @@ const RegistrationService = {
     return unwrap(response) ?? []
   },
 
+  async remove(competitionId, registrationId) {
+    await httpClient.delete(`/competitions/${competitionId}/registrations/${registrationId}`)
+  },
+
   async registerPlayer(competitionId, playerId) {
     const response = await httpClient.post(`/competitions/${competitionId}/registrations`, {
       player_id: playerId,

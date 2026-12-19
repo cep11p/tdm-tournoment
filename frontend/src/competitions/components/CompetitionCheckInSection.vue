@@ -114,6 +114,8 @@ const loadCheckIn = async () => {
   }
 }
 
+defineExpose({ loadCheckIn })
+
 watch(
   () => props.competitionId,
   () => {

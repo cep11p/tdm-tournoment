@@ -1025,6 +1025,13 @@ const handleCreateGroupSaved = async (group) => {
   })
 }
 
+const checkInSection = ref(null)
+
+const handleRegistrationRemoved = (id) => {
+  registrations.value = registrations.value.filter(item => item.id !== id)
+  checkInSection.value?.loadCheckIn()
+}
+
 const openParticipantsModal = () => {
   showParticipantsModal.value = true
 }
@@ -1158,6 +1165,7 @@ const handleEditCompetitionSaved = async () => {
       </button>
 
       <CompetitionCheckInSection
+        ref="checkInSection"
         :competition-id="competitionId"
         :can-manage="canManageRegistrations"
         :expanded="openSections.checkIn"
@@ -1592,6 +1600,8 @@ const handleEditCompetitionSaved = async () => {
       <CompetitionParticipantsModal
         v-if="registrations !== null"
         :show="showParticipantsModal"
+        :groups="groups"
+        @removed="handleRegistrationRemoved"
         :competition="competition"
         :registrations="registrations"
         :registrations-editable="registrationsEditable && canManageRegistrations"
