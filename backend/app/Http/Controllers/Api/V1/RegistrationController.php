@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Registration\BulkRegisterPlayersToCompetitionAction;
+use App\Actions\Registration\DeleteRegistrationAction;
 use App\Actions\Registration\RegisterCompetitionEntryAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Registration\BulkStoreRegistrationRequest;
@@ -46,6 +47,13 @@ class RegistrationController extends Controller
         return (new RegistrationResource($entry))
             ->response()
             ->setStatusCode(Response::HTTP_CREATED);
+    }
+
+    public function destroy(Competition $competition, int $entry, DeleteRegistrationAction $delete): Response
+    {
+        $delete($competition, $entry);
+
+        return response()->noContent();
     }
 
     public function bulkStore(

@@ -230,6 +230,10 @@ Route::prefix(config('api.version_prefix', 'v1'))
                     ->post('competitions/{competition}/registrations', [RegistrationController::class, 'store'])
                     ->name('competitions.registrations.store');
                 Route::middleware('permission:registrations.manage')
+                    ->delete('competitions/{competition}/registrations/{entry}', [RegistrationController::class, 'destroy'])
+                    ->whereNumber('entry')
+                    ->name('competitions.registrations.destroy');
+                Route::middleware('permission:registrations.manage')
                     ->post('competitions/{competition}/registrations/bulk', [RegistrationController::class, 'bulkStore'])
                     ->name('competitions.registrations.bulk');
                 Route::middleware('permission:registrations.manage')

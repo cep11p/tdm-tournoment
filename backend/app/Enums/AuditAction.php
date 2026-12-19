@@ -19,6 +19,7 @@ enum AuditAction: string
     case PLAYER_DEACTIVATED = 'player.deactivated';
     case PLAYER_DELETED = 'player.deleted';
     case REGISTRATION_CREATED = 'registration.created';
+    case REGISTRATION_DELETED = 'registration.deleted';
     case REGISTRATION_BULK_CREATED = 'registration.bulk_created';
     case GROUPS_GENERATED = 'groups.generated';
     case GROUP_CREATED = 'group.created';
@@ -79,6 +80,7 @@ enum AuditAction: string
             self::PLAYER_DEACTIVATED => 'Desactivación de jugador',
             self::PLAYER_DELETED => 'Eliminación de jugador',
             self::REGISTRATION_CREATED => 'Inscripción de jugador',
+            self::REGISTRATION_DELETED => 'Eliminación de inscripción',
             self::REGISTRATION_BULK_CREATED => 'Inscripción masiva',
             self::GROUPS_GENERATED => 'Generación de grupos',
             self::GROUP_CREATED => 'Creación de grupo',
@@ -141,6 +143,7 @@ enum AuditAction: string
             self::PLAYER_DEACTIVATED,
             self::PLAYER_DELETED => 'Jugadores',
             self::REGISTRATION_CREATED,
+            self::REGISTRATION_DELETED,
             self::REGISTRATION_BULK_CREATED => 'Inscripciones',
             self::GROUPS_GENERATED,
             self::GROUP_CREATED,
