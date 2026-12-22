@@ -9,12 +9,16 @@ use App\Enums\BracketGamePurpose;
 use App\Enums\GameStatus;
 use App\Enums\TeamTieStatus;
 use App\Models\Bracket;
+use App\Models\Game;
+use App\Models\TeamTie;
 use App\Support\Audit\AuditContextBuilder;
 use App\Support\Audit\AuditLogger;
 use App\Support\Bracket\BracketPodiumSupport;
+use App\Support\Bracket\BracketPositionSupport;
 use App\Support\Bracket\BracketSupport;
 use App\Support\Game\GameFormatResolver;
 use App\Support\Tournament\TournamentLifecycleGuard;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -60,8 +64,16 @@ final class GenerateBracketNextRoundAction
             ]);
         }
 
-        if ($currentRoundGames->count() === 1) {
-            $finalGame = $currentRoundGames->first();
+        $gamesByMatch = $this->structuralRoundMatches(
+            $currentRoundGames,
+            (int) $bracket->bracket_size,
+            $currentRound,
+            'partido',
+        );
+        $expectedMatchCount = $gamesByMatch->count();
+
+        if ($expectedMatchCount === 1) {
+            $finalGame = $gamesByMatch->first();
 
             if (
                 $finalGame !== null
@@ -91,15 +103,8 @@ final class GenerateBracketNextRoundAction
             ]);
         }
 
-        $winners = $currentRoundGames
-            ->sortBy('bracket_match')
-            ->pluck('winner_entry_id')
-            ->map(fn ($winnerEntryId) => (int) $winnerEntryId)
-            ->values()
-            ->all();
-
-        $roundLabel = BracketSupport::roundLabelFor(count($winners));
-        $matchCount = (int) (count($winners) / 2);
+        $pairings = $this->structuralPairings($gamesByMatch);
+        $roundLabel = BracketSupport::roundLabelFor($expectedMatchCount);
         $competitionId = (int) $bracket->competition_id;
         $competition = $bracket->competition()->firstOrFail();
         $matchFormat = GameFormatResolver::resolveForBracketRound($competition, $roundLabel);
@@ -108,26 +113,25 @@ final class GenerateBracketNextRoundAction
 
         return DB::transaction(function () use (
             $bracket,
-            $winners,
+            $pairings,
             $nextRound,
             $roundLabel,
-            $matchCount,
             $competitionId,
             $competition,
             $matchFormat,
             $currentRound,
             $shouldCreateThirdPlace,
         ): Bracket {
-            for ($matchIndex = 0; $matchIndex < $matchCount; $matchIndex++) {
+            foreach ($pairings as $pairing) {
                 ($this->createGame)([
                     'competition_id' => $competitionId,
                     'bracket_id' => $bracket->id,
                     'bracket_purpose' => BracketGamePurpose::Main,
-                    'entry1_id' => $winners[$matchIndex * 2],
-                    'entry2_id' => $winners[($matchIndex * 2) + 1],
+                    'entry1_id' => $pairing['entry1Id'],
+                    'entry2_id' => $pairing['entry2Id'],
                     'round' => $roundLabel,
                     'bracket_round' => $nextRound,
-                    'bracket_match' => $matchIndex + 1,
+                    'bracket_match' => $pairing['bracketMatch'],
                     'is_bye' => false,
                     'best_of' => $matchFormat['best_of'],
                     'sets_to_win' => $matchFormat['sets_to_win'],
@@ -173,8 +177,8 @@ final class GenerateBracketNextRoundAction
                 bracket: $bracket,
                 currentRound: $currentRound,
                 nextRound: $nextRound,
-                matchesCreated: $matchCount,
-                winnersAdvanced: count($winners),
+                matchesCreated: count($pairings),
+                winnersAdvanced: count($pairings) * 2,
                 thirdPlaceCreated: $shouldCreateThirdPlace ? $thirdPlaceGameCreated : null,
                 thirdPlaceId: $thirdPlaceGame?->id,
             );
@@ -205,8 +209,16 @@ final class GenerateBracketNextRoundAction
             ]);
         }
 
-        if ($currentRoundTeamTies->count() === 1) {
-            $finalTeamTie = $currentRoundTeamTies->first();
+        $teamTiesByMatch = $this->structuralRoundMatches(
+            $currentRoundTeamTies,
+            (int) $bracket->bracket_size,
+            $currentRound,
+            'enfrentamiento',
+        );
+        $expectedMatchCount = $teamTiesByMatch->count();
+
+        if ($expectedMatchCount === 1) {
+            $finalTeamTie = $teamTiesByMatch->first();
 
             if (
                 $finalTeamTie !== null
@@ -236,37 +248,29 @@ final class GenerateBracketNextRoundAction
             ]);
         }
 
-        $winners = $currentRoundTeamTies
-            ->sortBy('bracket_match')
-            ->pluck('winner_entry_id')
-            ->map(fn ($winnerEntryId) => (int) $winnerEntryId)
-            ->values()
-            ->all();
-
-        $roundLabel = BracketSupport::roundLabelFor(count($winners));
-        $matchCount = (int) (count($winners) / 2);
+        $pairings = $this->structuralPairings($teamTiesByMatch);
+        $roundLabel = BracketSupport::roundLabelFor($expectedMatchCount);
         $competition = $bracket->competition()->firstOrFail();
         $shouldCreateThirdPlace = $roundLabel === 'Final'
             && BracketPodiumSupport::requiresPlayoffThirdPlace($competition, $bracket);
 
         return DB::transaction(function () use (
             $bracket,
-            $winners,
+            $pairings,
             $nextRound,
             $roundLabel,
-            $matchCount,
             $competition,
             $currentRound,
             $shouldCreateThirdPlace,
         ): Bracket {
-            for ($matchIndex = 0; $matchIndex < $matchCount; $matchIndex++) {
+            foreach ($pairings as $pairing) {
                 ($this->createBracketTeamTie)(
                     competition: $competition,
                     bracket: $bracket,
-                    entry1Id: $winners[$matchIndex * 2],
-                    entry2Id: $winners[($matchIndex * 2) + 1],
+                    entry1Id: $pairing['entry1Id'],
+                    entry2Id: $pairing['entry2Id'],
                     bracketRound: $nextRound,
-                    bracketMatch: $matchIndex + 1,
+                    bracketMatch: $pairing['bracketMatch'],
                     bracketPurpose: BracketGamePurpose::Main,
                     roundLabel: $roundLabel,
                 );
@@ -299,8 +303,8 @@ final class GenerateBracketNextRoundAction
                 bracket: $bracket,
                 currentRound: $currentRound,
                 nextRound: $nextRound,
-                matchesCreated: $matchCount,
-                winnersAdvanced: count($winners),
+                matchesCreated: count($pairings),
+                winnersAdvanced: count($pairings) * 2,
                 thirdPlaceCreated: $shouldCreateThirdPlace ? $thirdPlaceCreated : null,
                 thirdPlaceId: $thirdPlaceTeamTie?->id,
                 matchEntity: 'team_tie',
@@ -308,6 +312,93 @@ final class GenerateBracketNextRoundAction
 
             return $bracket->load(Bracket::overviewRelations($bracket->competition));
         });
+    }
+
+    /**
+     * Valida la ronda actual contra la estructura de la llave y devuelve sus
+     * partidos (o enfrentamientos) indexados por número de partido, del 1 al
+     * esperado. La cantidad esperada sale de `bracket_size`, no de los registros
+     * encontrados: un número ausente, repetido o fuera de rango se rechaza.
+     *
+     * @template TMatch of Game|TeamTie
+     *
+     * @param  Collection<int, TMatch>  $currentRoundMatches
+     * @return Collection<int, TMatch>
+     */
+    private function structuralRoundMatches(
+        Collection $currentRoundMatches,
+        int $bracketSize,
+        int $currentRound,
+        string $matchNoun,
+    ): Collection {
+        $expectedMatchCount = BracketPositionSupport::matchCountForRound($bracketSize, $currentRound);
+
+        if ($expectedMatchCount === 0) {
+            throw ValidationException::withMessages([
+                'bracket' => ['La ronda actual no corresponde a la estructura del cuadro eliminatorio.'],
+            ]);
+        }
+
+        $matchesByNumber = collect();
+
+        foreach ($currentRoundMatches as $match) {
+            $matchNumber = (int) $match->bracket_match;
+
+            if ($matchNumber < 1 || $matchNumber > $expectedMatchCount || $matchesByNumber->has($matchNumber)) {
+                throw ValidationException::withMessages([
+                    'bracket' => [
+                        sprintf(
+                            'La numeración de la ronda actual es inconsistente con la estructura del cuadro eliminatorio (%s %d).',
+                            $matchNoun,
+                            $matchNumber,
+                        ),
+                    ],
+                ]);
+            }
+
+            $matchesByNumber->put($matchNumber, $match);
+        }
+
+        for ($matchNumber = 1; $matchNumber <= $expectedMatchCount; $matchNumber++) {
+            if (! $matchesByNumber->has($matchNumber)) {
+                throw ValidationException::withMessages([
+                    'bracket' => [
+                        sprintf(
+                            'Falta el %s %d de la ronda actual del cuadro eliminatorio.',
+                            $matchNoun,
+                            $matchNumber,
+                        ),
+                    ],
+                ]);
+            }
+        }
+
+        return $matchesByNumber->sortKeys();
+    }
+
+    /**
+     * Cruces de la ronda siguiente según la geometría de la llave: el partido d
+     * enfrenta al ganador del partido 2d-1 (lado 1) con el del partido 2d (lado 2).
+     *
+     * @param  Collection<int, Game|TeamTie>  $matchesByNumber
+     * @return list<array{bracketMatch: int, entry1Id: int, entry2Id: int}>
+     */
+    private function structuralPairings(Collection $matchesByNumber): array
+    {
+        $pairings = [];
+        $destinationCount = intdiv($matchesByNumber->count(), 2);
+
+        for ($destinationMatch = 1; $destinationMatch <= $destinationCount; $destinationMatch++) {
+            [$source1, $source2] = BracketPositionSupport::sourceMatchNumbers($destinationMatch);
+
+            $pairings[] = [
+                'bracketMatch' => $destinationMatch,
+                'entry1Id' => (int) $matchesByNumber->get($source1)->winner_entry_id,
+                'entry2Id' => (int) $matchesByNumber->get($source2)->winner_entry_id,
+            ];
+        }
+
+        return $pairings;
     }
 
     private function auditRoundAdvanced(

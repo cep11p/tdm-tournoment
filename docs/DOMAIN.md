@@ -1275,8 +1275,8 @@ Club
 19. En competencias `groups_knockout`, los BYEs se asignan según **procedencia grupal**, no por un ranking global de victorias. Con `qualified_per_group = 3`, los **primeros de cada grupo** tienen prioridad de BYE. Con `qualified_per_group = 2`, solo hay BYE cuando un cupo del cruce previsto queda vacante; no se usa `(won, lost, nombre)`.
 20. `Game.is_bye` indica avance automático: `entry2_id = null`, partido finalizado sin sets, `winner_entry_id = entry1_id`. Los BYEs a primeros de grupo quedan registrados como partidos `is_bye = true` (en `team`, como enfrentamientos `is_bye = true`). Si el participante presente ocupaba el lado 2 del cruce previsto, se guarda en el lado 1 del mismo partido: no cambian el número de partido, la ronda ni su origen grupal.
 21. No se puede cambiar `qualified_per_group` si la competencia ya tiene un bracket generado.
-22. La siguiente ronda del bracket se genera con `winner_entry_id` de la ronda actual (incluye ganadores de BYE).
-23. No puede generarse siguiente ronda si la actual está incompleta.
+22. La siguiente ronda del bracket se genera con `winner_entry_id` de la ronda actual (incluye ganadores de BYE) según la geometría de la llave: el partido `d` de la ronda siguiente enfrenta al ganador del partido `2d-1` (lado 1) con el del partido `2d` (lado 2). Los ganadores no se compactan en una lista: la cantidad de partidos esperada en cada ronda sale de `bracket_size` (`bracket_size / 2^ronda`), no de los registros encontrados.
+23. No puede generarse siguiente ronda si la actual está incompleta: todos los partidos (o enfrentamientos) que la estructura prevé deben existir, finalizados y con ganador. Un número de partido ausente, repetido o fuera de rango se rechaza (422) sin crear partidos; todavía no se interpreta como vacante.
 24. No puede generarse una ronda ya creada ni avanzar cuando el bracket ya terminó.
 25. No se puede cambiar el formato por fase (`*_best_of`) si la competencia ya tiene partidos generados.
 26. Los standings de grupo se calculan en runtime (no se persisten como tabla fija).

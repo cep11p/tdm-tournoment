@@ -27,4 +27,24 @@ final class BracketPositionSupport
             $destinationMatch * 2,
         ];
     }
+
+    /**
+     * Partidos que la estructura de la llave prevé en la ronda indicada
+     * (ronda 1 = bracketSize / 2). Devuelve 0 si la ronda no existe en esa
+     * estructura.
+     */
+    public static function matchCountForRound(int $bracketSize, int $round): int
+    {
+        if ($round < 1 || $round > 30) {
+            return 0;
+        }
+
+        $divisor = 2 ** $round;
+
+        if ($bracketSize < $divisor || $bracketSize % $divisor !== 0) {
+            return 0;
+        }
+
+        return intdiv($bracketSize, $divisor);
+    }
 }
