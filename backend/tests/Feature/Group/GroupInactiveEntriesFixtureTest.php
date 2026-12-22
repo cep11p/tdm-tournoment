@@ -195,7 +195,7 @@ class GroupInactiveEntriesFixtureTest extends TestCase
         $this->assertSame(0, $groupB->games()->count());
     }
 
-    public function test_group_without_active_participants_does_not_block_bracket(): void
+    public function test_group_without_active_participants_keeps_its_slot_and_blocks_two_qualifier_bracket(): void
     {
         $context = $this->tournamentContext();
         $competition = $context->createCompetition();
@@ -207,12 +207,17 @@ class GroupInactiveEntriesFixtureTest extends TestCase
         $this->markInactive($context, $groupB, $entries[3]);
         $this->markInactive($context, $groupB, $entries[4]);
 
-        $context->createBracket($competition, qualifiedPerGroup: 2)->assertCreated();
+        // El Grupo B sigue siendo parte de la estructura: sin representación de
+        // cupos vacantes, la llave no puede generarse (antes salía una final
+        // entre el 1.º y el 2.º del Grupo A).
+        $context->createBracket($competition, qualifiedPerGroup: 2)
+            ->assertUnprocessable()
+            ->assertJsonPath(
+                'errors.qualified_per_group.0',
+                'No se puede generar el cuadro eliminatorio: el grupo "Grupo B" no tiene clasificados elegibles y la llave todavía no admite cupos vacantes.',
+            );
 
-        $bracketEntryIds = $this->bracketEntryIds($competition);
-        $this->assertCount(2, $bracketEntryIds);
-        $this->assertNotContains($entries[3]->id, $bracketEntryIds);
-        $this->assertNotContains($entries[4]->id, $bracketEntryIds);
+        $this->assertFalse(Bracket::query()->where('competition_id', $competition->id)->exists());
     }
 
     public function test_bracket_still_requires_two_qualifiers_across_competition(): void

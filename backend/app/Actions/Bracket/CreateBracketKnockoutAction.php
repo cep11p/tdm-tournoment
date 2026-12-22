@@ -4,6 +4,7 @@ namespace App\Actions\Bracket;
 
 use App\Actions\Game\CreateGameAction;
 use App\Data\Audit\AuditEntry;
+use App\Data\Bracket\CanonicalGroupData;
 use App\Data\Bracket\GroupKnockoutDrawResult;
 use App\Data\Competition\GroupQualifierData;
 use App\Enums\AuditAction;
@@ -128,8 +129,16 @@ final class CreateBracketKnockoutAction
         $qualifiersPerGroup = (int) $competition->qualified_per_group;
         $groupQualifiers = $this->groupQualifiersCollector->collect($competition);
 
+        // La estructura depende de los grupos reales, no de los clasificados
+        // efectivos: un grupo sin elegibles sigue contando y conserva su posición.
+        $structuralGroups = GroupQualifierCanonicalOrder::structuralGroups(
+            $competition->groups()->get(),
+            $groupQualifiers,
+        );
+
         if ($qualifiersPerGroup === 3) {
-            $groupCount = GroupQualifierCanonicalOrder::groups($groupQualifiers)->count();
+            $this->ensureNoGroupWithoutQualifiers($structuralGroups);
+            $groupCount = $structuralGroups->count();
 
             if (GroupKnockoutDrawTemplateCatalog::supports($groupCount)) {
                 $draw = $this->groupKnockoutDrawTemplateResolver->resolve(
@@ -182,6 +191,7 @@ final class CreateBracketKnockoutAction
         }
 
         if ($qualifiersPerGroup === 2) {
+            $this->ensureNoGroupWithoutQualifiers($structuralGroups);
             $entryIds = $this->groupKnockoutDrawBuilder->build($groupQualifiers, $qualifiersPerGroup);
 
             if (count($entryIds) < 2) {
@@ -220,6 +230,40 @@ final class CreateBracketKnockoutAction
             payload: $payload,
             groupQualifiers: $groupQualifiers,
         );
+    }
+
+    /**
+     * Protección transitoria: los armados por grupo (dos y tres clasificados)
+     * todavía no representan cupos vacantes. Un grupo sin clasificados elegibles
+     * desaparecería de la resolución y desplazaría los cruces, así que se rechaza
+     * antes de persistir nada. No es una restricción deportiva definitiva.
+     *
+     * @param  Collection<int, CanonicalGroupData>  $structuralGroups
+     */
+    private function ensureNoGroupWithoutQualifiers(Collection $structuralGroups): void
+    {
+        $groupNames = $structuralGroups
+            ->reject(fn (CanonicalGroupData $group): bool => $group->hasQualifiers())
+            ->map(fn (CanonicalGroupData $group): string => sprintf('"%s"', $group->groupName))
+            ->values();
+
+        if ($groupNames->isEmpty()) {
+            return;
+        }
+
+        $message = $groupNames->count() === 1
+            ? sprintf(
+                'No se puede generar el cuadro eliminatorio: el grupo %s no tiene clasificados elegibles y la llave todavía no admite cupos vacantes.',
+                $groupNames->first(),
+            )
+            : sprintf(
+                'No se puede generar el cuadro eliminatorio: los grupos %s no tienen clasificados elegibles y la llave todavía no admite cupos vacantes.',
+                $groupNames->implode(', '),
+            );
+
+        throw ValidationException::withMessages([
+            'qualified_per_group' => [$message],
+        ]);
     }
 
     /**
