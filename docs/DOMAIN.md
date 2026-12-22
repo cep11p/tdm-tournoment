@@ -763,6 +763,8 @@ Si la competencia no está finalizada, falta final, falta ganador o falta rival,
 
 Además del resultado calculado, cuando la competencia queda deportivamente completa (al registrar o corregir resultados) y al cerrar el torneo, el sistema consolida la clasificación final de la competencia en `CompetitionFinalStanding` (una fila por inscripción: posición, rango de posición, origen —final, semifinal, fase de grupos, etc.— y snapshot del nombre visible). Esa clasificación es la base para otorgar puntos de ranking. La consulta pública no recalcula este resultado: lee esas filas. El contrato está en [Resultados públicos](#resultados-públicos).
 
+La consolidación rechaza un grupo con tabla provisoria. La excepción es un grupo reducido por bajas (retiro o descalificación) a cero o un activo, con al menos dos integrantes y sin partidos ni enfrentamientos: no tiene nada que disputar y no bloquea la consolidación. Sus integrantes se ubican con el algoritmo vigente de eliminados en fase de grupos. Un grupo con activos sin fixture, con partidos sin resolver o con menos de dos integrantes sigue bloqueándola.
+
 ---
 
 ### Player

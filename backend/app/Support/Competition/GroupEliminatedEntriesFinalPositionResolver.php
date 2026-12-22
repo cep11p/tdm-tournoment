@@ -6,7 +6,10 @@ use App\Data\Competition\CompetitionFinalStandingData;
 use App\Data\Competition\CompetitionStandingData;
 use App\Enums\CompetitionFinalStandingSource;
 use App\Models\Competition;
+use App\Models\Group;
+use App\Support\Group\GroupActiveEntries;
 use App\Support\Group\GroupStandingsResolver;
+use App\Support\Group\GroupStandingsResult;
 use Illuminate\Validation\ValidationException;
 
 final class GroupEliminatedEntriesFinalPositionResolver
@@ -26,7 +29,7 @@ final class GroupEliminatedEntriesFinalPositionResolver
         foreach ($competition->groups()->orderBy('id')->get() as $group) {
             $standingsResult = $this->groupStandingsResolver->calculate($group);
 
-            if ($standingsResult->isProvisional) {
+            if ($standingsResult->isProvisional && ! $this->isScheduleSkippedByWithdrawals($group, $standingsResult)) {
                 throw ValidationException::withMessages([
                     'competition' => ['No se puede consolidar la clasificación final porque la competencia no está finalizada.'],
                 ]);
@@ -75,5 +78,16 @@ final class GroupEliminatedEntriesFinalPositionResolver
         }
 
         return $placements;
+    }
+
+    /**
+     * El calculador marca provisoria toda tabla sin partidos. Un grupo reducido
+     * por bajas a cero o un activo, sin partidos ni enfrentamientos, no tiene
+     * nada que disputar: no bloquea la consolidación.
+     */
+    private function isScheduleSkippedByWithdrawals(Group $group, GroupStandingsResult $standingsResult): bool
+    {
+        return $standingsResult->totalGamesCount === 0
+            && GroupActiveEntries::skipsScheduleByWithdrawals($group);
     }
 }
