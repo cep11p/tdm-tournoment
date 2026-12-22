@@ -191,10 +191,7 @@ final class CreateBracketKnockoutAction
         }
 
         if ($qualifiersPerGroup === 2) {
-            $this->ensureNoGroupWithoutQualifiers($structuralGroups);
-            $entryIds = $this->groupKnockoutDrawBuilder->build($groupQualifiers, $qualifiersPerGroup);
-
-            if (count($entryIds) < 2) {
+            if ($groupQualifiers->count() < 2) {
                 throw ValidationException::withMessages([
                     'qualified_per_group' => [
                         'Se requieren al menos 2 clasificados para generar el cuadro eliminatorio.',
@@ -202,10 +199,13 @@ final class CreateBracketKnockoutAction
                 ]);
             }
 
-            return $this->buildBracketFromEntryIds(
+            // El tamaño y los cruces salen de los grupos reales; los cupos que
+            // no pudieron cubrirse quedan vacantes y su rival avanza por BYE.
+            $draw = $this->groupKnockoutDrawBuilder->buildTwoQualifiersDraw($structuralGroups);
+
+            return $this->buildBracketFromDrawResult(
                 competition: $competition,
-                entryIds: $entryIds,
-                firstRoundSlots: $this->adjacentFoldFirstRoundSlots($entryIds),
+                draw: $draw,
                 qualifiersPerGroup: $qualifiersPerGroup,
                 payload: $payload,
                 groupQualifiers: $groupQualifiers,
@@ -233,8 +233,8 @@ final class CreateBracketKnockoutAction
     }
 
     /**
-     * Protección transitoria: los armados por grupo (dos y tres clasificados)
-     * todavía no representan cupos vacantes. Un grupo sin clasificados elegibles
+     * Protección transitoria: el armado con tres clasificados por grupo todavía
+     * no representa cupos vacantes. Un grupo sin clasificados elegibles
      * desaparecería de la resolución y desplazaría los cruces, así que se rechaza
      * antes de persistir nada. No es una restricción deportiva definitiva.
      *
@@ -282,37 +282,6 @@ final class CreateBracketKnockoutAction
             ->map(fn (int $entryId) => $entryId)
             ->values()
             ->all();
-    }
-
-    /**
-     * Pairing Q2: seed k vs seed (size - k + 1), pensado para el draw grupal.
-     *
-     * @param  array<int, int>  $entryIds
-     * @return list<array{bracketMatch: int, entry1Id: int, entry2Id: int|null, isBye: bool}>
-     */
-    private function adjacentFoldFirstRoundSlots(array $entryIds): array
-    {
-        $qualifierCount = count($entryIds);
-        $bracketSize = BracketSupport::nextPowerOfTwo($qualifierCount);
-        $matchCount = (int) ($bracketSize / 2);
-        $slots = [];
-
-        for ($matchIndex = 0; $matchIndex < $matchCount; $matchIndex++) {
-            $topSeed = $matchIndex + 1;
-            $bottomSeed = $bracketSize - $matchIndex;
-            $bottomEntryId = $bottomSeed <= $qualifierCount
-                ? $entryIds[$bottomSeed - 1]
-                : null;
-
-            $slots[] = [
-                'bracketMatch' => $matchIndex + 1,
-                'entry1Id' => $entryIds[$topSeed - 1],
-                'entry2Id' => $bottomEntryId,
-                'isBye' => $bottomEntryId === null,
-            ];
-        }
-
-        return $slots;
     }
 
     /**

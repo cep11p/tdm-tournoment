@@ -195,7 +195,7 @@ class GroupInactiveEntriesFixtureTest extends TestCase
         $this->assertSame(0, $groupB->games()->count());
     }
 
-    public function test_group_without_active_participants_keeps_its_slot_and_blocks_two_qualifier_bracket(): void
+    public function test_group_without_active_participants_keeps_its_slot_in_two_qualifier_bracket(): void
     {
         $context = $this->tournamentContext();
         $competition = $context->createCompetition();
@@ -207,17 +207,24 @@ class GroupInactiveEntriesFixtureTest extends TestCase
         $this->markInactive($context, $groupB, $entries[3]);
         $this->markInactive($context, $groupB, $entries[4]);
 
-        // El Grupo B sigue siendo parte de la estructura: sin representación de
-        // cupos vacantes, la llave no puede generarse (antes salía una final
-        // entre el 1.º y el 2.º del Grupo A).
+        // El Grupo B sigue siendo parte de la estructura: sus dos cupos quedan
+        // vacantes y la llave conserva las semifinales (antes salía directamente
+        // una final entre el 1.º y el 2.º del Grupo A).
         $context->createBracket($competition, qualifiedPerGroup: 2)
-            ->assertUnprocessable()
-            ->assertJsonPath(
-                'errors.qualified_per_group.0',
-                'No se puede generar el cuadro eliminatorio: el grupo "Grupo B" no tiene clasificados elegibles y la llave todavía no admite cupos vacantes.',
-            );
+            ->assertCreated()
+            ->assertJsonPath('data.bracket_size', 4)
+            ->assertJsonPath('data.byes_count', 2);
 
-        $this->assertFalse(Bracket::query()->where('competition_id', $competition->id)->exists());
+        $bracket = Bracket::query()->where('competition_id', $competition->id)->sole();
+        $this->assertSame(
+            [[$entries[0]->id, null], [$entries[1]->id, null]],
+            Game::query()
+                ->where('bracket_id', $bracket->id)
+                ->orderBy('bracket_match')
+                ->get()
+                ->map(fn (Game $game): array => [(int) $game->entry1_id, $game->entry2_id])
+                ->all(),
+        );
     }
 
     public function test_bracket_still_requires_two_qualifiers_across_competition(): void

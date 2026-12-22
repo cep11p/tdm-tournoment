@@ -12,6 +12,7 @@ use App\Models\Competition;
 use App\Models\Game;
 use App\Models\Group;
 use App\Support\Bracket\GroupKnockoutDrawBuilder;
+use App\Support\Bracket\GroupQualifierCanonicalOrder;
 use App\Support\Bracket\GroupQualifiersCollector;
 use App\Support\Competition\LateGroupMutationGuard;
 use App\Support\Tournament\TournamentLifecycleGuard;
@@ -360,8 +361,12 @@ class LateGroupDPhaseTest extends TestCase
         $qualifiers = app(GroupQualifiersCollector::class)->collect($competition->fresh());
         $this->assertCount(8, $qualifiers);
 
-        $draw = app(GroupKnockoutDrawBuilder::class)->build($qualifiers, 2);
-        $this->assertCount(8, $draw);
+        $draw = app(GroupKnockoutDrawBuilder::class)->buildTwoQualifiersDraw(
+            GroupQualifierCanonicalOrder::structuralGroups($competition->groups()->get(), $qualifiers),
+        );
+        $this->assertSame(8, $draw->bracketSize);
+        $this->assertSame(0, $draw->byesCount);
+        $this->assertCount(4, $draw->matches);
 
         $dQualifiers = $qualifiers
             ->filter(fn ($qualifier): bool => $qualifier->groupId === $groupD->id)

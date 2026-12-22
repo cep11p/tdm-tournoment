@@ -20,8 +20,9 @@ use Tests\TestCase;
 /**
  * La estructura de la llave depende de los grupos reales y de la cantidad
  * configurada de clasificados; un grupo sin clasificados elegibles no
- * desaparece del universo. Mientras la llave no represente cupos vacantes,
- * los armados por grupo (dos y tres clasificados) rechazan la generación.
+ * desaparece del universo. Con dos clasificados por grupo sus cupos quedan
+ * vacantes y el rival avanza por BYE (detalle en BracketTwoQualifierVacanciesTest);
+ * con tres clasificados por grupo la generación todavía se rechaza.
  */
 class BracketGroupStructureUniverseTest extends TestCase
 {
@@ -52,31 +53,42 @@ class BracketGroupStructureUniverseTest extends TestCase
         ], $this->firstRoundPairs($competition));
     }
 
-    public function test_two_groups_with_two_qualifiers_and_one_empty_group_do_not_produce_same_group_final(): void
+    public function test_two_groups_with_two_qualifiers_and_one_empty_group_keep_semifinals_instead_of_direct_final(): void
     {
         $context = $this->tournamentContext();
         $competition = $context->createCompetition();
-        $this->createGroupPhase($context, $competition, ['A', 'B'], 3, emptyGroups: ['B']);
+        $groups = $this->createGroupPhase($context, $competition, ['A', 'B'], 3, emptyGroups: ['B']);
 
-        $context->createBracket($competition, qualifiedPerGroup: 2)
-            ->assertUnprocessable()
-            ->assertJsonPath('errors.qualified_per_group.0', sprintf(self::VACANCY_MESSAGE_ONE, 'Grupo B'));
+        // Antes el Grupo B desaparecía y se generaba directamente la final A1 vs A2.
+        $context->createBracket($competition, qualifiedPerGroup: 2)->assertCreated();
 
-        $this->assertNothingPersisted($competition);
+        $bracket = Bracket::query()->where('competition_id', $competition->id)->sole();
+        $this->assertSame(4, (int) $bracket->bracket_size);
+        $this->assertSame(2, (int) $bracket->byes_count);
+        $this->assertSame([
+            1 => [$groups['A'][0]->id, null],
+            2 => [$groups['A'][1]->id, null],
+        ], $this->firstRoundPairs($competition));
     }
 
     public function test_four_groups_with_two_qualifiers_and_one_empty_group_keep_four_groups(): void
     {
         $context = $this->tournamentContext();
         $competition = $context->createCompetition();
-        $this->createGroupPhase($context, $competition, ['A', 'B', 'C', 'D'], 3, emptyGroups: ['C']);
+        $groups = $this->createGroupPhase($context, $competition, ['A', 'B', 'C', 'D'], 3, emptyGroups: ['C']);
 
-        // Antes el grupo vacío desaparecía y el rechazo hablaba de 3 grupos.
-        $context->createBracket($competition, qualifiedPerGroup: 2)
-            ->assertUnprocessable()
-            ->assertJsonPath('errors.qualified_per_group.0', sprintf(self::VACANCY_MESSAGE_ONE, 'Grupo C'));
+        // Antes el grupo vacío desaparecía y el armado veía 3 grupos.
+        $context->createBracket($competition, qualifiedPerGroup: 2)->assertCreated();
 
-        $this->assertNothingPersisted($competition);
+        $bracket = Bracket::query()->where('competition_id', $competition->id)->sole();
+        $this->assertSame(8, (int) $bracket->bracket_size);
+        $this->assertSame(2, (int) $bracket->byes_count);
+        $this->assertSame([
+            1 => [$groups['A'][0]->id, $groups['D'][1]->id],
+            2 => [$groups['B'][0]->id, null],
+            3 => [$groups['B'][1]->id, null],
+            4 => [$groups['D'][0]->id, $groups['A'][1]->id],
+        ], $this->firstRoundPairs($competition));
     }
 
     // --- Tres clasificados por grupo ---

@@ -2,10 +2,13 @@
 
 namespace Tests\Unit\Bracket;
 
+use App\Data\Bracket\CanonicalGroupData;
 use App\Data\Bracket\GroupKnockoutDrawResult;
 use App\Data\Competition\GroupQualifierData;
+use App\Models\Group;
 use App\Support\Bracket\BracketSupport;
 use App\Support\Bracket\GroupKnockoutDrawBuilder;
+use App\Support\Bracket\GroupQualifierCanonicalOrder;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -21,31 +24,36 @@ class GroupKnockoutDrawBuilderTest extends TestCase
             $this->qualifier(playerId: 4, groupId: 20, groupName: 'Grupo B', position: 2),
         ]);
 
-        $playerIds = app(GroupKnockoutDrawBuilder::class)->build($qualifiers, 2);
+        $draw = app(GroupKnockoutDrawBuilder::class)->buildTwoQualifiersDraw(
+            $this->structuralGroups($qualifiers),
+        );
 
-        $this->assertSame([1, 3, 2, 4], $playerIds);
-
-        $matches = $this->firstRoundMatchesFromPlayerIds($playerIds, 4);
-
-        $this->assertSame([1, 4], $matches[0]);
-        $this->assertSame([3, 2], $matches[1]);
+        $this->assertSame(4, $draw->bracketSize);
+        $this->assertSame(0, $draw->byesCount);
+        $this->assertSame('Semifinal', $draw->firstRoundLabel);
+        $this->assertSame([1 => [1, 4], 2 => [3, 2]], $this->pairs($draw));
     }
 
     public function test_builds_four_group_draw_without_same_group_first_round_matches(): void
     {
         $qualifiers = $this->qualifiersForNamedGroups(['A', 'B', 'C', 'D'], qualifiedPerGroup: 2);
 
-        $playerIds = app(GroupKnockoutDrawBuilder::class)->build($qualifiers, 2);
-
-        $this->assertSame(
-            [101, 201, 301, 401, 102, 202, 302, 402],
-            $playerIds,
+        $draw = app(GroupKnockoutDrawBuilder::class)->buildTwoQualifiersDraw(
+            $this->structuralGroups($qualifiers),
         );
 
-        $matches = $this->firstRoundMatchesFromPlayerIds($playerIds, 8);
+        $this->assertSame(8, $draw->bracketSize);
+        $this->assertSame(0, $draw->byesCount);
+        $this->assertSame([
+            1 => [101, 402],
+            2 => [201, 302],
+            3 => [301, 202],
+            4 => [401, 102],
+        ], $this->pairs($draw));
+
         $groupByPlayer = $qualifiers->keyBy('playerId');
 
-        foreach ($matches as [$topPlayerId, $bottomPlayerId]) {
+        foreach ($this->pairs($draw) as [$topPlayerId, $bottomPlayerId]) {
             $this->assertNotSame(
                 $groupByPlayer[$topPlayerId]->groupId,
                 $groupByPlayer[$bottomPlayerId]->groupId,
@@ -62,30 +70,111 @@ class GroupKnockoutDrawBuilderTest extends TestCase
             $this->qualifier(playerId: 4, groupId: 20, groupName: 'Grupo B', position: 2, won: 1, lost: 1),
         ]);
 
-        $playerIds = app(GroupKnockoutDrawBuilder::class)->build($qualifiers, 2);
-        $matches = $this->firstRoundMatchesFromPlayerIds($playerIds, 4);
+        $draw = app(GroupKnockoutDrawBuilder::class)->buildTwoQualifiersDraw(
+            $this->structuralGroups($qualifiers),
+        );
 
-        $this->assertSame([1, 4], $matches[0]);
-        $this->assertSame([3, 2], $matches[1]);
+        $this->assertSame([1 => [1, 4], 2 => [3, 2]], $this->pairs($draw));
     }
 
-    public function test_rejects_q2_draw_when_total_qualifiers_is_not_power_of_two(): void
+    public function test_rejects_q2_draw_when_group_count_is_not_power_of_two(): void
+    {
+        $qualifiers = $this->qualifiersForNamedGroups(['A', 'B', 'C'], qualifiedPerGroup: 2);
+
+        $this->expectException(ValidationException::class);
+
+        try {
+            app(GroupKnockoutDrawBuilder::class)->buildTwoQualifiersDraw($this->structuralGroups($qualifiers));
+        } catch (ValidationException $exception) {
+            $this->assertSame(
+                ['El cuadro eliminatorio requiere una cantidad de grupos potencia de 2 (actual: 3).'],
+                $exception->errors()['qualified_per_group'],
+            );
+
+            throw $exception;
+        }
+    }
+
+    public function test_q2_vacant_second_place_keeps_bracket_size_and_produces_one_bye(): void
     {
         $qualifiers = collect([
             $this->qualifier(playerId: 1, groupId: 10, groupName: 'Grupo A', position: 1),
             $this->qualifier(playerId: 2, groupId: 10, groupName: 'Grupo A', position: 2),
             $this->qualifier(playerId: 3, groupId: 20, groupName: 'Grupo B', position: 1),
-            $this->qualifier(playerId: 4, groupId: 20, groupName: 'Grupo B', position: 2),
-            $this->qualifier(playerId: 5, groupId: 30, groupName: 'Grupo C', position: 1),
-            $this->qualifier(playerId: 6, groupId: 30, groupName: 'Grupo C', position: 2),
         ]);
+
+        $draw = app(GroupKnockoutDrawBuilder::class)->buildTwoQualifiersDraw(
+            $this->structuralGroups($qualifiers),
+        );
+
+        $this->assertSame(4, $draw->bracketSize);
+        $this->assertSame(1, $draw->byesCount);
+        $this->assertSame([1 => [1, null], 2 => [3, 2]], $this->pairs($draw));
+        $this->assertTrue($draw->matches[0]->isBye);
+        $this->assertFalse($draw->matches[1]->isBye);
+    }
+
+    public function test_q2_empty_group_keeps_original_crosses_and_moves_side_two_participant_to_side_one(): void
+    {
+        $qualifiers = collect([
+            $this->qualifier(playerId: 1, groupId: 10, groupName: 'Grupo A', position: 1),
+            $this->qualifier(playerId: 2, groupId: 10, groupName: 'Grupo A', position: 2),
+        ]);
+
+        $draw = app(GroupKnockoutDrawBuilder::class)->buildTwoQualifiersDraw(
+            $this->structuralGroups($qualifiers, emptyGroups: [20 => 'Grupo B']),
+        );
+
+        $this->assertSame(4, $draw->bracketSize);
+        $this->assertSame(2, $draw->byesCount);
+        // Partido 2 era B1 vs A2: A2 conserva el número de partido y pasa al lado 1.
+        $this->assertSame([1 => [1, null], 2 => [2, null]], $this->pairs($draw));
+        $this->assertTrue($draw->matches[0]->isBye);
+        $this->assertTrue($draw->matches[1]->isBye);
+    }
+
+    public function test_q2_eight_groups_with_vacancies_keep_sixteen_positions(): void
+    {
+        $qualifiers = $this->qualifiersForNamedGroups(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], qualifiedPerGroup: 2)
+            ->reject(fn (GroupQualifierData $qualifier): bool => in_array($qualifier->playerId, [302, 702], true))
+            ->values();
+
+        $draw = app(GroupKnockoutDrawBuilder::class)->buildTwoQualifiersDraw(
+            $this->structuralGroups($qualifiers),
+        );
+
+        $this->assertSame(16, $draw->bracketSize);
+        $this->assertSame(2, $draw->byesCount);
+        $this->assertSame('8vos de final', $draw->firstRoundLabel);
+        $this->assertSame([
+            1 => [101, 802],
+            2 => [201, null],
+            3 => [301, 602],
+            4 => [401, 502],
+            5 => [501, 402],
+            6 => [601, null],
+            7 => [701, 202],
+            8 => [801, 102],
+        ], $this->pairs($draw));
+    }
+
+    public function test_q2_rejects_a_cross_with_both_sides_vacant(): void
+    {
+        $qualifiers = $this->qualifiersForNamedGroups(['B', 'C', 'D'], qualifiedPerGroup: 2)
+            ->reject(fn (GroupQualifierData $qualifier): bool => $qualifier->playerId === 302)
+            ->values();
 
         $this->expectException(ValidationException::class);
 
         try {
-            app(GroupKnockoutDrawBuilder::class)->build($qualifiers, 2);
+            app(GroupKnockoutDrawBuilder::class)->buildTwoQualifiersDraw(
+                $this->structuralGroups($qualifiers, emptyGroups: [1 => 'Grupo A']),
+            );
         } catch (ValidationException $exception) {
-            $this->assertArrayHasKey('qualified_per_group', $exception->errors());
+            $this->assertSame(
+                ['No se puede generar el cuadro eliminatorio: partido 1 (1° de "Grupo A" y 2° de "Grupo D") quedaría sin participantes por cupos vacantes y la llave todavía no admite cruces sin participantes.'],
+                $exception->errors()['qualified_per_group'],
+            );
 
             throw $exception;
         }
@@ -247,24 +336,36 @@ class GroupKnockoutDrawBuilderTest extends TestCase
     }
 
     /**
-     * @return array<int, array{0: int, 1: int}>
+     * @return array<int, array{0: int, 1: int|null}>
      */
-    private function firstRoundMatchesFromPlayerIds(array $playerIds, int $bracketSize): array
+    private function pairs(GroupKnockoutDrawResult $draw): array
     {
-        $matchCount = (int) ($bracketSize / 2);
-        $matches = [];
+        $pairs = [];
 
-        for ($matchIndex = 0; $matchIndex < $matchCount; $matchIndex++) {
-            $topSeed = $matchIndex + 1;
-            $bottomSeed = $bracketSize - $matchIndex;
-
-            $matches[] = [
-                $playerIds[$topSeed - 1],
-                $playerIds[$bottomSeed - 1],
-            ];
+        foreach ($draw->matches as $match) {
+            $pairs[$match->bracketMatch] = [$match->entry1Id, $match->entry2Id];
         }
 
-        return $matches;
+        return $pairs;
+    }
+
+    /**
+     * Universo estructural ordenado por nombre: los grupos de los clasificados
+     * más los indicados en $emptyGroups (groupId => nombre) sin clasificados.
+     *
+     * @param  Collection<int, GroupQualifierData>  $qualifiers
+     * @param  array<int, string>  $emptyGroups
+     * @return Collection<int, CanonicalGroupData>
+     */
+    private function structuralGroups(Collection $qualifiers, array $emptyGroups = []): Collection
+    {
+        $groups = $qualifiers
+            ->mapWithKeys(fn (GroupQualifierData $qualifier): array => [$qualifier->groupId => $qualifier->groupName])
+            ->union($emptyGroups)
+            ->map(fn (string $name, int $id): Group => (new Group)->forceFill(['id' => $id, 'name' => $name]))
+            ->values();
+
+        return GroupQualifierCanonicalOrder::structuralGroups($groups, $qualifiers);
     }
 
     /**

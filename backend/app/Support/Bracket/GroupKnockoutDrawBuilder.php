@@ -3,6 +3,7 @@
 namespace App\Support\Bracket;
 
 use App\Data\Bracket\BracketDrawMatchData;
+use App\Data\Bracket\CanonicalGroupData;
 use App\Data\Bracket\GroupKnockoutDrawResult;
 use App\Data\Competition\GroupQualifierData;
 use Illuminate\Support\Collection;
@@ -11,20 +12,23 @@ use Illuminate\Validation\ValidationException;
 final class GroupKnockoutDrawBuilder
 {
     /**
-     * @param  Collection<int, GroupQualifierData>  $qualifiers
-     * @return array<int, int>
+     * Armado con dos clasificados por grupo sobre el universo estructural.
+     *
+     * La llave tiene dos posiciones por grupo real (2 grupos → 4, 4 → 8,
+     * 8 → 16) y el partido k enfrenta al 1° del grupo k contra el 2° del grupo
+     * simétrico (N - 1 - k): con dos grupos, A1 vs B2 y B1 vs A2. Los
+     * clasificados efectivos solo deciden quién ocupa cada posición: un cupo
+     * que no pudo cubrirse queda vacante sin redistribuir participantes ni
+     * mover los cruces ni los números de partido.
+     *
+     * Un cruce con un solo participante es un BYE: el presente queda en el
+     * lado 1 (invariante del BYE) aunque su cupo original sea el lado 2.
+     *
+     * @param  Collection<int, CanonicalGroupData>  $structuralGroups
      */
-    public function build(Collection $qualifiers, int $qualifiedPerGroup): array
+    public function buildTwoQualifiersDraw(Collection $structuralGroups): GroupKnockoutDrawResult
     {
-        if ($qualifiedPerGroup !== 2) {
-            throw ValidationException::withMessages([
-                'qualified_per_group' => [
-                    'El draw consciente de grupos para posiciones usa buildDraw() con qualified_per_group = 3.',
-                ],
-            ]);
-        }
-
-        $groups = $this->orderedGroups($qualifiers);
+        $groups = $structuralGroups->values();
         $groupCount = $groups->count();
 
         if (! self::isPowerOfTwo($groupCount)) {
@@ -38,45 +42,71 @@ final class GroupKnockoutDrawBuilder
             ]);
         }
 
-        $firsts = [];
-        $seconds = [];
+        $bracketSize = $groupCount * 2;
+        $matches = [];
+        $emptyMatches = [];
 
-        foreach ($groups as $groupQualifiers) {
-            $byPosition = $this->qualifiersByPosition($groupQualifiers);
+        for ($index = 0; $index < $groupCount; $index++) {
+            $topGroup = $groups[$index];
+            $bottomGroup = $groups[$groupCount - 1 - $index];
+            $top = $this->qualifiersByPosition($topGroup->qualifiers)->get(1);
+            $bottom = $this->qualifiersByPosition($bottomGroup->qualifiers)->get(2);
+            $bracketMatch = $index + 1;
 
-            $firsts[] = $this->requirePosition($byPosition, 1, $groupQualifiers);
-            $seconds[] = $this->requirePosition($byPosition, 2, $groupQualifiers);
+            if ($top === null && $bottom === null) {
+                $emptyMatches[] = sprintf(
+                    'partido %d (1° de "%s" y 2° de "%s")',
+                    $bracketMatch,
+                    $topGroup->groupName,
+                    $bottomGroup->groupName,
+                );
+
+                continue;
+            }
+
+            if ($top === null || $bottom === null) {
+                $matches[] = new BracketDrawMatchData(
+                    bracketMatch: $bracketMatch,
+                    entry1Id: ($top ?? $bottom)->competitionEntryId,
+                    entry2Id: null,
+                    isBye: true,
+                );
+
+                continue;
+            }
+
+            $matches[] = new BracketDrawMatchData(
+                bracketMatch: $bracketMatch,
+                entry1Id: $top->competitionEntryId,
+                entry2Id: $bottom->competitionEntryId,
+                isBye: false,
+            );
         }
 
-        if (count($firsts) !== count($seconds)) {
-            throw ValidationException::withMessages([
-                'qualified_per_group' => [
-                    'La cantidad de primeros y segundos clasificados debe ser la misma.',
-                ],
-            ]);
-        }
-
-        $total = $groupCount * 2;
-
-        if (! self::isPowerOfTwo($total)) {
+        // Protección transitoria (Etapa 2B.2 la reemplazará): un cruce con
+        // los dos cupos vacantes no puede persistirse como partido ni avanzar
+        // por la lista de ganadores, así que se rechaza antes de crear la llave.
+        if ($emptyMatches !== []) {
             throw ValidationException::withMessages([
                 'qualified_per_group' => [
                     sprintf(
-                        'El cuadro eliminatorio requiere una cantidad total de clasificados potencia de 2 (actual: %d).',
-                        $total,
+                        'No se puede generar el cuadro eliminatorio: %s %s sin participantes por cupos vacantes y la llave todavía no admite cruces sin participantes.',
+                        implode(', ', $emptyMatches),
+                        count($emptyMatches) === 1 ? 'quedaría' : 'quedarían',
                     ),
                 ],
             ]);
         }
 
-        $entryIds = array_fill(0, $total, 0);
-
-        for ($index = 0; $index < $groupCount; $index++) {
-            $entryIds[$index] = $firsts[$index]->competitionEntryId;
-            $entryIds[$total - 1 - $index] = $seconds[$groupCount - 1 - $index]->competitionEntryId;
-        }
-
-        return $entryIds;
+        return new GroupKnockoutDrawResult(
+            bracketSize: $bracketSize,
+            byesCount: count(array_filter(
+                $matches,
+                fn (BracketDrawMatchData $match): bool => $match->isBye,
+            )),
+            firstRoundLabel: BracketSupport::roundLabelFor($bracketSize),
+            matches: $matches,
+        );
     }
 
     /**
