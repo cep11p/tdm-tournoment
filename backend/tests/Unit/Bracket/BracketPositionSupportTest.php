@@ -51,4 +51,27 @@ class BracketPositionSupportTest extends TestCase
             $this->assertSame('entry2_id', BracketPositionSupport::winnerSlot($source2));
         }
     }
+
+    public function test_final_has_single_participant_when_one_whole_half_is_empty(): void
+    {
+        $this->assertTrue(BracketPositionSupport::finalHasSingleParticipant(8, [1, 2]));
+        $this->assertTrue(BracketPositionSupport::finalHasSingleParticipant(8, [3, 4]));
+        $this->assertTrue(BracketPositionSupport::finalHasSingleParticipant(4, [1]));
+        $this->assertTrue(BracketPositionSupport::finalHasSingleParticipant(16, [5, 6, 7, 8]));
+    }
+
+    public function test_final_keeps_two_participants_when_each_half_has_someone(): void
+    {
+        $this->assertFalse(BracketPositionSupport::finalHasSingleParticipant(8, []));
+        $this->assertFalse(BracketPositionSupport::finalHasSingleParticipant(8, [1, 4]));
+        $this->assertFalse(BracketPositionSupport::finalHasSingleParticipant(8, [1]));
+        $this->assertFalse(BracketPositionSupport::finalHasSingleParticipant(16, [1, 2, 7, 8]));
+        $this->assertFalse(BracketPositionSupport::finalHasSingleParticipant(16, [1, 2, 3]));
+    }
+
+    public function test_final_has_single_participant_ignores_brackets_without_two_first_round_matches(): void
+    {
+        $this->assertFalse(BracketPositionSupport::finalHasSingleParticipant(2, []));
+        $this->assertFalse(BracketPositionSupport::finalHasSingleParticipant(0, []));
+    }
 }

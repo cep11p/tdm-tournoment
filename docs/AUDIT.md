@@ -198,6 +198,22 @@ En `team`, `BuildGroupRoundRobinTeamTiesAction` es el builder silencioso y `Gene
 
 Los cruces vacíos no generan `game.created` ni otra actividad propia.
 
+### Avance de ronda (`bracket.round_advanced`)
+
+`GenerateBracketNextRoundAction` la registra dentro de la transacción, después de crear los partidos, BYE y cruces vacíos de la ronda (y el partido por tercer puesto, si corresponde). `old`: `current_round`. `new`: `generated_round`. `summary`:
+
+| Campo | Significado |
+|---|---|
+| `source_round`, `generated_round` | Ronda de origen y ronda generada. |
+| `games_created` | Partidos creados en la ronda generada, incluidos los BYE. No cuenta los cruces vacíos ni el tercer puesto. |
+| `players_advanced` | Participantes que avanzaron: 2 por partido normal y 1 por BYE. Un cruce vacío no aporta. |
+| `byes_created` | BYE creados en la ronda generada. 0 si no hay. |
+| `empty_matches_created` | Cruces vacíos (`BracketEmptyMatch`) creados en la ronda generada. 0 si no hay. |
+| `match_entity`, `team_ties_created` | Solo en `team`: `"team_tie"` y el mismo valor que `games_created`. |
+| `third_place_game_created`, `third_place_game_id`, `third_place_team_tie_id` | Solo al generar la final: si se creó el partido por tercer puesto y su id. |
+
+En rondas sin vacantes los valores coinciden con los históricos (`byes_created` y `empty_matches_created` en 0). Los cruces vacíos no generan actividad propia.
+
 ### Asignación automática de mesas (TABLES-3)
 
 La escribe `TableAllocationAuditor` dentro de la transacción, después del cambio. Con el motor apagado el auditor no agrega filas nuevas de estos códigos. Las filas ya guardadas permanecen.

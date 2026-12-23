@@ -126,6 +126,18 @@ final class GameResultCorrectionGuard
             $slot = $propagation['slot'];
             $context = $propagation['context'];
 
+            // Protección transitoria: el BYE guarda al participante en el lado
+            // 1 aunque provenga del lado 2, y ya está finalizado con ese
+            // ganador. Cambiar quién avanza por BYE todavía no tiene una
+            // propagación segura, así que se rechaza sin escribir nada.
+            if ((bool) $destination->is_bye) {
+                throw ValidationException::withMessages([
+                    'dependent_game' => [
+                        'No se puede corregir el resultado porque cambiaría el ganador que ya avanzó por BYE a la ronda siguiente. La llave todavía no admite propagar esa corrección.',
+                    ],
+                ]);
+            }
+
             if ($this->destinationHasStarted($destination)) {
                 $startedContexts[$context] = true;
 

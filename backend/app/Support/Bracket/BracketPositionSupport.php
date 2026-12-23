@@ -29,6 +29,38 @@ final class BracketPositionSupport
     }
 
     /**
+     * Indica si la final quedaría con un solo participante: los cruces vacíos
+     * de primera ronda cubren por completo una mitad de la llave y la otra
+     * tiene al menos un participante. La ocupación de cada posición posterior
+     * depende solo de la primera ronda, no de los resultados, así que se puede
+     * saber al crear la llave.
+     *
+     * @param  list<int>  $emptyFirstRoundMatches
+     */
+    public static function finalHasSingleParticipant(int $bracketSize, array $emptyFirstRoundMatches): bool
+    {
+        $firstRoundMatches = self::matchCountForRound($bracketSize, 1);
+
+        if ($firstRoundMatches < 2) {
+            return false;
+        }
+
+        $empty = array_flip($emptyFirstRoundMatches);
+        $half = intdiv($firstRoundMatches, 2);
+        $isHalfEmpty = function (int $from, int $to) use ($empty): bool {
+            for ($matchNumber = $from; $matchNumber <= $to; $matchNumber++) {
+                if (! isset($empty[$matchNumber])) {
+                    return false;
+                }
+            }
+
+            return true;
+        };
+
+        return $isHalfEmpty(1, $half) xor $isHalfEmpty($half + 1, $firstRoundMatches);
+    }
+
+    /**
      * Partidos que la estructura de la llave prevé en la ronda indicada
      * (ronda 1 = bracketSize / 2). Devuelve 0 si la ronda no existe en esa
      * estructura.

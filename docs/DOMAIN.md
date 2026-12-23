@@ -1023,7 +1023,7 @@ Restricción única: `(bracket_id, bracket_round, bracket_match)`.
 - No es un partido ni un enfrentamiento: no tiene participantes, ganador, sets, mesa ni árbitro, y no crea `Game`, `TeamTie` ni partidos internos. No se crean inscripciones ni jugadores ficticios.
 - **BYE vs cruce vacío:** un BYE tiene un participante confirmado que avanza (es un `Game`/`TeamTie` con `is_bye = true`). Un cruce vacío no tiene a nadie: solo conserva su ronda y número para que la llave mantenga su forma.
 - **Integridad por posición:** en una ronda generada, cada posición `1..bracket_size / 2^ronda` tiene exactamente un partido (o enfrentamiento) o un cruce vacío, nunca ambos. La falta de registro nunca se interpreta como cruce vacío: es una inconsistencia. Lo valida `BracketRoundStructure`; la exclusividad entre tablas no la garantiza la base.
-- Hoy solo se crean en la primera ronda, con `qualified_per_group = 2` (ver «Cupos vacantes»). Las llaves previas no tienen registros (no hubo backfill).
+- Se crean en la primera ronda, con `qualified_per_group = 2`, y en las rondas posteriores cuando los dos orígenes de una posición son cruces vacíos (ver «Cupos vacantes» y regla 22). Las llaves previas no tienen registros (no hubo backfill).
 
 ---
 
@@ -1295,8 +1295,8 @@ Club
 19. En competencias `groups_knockout`, los BYEs se asignan según **procedencia grupal**, no por un ranking global de victorias. Con `qualified_per_group = 3`, los **primeros de cada grupo** tienen prioridad de BYE. Con `qualified_per_group = 2`, solo hay BYE cuando un cupo del cruce previsto queda vacante; no se usa `(won, lost, nombre)`.
 20. `Game.is_bye` indica avance automático: `entry2_id = null`, partido finalizado sin sets, `winner_entry_id = entry1_id`. Los BYEs a primeros de grupo quedan registrados como partidos `is_bye = true` (en `team`, como enfrentamientos `is_bye = true`). Si el participante presente ocupaba el lado 2 del cruce previsto, se guarda en el lado 1 del mismo partido: no cambian el número de partido, la ronda ni su origen grupal.
 21. No se puede cambiar `qualified_per_group` si la competencia ya tiene un bracket generado.
-22. La siguiente ronda del bracket se genera con `winner_entry_id` de la ronda actual (incluye ganadores de BYE) según la geometría de la llave: el partido `d` de la ronda siguiente enfrenta al ganador del partido `2d-1` (lado 1) con el del partido `2d` (lado 2). Los ganadores no se compactan en una lista: la cantidad de partidos esperada en cada ronda sale de `bracket_size` (`bracket_size / 2^ronda`), no de los registros encontrados.
-23. No puede generarse siguiente ronda si la actual está incompleta: cada posición que la estructura prevé debe tener un partido (o enfrentamiento) finalizado y con ganador, o un cruce vacío registrado (`BracketEmptyMatch`). Una posición sin registro, con partido y cruce vacío a la vez, repetida o fuera de rango, o un cruce vacío en una ronda no generada, se rechaza (422) sin crear partidos; la ausencia nunca se interpreta como vacante. **Bloqueo transitorio:** una ronda con cruces vacíos todavía no puede avanzar (422) hasta que se implemente la propagación de vacantes entre rondas.
+22. La siguiente ronda del bracket se genera con `winner_entry_id` de la ronda actual (incluye ganadores de BYE) según la geometría de la llave: el partido `d` de la ronda siguiente enfrenta al ganador del partido `2d-1` (lado 1) con el del partido `2d` (lado 2). Los ganadores no se compactan en una lista: la cantidad de partidos esperada en cada ronda sale de `bracket_size` (`bracket_size / 2^ronda`), no de los registros encontrados. Un cruce vacío no aporta ganador. Por cada posición `d`: dos ganadores → partido (o enfrentamiento) normal; un solo ganador → BYE, con el participante en el lado 1 aunque venga del origen `2d` (regla 20); ningún ganador → nuevo cruce vacío en la misma posición. Se genera una sola ronda por operación: una ronda formada solo por BYE y cruces vacíos no tiene partidos pendientes y avanza con la misma operación, a pedido del organizador.
+23. No puede generarse siguiente ronda si la actual está incompleta: cada posición que la estructura prevé debe tener un partido (o enfrentamiento) finalizado y con ganador, o un cruce vacío registrado (`BracketEmptyMatch`). Una posición sin registro, con partido y cruce vacío a la vez, repetida o fuera de rango, o un cruce vacío en una ronda no generada, se rechaza (422) sin crear partidos; la ausencia nunca se interpreta como vacante. Los cruces vacíos de la ronda actual no bloquean el avance: se propagan según la regla 22.
 24. No puede generarse una ronda ya creada ni avanzar cuando el bracket ya terminó.
 25. No se puede cambiar el formato por fase (`*_best_of`) si la competencia ya tiene partidos generados.
 26. Los standings de grupo se calculan en runtime (no se persisten como tabla fija).
@@ -1875,7 +1875,10 @@ Un participante retirado o descalificado no clasifica; su lugar lo ocupa el sigu
 - Un cruce con un solo participante es un BYE (regla 20): avanza automáticamente, sin sets ni mesa.
 - Un cruce con los dos cupos vacantes se guarda como **cruce vacío** ([BracketEmptyMatch](#bracketemptymatch)): conserva su número de partido y no crea partido, enfrentamiento, sets ni mesa.
 - Dos participantes del mismo grupo pueden enfrentarse más adelante (incluso en la final) si llegaron respetando la estructura original, también por BYE.
-- **Estado transitorio (Etapa 2B.2b):** la llave con cruces vacíos se crea, pero no puede avanzar a la ronda siguiente (422) mientras no exista la propagación de vacantes. Tampoco la muestran todavía la vista de la llave, la impresión ni el portal público. No es una funcionalidad completa para el usuario final.
+- Las vacantes se propagan entre rondas sin compactar (regla 22): un ganador sin rival avanza por BYE y dos orígenes vacíos generan un cruce vacío en la ronda siguiente. `bracket_size` y la numeración estructural no cambian.
+- Como los BYE y cruces vacíos dependen solo de la ocupación de la primera ronda, se sabe al crear la llave si la final quedaría con un solo participante: ocurre cuando una mitad completa de la primera ronda son cruces vacíos. **Protección transitoria:** esa configuración se rechaza al crear la llave (422 en `qualified_per_group`, sin guardar nada), porque la llave todavía no admite una final sin rival. El avance también rechaza (422) generar una final que no tenga dos participantes.
+- Una semifinal BYE se admite y sigue las reglas vigentes del podio: sin dos perdedores reales de semifinal no se crea el partido por el tercer puesto (aunque el modo sea `playoff`) y el perdedor real de semifinal, si lo hay, queda en el rango 3-4. Con las dos semifinales BYE nadie ocupa 3-4 y los perdedores de cuartos quedan en 5-8. Los eliminados en grupos siguen empezando en «participantes de la llave + 1», por lo que su rango puede solaparse con el de los perdedores de la llave (mismo comportamiento ya aceptado en BUG-01).
+- **Pendiente:** la vista de la llave, la impresión y el portal público todavía no muestran los cruces vacíos.
 - En la auditoría `bracket.created`, `qualified_players` cuenta los clasificados efectivos, `byes_count` los cruces con BYE y `empty_matches_count` los cruces vacíos.
 
 Ejemplo (4 grupos, A y D sin elegibles):
@@ -1894,6 +1897,23 @@ Ejemplo (2 grupos, el Grupo B queda sin elegibles):
 Semifinal 1: A1 vs BYE   → A1 avanza
 Semifinal 2: BYE vs A2   → A2 avanza (se guarda en el lado 1 del partido 2)
 Final:       A1 vs A2
+```
+
+Propagación (4 grupos, A y D sin elegibles; continúa el primer ejemplo):
+
+```text
+Semifinal 1: B1 (BYE, ganador de Cuartos 2)
+Semifinal 2: C1 (BYE, ganador de Cuartos 3)
+Final:       B1 vs C1
+```
+
+Propagación con cruce vacío posterior (8 grupos, A y B sin elegibles; G y H con un solo elegible):
+
+```text
+Octavos 1 y 2: cruces vacíos      → Cuartos 1: cruce vacío
+Octavos 3-6:   partidos normales  → Cuartos 2 y 3: partidos normales
+Octavos 7 y 8: BYE de G1 y de H1  → Cuartos 4: G1 vs H1
+Semifinal 1:   BYE del ganador de Cuartos 2
 ```
 
 #### Compatibilidad de la cantidad de grupos (GROUP-BRACKET-001)
@@ -2117,6 +2137,8 @@ El cliente **no** envía `set_number`; el servidor asigna numeración correlativ
 ### BYEs
 
 Los partidos `is_bye = true` **no** son corregibles manualmente.
+
+**Protección transitoria (BYE posterior):** si corregir un partido de la llave cambiaría el ganador que ya avanzó por BYE a la ronda siguiente, la corrección se rechaza (422 en `dependent_game`, o `dependent_team_tie` en `team`) sin escribir nada: «No se puede corregir el resultado porque cambiaría el ganador que ya avanzó por BYE a la ronda siguiente. La llave todavía no admite propagar esa corrección.» Una corrección que conserva el ganador (solo cambia el marcador) se permite y no toca el BYE.
 
 ---
 

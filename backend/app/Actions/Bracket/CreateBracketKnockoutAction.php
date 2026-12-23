@@ -17,6 +17,7 @@ use App\Models\Game;
 use App\Models\TeamTie;
 use App\Support\Audit\AuditContextBuilder;
 use App\Support\Audit\AuditLogger;
+use App\Support\Bracket\BracketPositionSupport;
 use App\Support\Bracket\BracketSupport;
 use App\Support\Bracket\GroupKnockoutDrawBuilder;
 use App\Support\Bracket\GroupKnockoutDrawTemplateCatalog;
@@ -435,6 +436,18 @@ final class CreateBracketKnockoutAction
                         BracketSupport::MAX_BRACKET_SIZE,
                         $draw->bracketSize,
                     ),
+                ],
+            ]);
+        }
+
+        // Protección transitoria (Etapa 2B.2d): si los cupos vacantes dejan una
+        // mitad entera de la llave sin participantes, la final tendría un solo
+        // participante y todavía no hay regla deportiva para eso. Se rechaza
+        // antes de persistir para no dejar una llave que se trabe en la final.
+        if (BracketPositionSupport::finalHasSingleParticipant($draw->bracketSize, $draw->emptyMatchNumbers)) {
+            throw ValidationException::withMessages([
+                'qualified_per_group' => [
+                    'No se puede generar el cuadro eliminatorio: los cupos vacantes dejan una mitad completa de la llave sin participantes y la final quedaría con un solo participante. La llave todavía no admite una final sin rival.',
                 ],
             ]);
         }

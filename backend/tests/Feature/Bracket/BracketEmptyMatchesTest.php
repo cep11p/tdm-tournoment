@@ -28,14 +28,12 @@ use Tests\TestCase;
 
 /**
  * Etapa 2B.2b: un cruce de primera ronda sin ningún participante se guarda
- * como BracketEmptyMatch (ronda y número), sin partido ni enfrentamiento. El
- * avance desde una ronda con cruces vacíos sigue bloqueado hasta la 2B.2c.
+ * como BracketEmptyMatch (ronda y número), sin partido ni enfrentamiento. La
+ * propagación entre rondas (2B.2c) se cubre en BracketVacancyPropagationTest.
  */
 class BracketEmptyMatchesTest extends TestCase
 {
     use AuthenticatesFunctionalApiRequests;
-
-    private const BLOCKED_ADVANCE_MESSAGE = 'La ronda actual tiene cruces sin participantes por cupos vacantes (partido 1, partido 4) y la llave todavía no admite avanzar desde ellos.';
 
     protected function setUp(): void
     {
@@ -459,26 +457,37 @@ class BracketEmptyMatchesTest extends TestCase
             ->assertJsonPath('data.empty_matches', []);
     }
 
-    // J. Avance transitorio -------------------------------------------------
+    // J. Avance desde cruces vacíos (2B.2c) ---------------------------------
 
-    public function test_advance_from_a_round_with_empty_crosses_is_blocked_without_changes(): void
+    public function test_advance_from_a_round_with_empty_crosses_propagates_byes(): void
     {
         [$context, $bracket] = $this->bracketWithTwoEmptyCrosses();
+        $firstRound = $this->firstRoundGames($bracket);
 
-        foreach ($this->firstRoundGames($bracket) as $game) {
+        foreach ($firstRound as $game) {
             $context->finishGameByEntry($game, (int) $game->entry1_id);
         }
 
-        foreach ([1, 2] as $attempt) {
-            $this->assertAdvanceRejected($context, $bracket, self::BLOCKED_ADVANCE_MESSAGE);
-        }
+        $context->generateBracketNextRound($bracket)
+            ->assertCreated()
+            ->assertJsonPath('data.empty_matches', [
+                ['bracket_round' => 1, 'bracket_match' => 1],
+                ['bracket_round' => 1, 'bracket_match' => 4],
+            ]);
+
+        $semifinals = Game::query()->where('bracket_id', $bracket->id)->where('bracket_round', 2)->orderBy('bracket_match')->get();
+        $this->assertSame(
+            [[1, (int) $firstRound[2]->entry1_id], [2, (int) $firstRound[3]->entry1_id]],
+            $semifinals->map(fn (Game $game): array => [(int) $game->bracket_match, (int) $game->entry1_id])->all(),
+        );
+        $this->assertTrue($semifinals->every(fn (Game $game): bool => (bool) $game->is_bye));
     }
 
-    public function test_advance_is_blocked_even_while_real_matches_are_pending(): void
+    public function test_advance_is_still_rejected_while_real_matches_are_pending(): void
     {
         [$context, $bracket] = $this->bracketWithTwoEmptyCrosses();
 
-        $this->assertAdvanceRejected($context, $bracket, self::BLOCKED_ADVANCE_MESSAGE);
+        $this->assertAdvanceRejected($context, $bracket, 'La ronda actual todavía tiene partidos sin finalizar.');
     }
 
     // K. Estrategias sin cambios --------------------------------------------
