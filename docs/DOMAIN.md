@@ -977,8 +977,8 @@ Representa el cuadro eliminatorio de una competencia.
 | competition_id       | bigint | FK a Competition.                            |
 | name                 | string | Nombre del cuadro. Se genera automáticamente como `Llave - {nombre de competencia}` si no se envía uno custom. |
 | qualifiers_per_group | int    | Snapshot del valor `qualified_per_group` de la competencia al momento de crear el cuadro. |
-| bracket_size         | int    | Tamaño de la llave (siguiente potencia de 2 ≥ clasificados). Con `qualified_per_group = 2` en `groups_knockout` es 2 × cantidad de grupos reales, aunque haya cupos vacantes. |
-| byes_count           | int    | Cantidad de BYEs incluidos al completar la llave hasta `bracket_size`. En `groups_knockout` con `qualified_per_group = 3`, corresponde típicamente a un BYE por cada 1° de grupo. Con `qualified_per_group = 2`, es la cantidad de cruces de primera ronda con un solo participante por cupos vacantes. |
+| bracket_size         | int    | Cantidad total de posiciones estructurales de la llave (siguiente potencia de 2 ≥ clasificados). Con `qualified_per_group = 2` en `groups_knockout` es 2 × cantidad de grupos reales, aunque haya cupos vacantes o cruces vacíos. |
+| byes_count           | int    | Cantidad de BYE de la primera ronda. En `groups_knockout` con `qualified_per_group = 3`, corresponde típicamente a un BYE por cada 1° de grupo. Con `qualified_per_group = 2`, es la cantidad de cruces de primera ronda con un solo participante por cupos vacantes. Un cruce vacío no cuenta como BYE. |
 
 `Bracket.qualifiers_per_group` registra cuántos clasificados por grupo se usaron al generar el cuadro. La configuración activa vive en `Competition.qualified_per_group`; el campo del bracket es histórico.
 
@@ -1004,6 +1004,26 @@ ronda principal posterior = 8vos de final (8 participantes)
 En `groups_knockout`, al generar la llave se persiste el origen grupal de cada clasificado en `BracketEntryOrigin` (inscripción, grupo, nombre del grupo y posición en el grupo). Se usa para mostrar la procedencia en la llave y en la impresión.
 
 En `team` la llave se compone de `TeamTie` en lugar de `Game` (ver [TeamTie](#teamtie)).
+
+---
+
+### BracketEmptyMatch
+
+Posición de la llave que quedó **sin ningún participante** porque los dos cupos del cruce previsto están vacantes (cruce vacío). Tabla `bracket_empty_matches`.
+
+| Campo          | Tipo   | Descripción |
+|----------------|--------|-------------|
+| id             | bigint | Identificador único. |
+| bracket_id     | bigint | FK a Bracket. Se elimina en cascada con la llave. |
+| bracket_round  | int    | Ronda de la llave (≥ 1). |
+| bracket_match  | int    | Número de partido dentro de la ronda (≥ 1). |
+
+Restricción única: `(bracket_id, bracket_round, bracket_match)`.
+
+- No es un partido ni un enfrentamiento: no tiene participantes, ganador, sets, mesa ni árbitro, y no crea `Game`, `TeamTie` ni partidos internos. No se crean inscripciones ni jugadores ficticios.
+- **BYE vs cruce vacío:** un BYE tiene un participante confirmado que avanza (es un `Game`/`TeamTie` con `is_bye = true`). Un cruce vacío no tiene a nadie: solo conserva su ronda y número para que la llave mantenga su forma.
+- **Integridad por posición:** en una ronda generada, cada posición `1..bracket_size / 2^ronda` tiene exactamente un partido (o enfrentamiento) o un cruce vacío, nunca ambos. La falta de registro nunca se interpreta como cruce vacío: es una inconsistencia. Lo valida `BracketRoundStructure`; la exclusividad entre tablas no la garantiza la base.
+- Hoy solo se crean en la primera ronda, con `qualified_per_group = 2` (ver «Cupos vacantes»). Las llaves previas no tienen registros (no hubo backfill).
 
 ---
 
@@ -1269,14 +1289,14 @@ Club
 13. Generar el round robin de un grupo es incremental e idempotente: solo crea los cruces que faltan entre participantes activos y no duplica partidos ni enfrentamientos existentes; con el fixture completo no crea nada y devuelve una lista vacía. En `team`, si el grupo ya tiene enfrentamientos, completar los faltantes solo se permite mientras la competencia admita cambios tardíos (sin llave y sin partidos iniciados o finalizados) y los enfrentamientos existentes respeten el formato vigente (regla 41); los existentes, sus partidos internos, alineaciones y resultados no se modifican.
 14. Una inscripción no puede estar en dos grupos de la misma competencia.
 15. Solo puede existir un bracket por competencia.
-16. Para crear bracket, todos los partidos de grupos (enfrentamientos en `team`) deben estar finalizados y cada par de participantes activos de cada grupo debe tener su partido o enfrentamiento (la validación es por pares, no por cantidad: los partidos históricos contra participantes dados de baja no cuentan ni faltan). Un grupo que tuvo al menos 2 participantes y quedó por bajas con un solo activo clasifica a ese participante sin disputar partidos; uno sin activos no aporta clasificados, pero sigue contando en la estructura de la llave (cantidad de grupos y posición canónica). Con un clasificado por grupo no bloquea la llave por sí solo. Con dos clasificados por grupo sus cupos quedan vacantes y el rival previsto avanza por BYE (ver «Cupos vacantes» en la sección 18). Con tres clasificados por grupo la generación se rechaza (422) mientras la llave no represente cupos vacantes (protección transitoria). La llave sigue requiriendo al menos 2 clasificados en total.
+16. Para crear bracket, todos los partidos de grupos (enfrentamientos en `team`) deben estar finalizados y cada par de participantes activos de cada grupo debe tener su partido o enfrentamiento (la validación es por pares, no por cantidad: los partidos históricos contra participantes dados de baja no cuentan ni faltan). Un grupo que tuvo al menos 2 participantes y quedó por bajas con un solo activo clasifica a ese participante sin disputar partidos; uno sin activos no aporta clasificados, pero sigue contando en la estructura de la llave (cantidad de grupos y posición canónica). Con un clasificado por grupo no bloquea la llave por sí solo. Con dos clasificados por grupo sus cupos quedan vacantes: el rival previsto avanza por BYE o, si el cruce no tiene a nadie, queda como cruce vacío (ver «Cupos vacantes» en la sección 18). Con tres clasificados por grupo la generación se rechaza (422) mientras la llave no represente cupos vacantes (protección transitoria). La llave sigue requiriendo al menos 2 clasificados en total.
 17. El bracket usa `Competition.qualified_per_group` para determinar cuántos participantes clasifican de cada grupo, considerando solo participantes elegibles según standings.
 18. El total de clasificados ya no necesita ser exactamente 2, 4 u 8. Si no es potencia de 2, el sistema calcula la siguiente potencia de 2 ≥ total de clasificados y completa la llave con BYEs (hasta 64 clasificados).
 19. En competencias `groups_knockout`, los BYEs se asignan según **procedencia grupal**, no por un ranking global de victorias. Con `qualified_per_group = 3`, los **primeros de cada grupo** tienen prioridad de BYE. Con `qualified_per_group = 2`, solo hay BYE cuando un cupo del cruce previsto queda vacante; no se usa `(won, lost, nombre)`.
 20. `Game.is_bye` indica avance automático: `entry2_id = null`, partido finalizado sin sets, `winner_entry_id = entry1_id`. Los BYEs a primeros de grupo quedan registrados como partidos `is_bye = true` (en `team`, como enfrentamientos `is_bye = true`). Si el participante presente ocupaba el lado 2 del cruce previsto, se guarda en el lado 1 del mismo partido: no cambian el número de partido, la ronda ni su origen grupal.
 21. No se puede cambiar `qualified_per_group` si la competencia ya tiene un bracket generado.
 22. La siguiente ronda del bracket se genera con `winner_entry_id` de la ronda actual (incluye ganadores de BYE) según la geometría de la llave: el partido `d` de la ronda siguiente enfrenta al ganador del partido `2d-1` (lado 1) con el del partido `2d` (lado 2). Los ganadores no se compactan en una lista: la cantidad de partidos esperada en cada ronda sale de `bracket_size` (`bracket_size / 2^ronda`), no de los registros encontrados.
-23. No puede generarse siguiente ronda si la actual está incompleta: todos los partidos (o enfrentamientos) que la estructura prevé deben existir, finalizados y con ganador. Un número de partido ausente, repetido o fuera de rango se rechaza (422) sin crear partidos; todavía no se interpreta como vacante.
+23. No puede generarse siguiente ronda si la actual está incompleta: cada posición que la estructura prevé debe tener un partido (o enfrentamiento) finalizado y con ganador, o un cruce vacío registrado (`BracketEmptyMatch`). Una posición sin registro, con partido y cruce vacío a la vez, repetida o fuera de rango, o un cruce vacío en una ronda no generada, se rechaza (422) sin crear partidos; la ausencia nunca se interpreta como vacante. **Bloqueo transitorio:** una ronda con cruces vacíos todavía no puede avanzar (422) hasta que se implemente la propagación de vacantes entre rondas.
 24. No puede generarse una ronda ya creada ni avanzar cuando el bracket ya terminó.
 25. No se puede cambiar el formato por fase (`*_best_of`) si la competencia ya tiene partidos generados.
 26. Los standings de grupo se calculan en runtime (no se persisten como tabla fija).
@@ -1486,6 +1506,8 @@ Respuesta:
 | GET | `/api/v1/competitions/{competition}/bracket` | Ver bracket de la competencia |
 | POST | `/api/v1/competitions/{competition}/bracket` | Crear bracket eliminatorio |
 | POST | `/api/v1/brackets/{bracket}/next-round` | Generar siguiente ronda |
+
+Las tres respuestas devuelven el bracket con `games` o `team_ties` y `empty_matches`: la lista de cruces vacíos como `{ bracket_round, bracket_match }`, ordenada por ronda y número. Una llave sin cruces vacíos devuelve `[]`. Los cruces vacíos no aparecen dentro de `games` ni `team_ties`.
 
 ### Enfrentamientos por equipos
 
@@ -1851,9 +1873,20 @@ Un participante retirado o descalificado no clasifica; su lugar lo ocupa el sigu
 - La estructura sale de los grupos reales: dos posiciones por grupo (2 grupos → 4, 4 → 8, 8 → 16). Los clasificados efectivos deciden quién ocupa cada posición, no el tamaño.
 - Un cupo vacante no redistribuye participantes, no achica la llave, no cambia los cruces previstos ni los números de partido.
 - Un cruce con un solo participante es un BYE (regla 20): avanza automáticamente, sin sets ni mesa.
+- Un cruce con los dos cupos vacantes se guarda como **cruce vacío** ([BracketEmptyMatch](#bracketemptymatch)): conserva su número de partido y no crea partido, enfrentamiento, sets ni mesa.
 - Dos participantes del mismo grupo pueden enfrentarse más adelante (incluso en la final) si llegaron respetando la estructura original, también por BYE.
-- **Protección transitoria:** si un cruce de primera ronda queda con los dos cupos vacantes, la generación se rechaza (422) sin persistir nada. Todavía no se representan cruces sin participantes.
-- `qualified_players` de la auditoría `bracket.created` cuenta los clasificados efectivos; `byes_count` cuenta los cruces con BYE.
+- **Estado transitorio (Etapa 2B.2b):** la llave con cruces vacíos se crea, pero no puede avanzar a la ronda siguiente (422) mientras no exista la propagación de vacantes. Tampoco la muestran todavía la vista de la llave, la impresión ni el portal público. No es una funcionalidad completa para el usuario final.
+- En la auditoría `bracket.created`, `qualified_players` cuenta los clasificados efectivos, `byes_count` los cruces con BYE y `empty_matches_count` los cruces vacíos.
+
+Ejemplo (4 grupos, A y D sin elegibles):
+
+```text
+Cuartos 1: cruce vacío (1° A / 2° D)
+Cuartos 2: B1 vs C2
+Cuartos 3: C1 vs B2
+Cuartos 4: cruce vacío (1° D / 2° A)
+bracket_size = 8, byes_count = 0, clasificados = 4, cruces vacíos = 2
+```
 
 Ejemplo (2 grupos, el Grupo B queda sin elegibles):
 

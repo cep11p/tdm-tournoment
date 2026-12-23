@@ -158,26 +158,55 @@ class GroupKnockoutDrawBuilderTest extends TestCase
         ], $this->pairs($draw));
     }
 
-    public function test_q2_rejects_a_cross_with_both_sides_vacant(): void
+    public function test_q2_keeps_a_cross_with_both_sides_vacant_as_an_empty_position(): void
     {
         $qualifiers = $this->qualifiersForNamedGroups(['B', 'C', 'D'], qualifiedPerGroup: 2)
             ->reject(fn (GroupQualifierData $qualifier): bool => $qualifier->playerId === 302)
             ->values();
 
-        $this->expectException(ValidationException::class);
+        $draw = app(GroupKnockoutDrawBuilder::class)->buildTwoQualifiersDraw(
+            $this->structuralGroups($qualifiers, emptyGroups: [1 => 'Grupo A']),
+        );
 
-        try {
-            app(GroupKnockoutDrawBuilder::class)->buildTwoQualifiersDraw(
-                $this->structuralGroups($qualifiers, emptyGroups: [1 => 'Grupo A']),
-            );
-        } catch (ValidationException $exception) {
-            $this->assertSame(
-                ['No se puede generar el cuadro eliminatorio: partido 1 (1° de "Grupo A" y 2° de "Grupo D") quedaría sin participantes por cupos vacantes y la llave todavía no admite cruces sin participantes.'],
-                $exception->errors()['qualified_per_group'],
-            );
+        // P1 (1° A vs 2° D) queda sin participantes; P4 (1° D vs 2° A) es BYE.
+        $this->assertSame(8, $draw->bracketSize);
+        $this->assertSame(1, $draw->byesCount);
+        $this->assertSame('Cuartos de final', $draw->firstRoundLabel);
+        $this->assertSame([1], $draw->emptyMatchNumbers);
+        $this->assertSame([
+            2 => [101, 202],
+            3 => [201, 102],
+            4 => [301, null],
+        ], $this->pairs($draw));
+    }
 
-            throw $exception;
-        }
+    public function test_q2_keeps_two_empty_positions_without_compacting_the_crosses(): void
+    {
+        $qualifiers = $this->qualifiersForNamedGroups(['B', 'C'], qualifiedPerGroup: 2);
+
+        $draw = app(GroupKnockoutDrawBuilder::class)->buildTwoQualifiersDraw(
+            $this->structuralGroups($qualifiers, emptyGroups: [1 => 'Grupo A', 900 => 'Grupo D']),
+        );
+
+        $this->assertSame(8, $draw->bracketSize);
+        $this->assertSame(0, $draw->byesCount);
+        $this->assertSame([1, 4], $draw->emptyMatchNumbers);
+        $this->assertSame([
+            2 => [101, 202],
+            3 => [201, 102],
+        ], $this->pairs($draw));
+    }
+
+    public function test_q2_complete_groups_have_no_empty_positions(): void
+    {
+        $qualifiers = $this->qualifiersForNamedGroups(['A', 'B', 'C', 'D'], qualifiedPerGroup: 2);
+
+        $draw = app(GroupKnockoutDrawBuilder::class)->buildTwoQualifiersDraw(
+            $this->structuralGroups($qualifiers),
+        );
+
+        $this->assertSame([], $draw->emptyMatchNumbers);
+        $this->assertCount(4, $draw->matches);
     }
 
     public function test_builds_four_group_q3_draw_with_byes_for_first_places(): void

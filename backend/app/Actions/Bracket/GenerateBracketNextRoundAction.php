@@ -15,6 +15,7 @@ use App\Support\Audit\AuditContextBuilder;
 use App\Support\Audit\AuditLogger;
 use App\Support\Bracket\BracketPodiumSupport;
 use App\Support\Bracket\BracketPositionSupport;
+use App\Support\Bracket\BracketRoundStructure;
 use App\Support\Bracket\BracketSupport;
 use App\Support\Game\GameFormatResolver;
 use App\Support\Tournament\TournamentLifecycleGuard;
@@ -65,8 +66,8 @@ final class GenerateBracketNextRoundAction
         }
 
         $gamesByMatch = $this->structuralRoundMatches(
+            $bracket,
             $currentRoundGames,
-            (int) $bracket->bracket_size,
             $currentRound,
             'partido',
         );
@@ -210,8 +211,8 @@ final class GenerateBracketNextRoundAction
         }
 
         $teamTiesByMatch = $this->structuralRoundMatches(
+            $bracket,
             $currentRoundTeamTies,
-            (int) $bracket->bracket_size,
             $currentRound,
             'enfrentamiento',
         );
@@ -318,7 +319,12 @@ final class GenerateBracketNextRoundAction
      * Valida la ronda actual contra la estructura de la llave y devuelve sus
      * partidos (o enfrentamientos) indexados por número de partido, del 1 al
      * esperado. La cantidad esperada sale de `bracket_size`, no de los registros
-     * encontrados: un número ausente, repetido o fuera de rango se rechaza.
+     * encontrados: cada posición debe tener un partido o un cruce vacío
+     * registrado; un número ausente, repetido o fuera de rango se rechaza.
+     *
+     * Bloqueo transitorio (Etapa 2B.2c lo reemplazará): una ronda con cruces
+     * vacíos todavía no puede avanzar, porque su posición en la ronda siguiente
+     * quedaría con un solo participante o sin ninguno.
      *
      * @template TMatch of Game|TeamTie
      *
@@ -326,54 +332,45 @@ final class GenerateBracketNextRoundAction
      * @return Collection<int, TMatch>
      */
     private function structuralRoundMatches(
+        Bracket $bracket,
         Collection $currentRoundMatches,
-        int $bracketSize,
         int $currentRound,
         string $matchNoun,
     ): Collection {
-        $expectedMatchCount = BracketPositionSupport::matchCountForRound($bracketSize, $currentRound);
+        $emptyMatches = $bracket->emptyMatches()->get();
 
-        if ($expectedMatchCount === 0) {
+        // Un cruce vacío solo puede existir en una ronda ya generada.
+        if ($emptyMatches->contains(fn ($emptyMatch): bool => (int) $emptyMatch->bracket_round > $currentRound)) {
             throw ValidationException::withMessages([
-                'bracket' => ['La ronda actual no corresponde a la estructura del cuadro eliminatorio.'],
+                'bracket' => ['El cuadro eliminatorio tiene cruces vacíos registrados en una ronda que todavía no fue generada.'],
             ]);
         }
 
-        $matchesByNumber = collect();
+        $structure = BracketRoundStructure::resolve(
+            bracketSize: (int) $bracket->bracket_size,
+            round: $currentRound,
+            matches: $currentRoundMatches,
+            emptyMatches: $emptyMatches
+                ->filter(fn ($emptyMatch): bool => (int) $emptyMatch->bracket_round === $currentRound)
+                ->values(),
+            matchNoun: $matchNoun,
+        );
 
-        foreach ($currentRoundMatches as $match) {
-            $matchNumber = (int) $match->bracket_match;
-
-            if ($matchNumber < 1 || $matchNumber > $expectedMatchCount || $matchesByNumber->has($matchNumber)) {
-                throw ValidationException::withMessages([
-                    'bracket' => [
-                        sprintf(
-                            'La numeración de la ronda actual es inconsistente con la estructura del cuadro eliminatorio (%s %d).',
-                            $matchNoun,
-                            $matchNumber,
-                        ),
-                    ],
-                ]);
-            }
-
-            $matchesByNumber->put($matchNumber, $match);
+        if ($structure->hasEmptyMatches()) {
+            throw ValidationException::withMessages([
+                'bracket' => [
+                    sprintf(
+                        'La ronda actual tiene cruces sin participantes por cupos vacantes (%s) y la llave todavía no admite avanzar desde ellos.',
+                        implode(', ', array_map(
+                            fn (int $matchNumber): string => sprintf('%s %d', $matchNoun, $matchNumber),
+                            $structure->emptyMatchNumbers(),
+                        )),
+                    ),
+                ],
+            ]);
         }
 
-        for ($matchNumber = 1; $matchNumber <= $expectedMatchCount; $matchNumber++) {
-            if (! $matchesByNumber->has($matchNumber)) {
-                throw ValidationException::withMessages([
-                    'bracket' => [
-                        sprintf(
-                            'Falta el %s %d de la ronda actual del cuadro eliminatorio.',
-                            $matchNoun,
-                            $matchNumber,
-                        ),
-                    ],
-                ]);
-            }
-        }
-
-        return $matchesByNumber->sortKeys();
+        return $structure->matches();
     }
 
     /**

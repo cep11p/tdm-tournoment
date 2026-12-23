@@ -183,6 +183,21 @@ El campo `description` de Spatie almacena el **código estable** (`AuditAction`)
 
 En `team`, `BuildGroupRoundRobinTeamTiesAction` es el builder silencioso y `GenerateGroupRoundRobinTeamTiesAction` registra `groups.round_robin_generated` (también cuando una asignación tardía completa los enfrentamientos faltantes, antes de `group.player_assigned`). Solo se audita si se creó al menos un enfrentamiento. `summary`: `schedule_type: "team_tie"`, `teams_assigned`, `team_ties_created`, `existing_team_ties_before`, `team_ties_total_after`; `new`: `team_ties_count`, `team_ties_total_after`.
 
+### Llave (`bracket.created`)
+
+`CreateBracketKnockoutAction` la registra dentro de la transacción, después de guardar la llave, los orígenes, los partidos o enfrentamientos y los cruces vacíos. `new`: `bracket_id`, `bracket_size`, `round` (1). `summary`:
+
+| Campo | Significado |
+|---|---|
+| `qualified_players` | Clasificados efectivamente ubicados en la llave. Con cruces vacíos no equivale a `bracket_size - byes_count`. |
+| `bracket_size` | Posiciones estructurales de la llave. |
+| `byes_count` | BYE de la primera ronda. Un cruce vacío no es BYE. |
+| `games_created` | Partidos creados en la primera ronda (incluye BYE). En `team` conserva el valor histórico: la cantidad de enfrentamientos. |
+| `empty_matches_count` | Cruces vacíos (`BracketEmptyMatch`) guardados al crear la llave. 0 si no hay. |
+| `match_entity`, `team_ties_created` | Solo en `team`: `"team_tie"` y la cantidad de enfrentamientos creados. |
+
+Los cruces vacíos no generan `game.created` ni otra actividad propia.
+
 ### Asignación automática de mesas (TABLES-3)
 
 La escribe `TableAllocationAuditor` dentro de la transacción, después del cambio. Con el motor apagado el auditor no agrega filas nuevas de estos códigos. Las filas ya guardadas permanecen.

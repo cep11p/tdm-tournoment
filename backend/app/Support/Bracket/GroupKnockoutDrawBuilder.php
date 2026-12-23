@@ -22,7 +22,9 @@ final class GroupKnockoutDrawBuilder
      * mover los cruces ni los números de partido.
      *
      * Un cruce con un solo participante es un BYE: el presente queda en el
-     * lado 1 (invariante del BYE) aunque su cupo original sea el lado 2.
+     * lado 1 (invariante del BYE) aunque su cupo original sea el lado 2. Un
+     * cruce con los dos cupos vacantes queda como posición vacía: se informa
+     * en `emptyMatchNumbers` y no genera partido.
      *
      * @param  Collection<int, CanonicalGroupData>  $structuralGroups
      */
@@ -44,7 +46,7 @@ final class GroupKnockoutDrawBuilder
 
         $bracketSize = $groupCount * 2;
         $matches = [];
-        $emptyMatches = [];
+        $emptyMatchNumbers = [];
 
         for ($index = 0; $index < $groupCount; $index++) {
             $topGroup = $groups[$index];
@@ -54,12 +56,7 @@ final class GroupKnockoutDrawBuilder
             $bracketMatch = $index + 1;
 
             if ($top === null && $bottom === null) {
-                $emptyMatches[] = sprintf(
-                    'partido %d (1° de "%s" y 2° de "%s")',
-                    $bracketMatch,
-                    $topGroup->groupName,
-                    $bottomGroup->groupName,
-                );
+                $emptyMatchNumbers[] = $bracketMatch;
 
                 continue;
             }
@@ -83,21 +80,6 @@ final class GroupKnockoutDrawBuilder
             );
         }
 
-        // Protección transitoria (Etapa 2B.2 la reemplazará): un cruce con
-        // los dos cupos vacantes no puede persistirse como partido ni avanzar
-        // por la lista de ganadores, así que se rechaza antes de crear la llave.
-        if ($emptyMatches !== []) {
-            throw ValidationException::withMessages([
-                'qualified_per_group' => [
-                    sprintf(
-                        'No se puede generar el cuadro eliminatorio: %s %s sin participantes por cupos vacantes y la llave todavía no admite cruces sin participantes.',
-                        implode(', ', $emptyMatches),
-                        count($emptyMatches) === 1 ? 'quedaría' : 'quedarían',
-                    ),
-                ],
-            ]);
-        }
-
         return new GroupKnockoutDrawResult(
             bracketSize: $bracketSize,
             byesCount: count(array_filter(
@@ -106,6 +88,7 @@ final class GroupKnockoutDrawBuilder
             )),
             firstRoundLabel: BracketSupport::roundLabelFor($bracketSize),
             matches: $matches,
+            emptyMatchNumbers: $emptyMatchNumbers,
         );
     }
 

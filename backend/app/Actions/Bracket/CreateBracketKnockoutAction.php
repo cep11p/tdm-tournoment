@@ -11,6 +11,7 @@ use App\Enums\AuditAction;
 use App\Enums\BracketGamePurpose;
 use App\Enums\GameStatus;
 use App\Models\Bracket;
+use App\Models\BracketEmptyMatch;
 use App\Models\Competition;
 use App\Models\Game;
 use App\Models\TeamTie;
@@ -424,13 +425,15 @@ final class CreateBracketKnockoutAction
         array $payload,
         Collection $groupQualifiers,
     ): Bracket {
+        // El límite es estructural: cuenta posiciones de la llave, no
+        // clasificados efectivos (con cruces vacíos ya no coinciden).
         if ($draw->bracketSize > BracketSupport::MAX_BRACKET_SIZE) {
             throw ValidationException::withMessages([
                 'qualified_per_group' => [
                     sprintf(
-                        'El cuadro eliminatorio admite hasta %d clasificados. La configuración actual produce %d.',
+                        'El cuadro eliminatorio admite hasta %d posiciones. La configuración actual requiere %d.',
                         BracketSupport::MAX_BRACKET_SIZE,
-                        $draw->bracketSize - $draw->byesCount,
+                        $draw->bracketSize,
                     ),
                 ],
             ]);
@@ -459,10 +462,12 @@ final class CreateBracketKnockoutAction
                 'byes_count' => $draw->byesCount,
             ]);
 
+            $usedEntryIds = $this->usedEntryIdsFromDraw($draw);
+
             $this->persistGroupEntryOrigins(
                 $bracket,
                 $groupQualifiers,
-                $this->usedEntryIdsFromDraw($draw),
+                $usedEntryIds,
             );
 
             foreach ($draw->matches as $match) {
@@ -513,13 +518,24 @@ final class CreateBracketKnockoutAction
                 ]);
             }
 
+            // Las posiciones sin participantes se registran como cruces
+            // vacíos: no generan partido, enfrentamiento, sets ni mesa.
+            foreach ($draw->emptyMatchNumbers as $emptyMatchNumber) {
+                BracketEmptyMatch::query()->create([
+                    'bracket_id' => $bracket->id,
+                    'bracket_round' => 1,
+                    'bracket_match' => $emptyMatchNumber,
+                ]);
+            }
+
             $this->auditBracketCreated(
                 competition: $competition,
                 bracket: $bracket,
-                qualifiedPlayers: $draw->bracketSize - $draw->byesCount,
+                qualifiedPlayers: count($usedEntryIds),
                 bracketSize: $draw->bracketSize,
                 byesCount: $draw->byesCount,
                 matchesCreated: count($draw->matches),
+                emptyMatchesCount: count($draw->emptyMatchNumbers),
             );
 
             return $this->loadBracket($bracket);
@@ -574,12 +590,14 @@ final class CreateBracketKnockoutAction
         int $bracketSize,
         int $byesCount,
         int $matchesCreated,
+        int $emptyMatchesCount = 0,
     ): void {
         $summary = [
             'qualified_players' => $qualifiedPlayers,
             'bracket_size' => $bracketSize,
             'byes_count' => $byesCount,
             'games_created' => $matchesCreated,
+            'empty_matches_count' => $emptyMatchesCount,
         ];
 
         if ($competition->isTeam()) {

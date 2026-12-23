@@ -7,6 +7,7 @@ use App\Enums\GameStatus;
 use App\Enums\TeamTieModality;
 use App\Enums\TeamTieStatus;
 use App\Models\Bracket;
+use App\Models\BracketEmptyMatch;
 use App\Models\BracketEntryOrigin;
 use App\Models\Competition;
 use App\Models\CompetitionEntry;
@@ -24,8 +25,8 @@ use Tests\TestCase;
 /**
  * Dos clasificados por grupo con cupos vacantes: la llave conserva las dos
  * posiciones de cada grupo real, los cruces y los números de partido. Un cruce
- * con un solo participante es un BYE; uno con los dos cupos vacantes se rechaza
- * transitoriamente hasta la Etapa 2B.2.
+ * con un solo participante es un BYE; uno con los dos cupos vacantes queda como
+ * cruce vacío (BracketEmptyMatch), sin partido.
  */
 class BracketTwoQualifierVacanciesTest extends TestCase
 {
@@ -242,28 +243,37 @@ class BracketTwoQualifierVacanciesTest extends TestCase
     }
 
     // CASO 8
-    public function test_cross_with_both_sides_vacant_is_rejected_atomically(): void
+    public function test_cross_with_both_sides_vacant_is_persisted_as_an_empty_match(): void
     {
         $context = $this->tournamentContext();
         $competition = $context->createCompetition();
-        $this->createGroupPhase($context, $competition, ['A', 'B', 'C', 'D'], 3, inactive: ['A' => 3, 'D' => 2]);
+        $groups = $this->createGroupPhase($context, $competition, ['A', 'B', 'C', 'D'], 3, inactive: ['A' => 3, 'D' => 2]);
         $groupGamesBefore = $this->groupGamesSnapshot($competition);
         Activity::query()->delete();
 
-        foreach ([1, 2] as $attempt) {
-            $context->createBracket($competition, qualifiedPerGroup: 2)
-                ->assertUnprocessable()
-                ->assertJsonPath(
-                    'errors.qualified_per_group.0',
-                    'No se puede generar el cuadro eliminatorio: partido 1 (1° de "Grupo A" y 2° de "Grupo D") quedaría sin participantes por cupos vacantes y la llave todavía no admite cruces sin participantes.',
-                );
-        }
+        $context->createBracket($competition, qualifiedPerGroup: 2)
+            ->assertCreated()
+            ->assertJsonPath('data.bracket_size', 8)
+            ->assertJsonPath('data.byes_count', 1)
+            ->assertJsonPath('data.empty_matches', [['bracket_round' => 1, 'bracket_match' => 1]]);
 
-        $this->assertSame(0, Bracket::query()->where('competition_id', $competition->id)->count());
-        $this->assertSame(0, Game::query()->where('competition_id', $competition->id)->whereNotNull('bracket_id')->count());
-        $this->assertSame(0, BracketEntryOrigin::query()->count());
-        $this->assertSame(0, Activity::query()->where('description', AuditAction::BRACKET_CREATED->value)->count());
-        $this->assertSame(0, Activity::query()->count());
+        // P1 (1° A vs 2° D) queda vacío; P4 (1° D vs 2° A) es BYE de D1.
+        $this->assertSame([
+            2 => [$groups['B'][0]->id, $groups['C'][1]->id],
+            3 => [$groups['C'][0]->id, $groups['B'][1]->id],
+            4 => [$groups['D'][0]->id, null],
+        ], $this->firstRoundPairs($competition));
+        $this->assertSame(
+            [[1, 1]],
+            BracketEmptyMatch::query()
+                ->where('bracket_id', $this->bracket($competition)->id)
+                ->get()
+                ->map(fn (BracketEmptyMatch $empty): array => [(int) $empty->bracket_round, (int) $empty->bracket_match])
+                ->all(),
+        );
+        $this->assertByeGamesAreClean($competition);
+        $this->assertBracketAudit($competition, qualifiedPlayers: 5, bracketSize: 8, byesCount: 1, gamesCreated: 3);
+        $this->assertSame(1, data_get($this->bracketCreatedActivity()->properties, 'summary.empty_matches_count'));
         $this->assertSame($groupGamesBefore, $this->groupGamesSnapshot($competition));
     }
 

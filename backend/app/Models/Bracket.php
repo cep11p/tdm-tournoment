@@ -42,6 +42,13 @@ class Bracket extends Model
         return $this->hasMany(BracketEntryOrigin::class);
     }
 
+    public function emptyMatches(): HasMany
+    {
+        return $this->hasMany(BracketEmptyMatch::class)
+            ->orderBy('bracket_round')
+            ->orderBy('bracket_match');
+    }
+
     /**
      * @return list<string>
      */
@@ -54,6 +61,7 @@ class Bracket extends Model
 
         return [
             'entryOrigins',
+            'emptyMatches',
             ...array_map(
                 fn (string $relation): string => $prefix.$relation,
                 $nested,

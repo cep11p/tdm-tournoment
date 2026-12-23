@@ -180,7 +180,13 @@ class BracketStructuralAdvanceTest extends TestCase
         // y se creaba una "Final" que la llave no prevé.
         $context = $this->tournamentContext();
         $bracket = $this->directBracketWithFinishedFirstRound($context, 8);
-        $this->roundMatches($bracket, 1, team: false)->only([2, 3])->each->delete();
+        // Selección por número de partido (bracket_match), no por id: en una
+        // colección Eloquent only() filtra por clave primaria.
+        $missing = $this->roundMatches($bracket, 1, team: false)
+            ->filter(fn (Game $game): bool => in_array((int) $game->bracket_match, [2, 3], true));
+
+        $this->assertSame([2, 3], $missing->map(fn (Game $game): int => (int) $game->bracket_match)->values()->all());
+        $missing->each->delete();
 
         $this->assertRejectedWithoutChanges(
             $context,
